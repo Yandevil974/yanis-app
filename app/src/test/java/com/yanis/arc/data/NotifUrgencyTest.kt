@@ -34,7 +34,7 @@ class NotifUrgencyTest {
         val list = listOf(n("Pub", "Promo", 3000), n("Téléphone", "Appel manqué : Emilie", 1000, "missed_call"), n("Chat", "Salut", 2000, "msg"))
         val s = NotifUrgency.spoken(list, emptyList())
         assertTrue(s.startsWith("Urgent : "))
-        assertTrue(s.contains("appel manqué"))
+        assertTrue(s.contains("Appel manqué"))
         assertTrue(s.contains("Et 2 autres notifications, rien d'urgent."))
         assertFalse(s.contains("promo"))
     }
