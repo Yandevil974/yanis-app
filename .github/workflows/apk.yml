@@ -1,0 +1,275 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - 'arena/**'
+      - 'yanis/**'
+      - 'prepa-ra'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # La clé de signature n'est PAS dans le dépôt : elle vient des Secrets GitHub (même signature que d'habitude).
+      - name: Remettre la cle de signature (Secrets)
+        env:
+          KS_B64: ${{ secrets.YANIS_KEYSTORE_B64 }}
+        run: |
+          test -n "$KS_B64" || { echo "ERREUR : secret YANIS_KEYSTORE_B64 absent"; exit 1; }
+          mkdir -p keystore
+          printf '%s' "$KS_B64" | base64 -d > keystore/yanis-signing.p12
+          test -s keystore/yanis-signing.p12
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # v35-ci : setup-android@v3 (action tierce) en panne -> on utilise le SDK
+      # preinstalle du runner, avec installation manuelle des cmdline-tools en secours
+      - name: Android SDK (autonome, sans action tierce)
+        run: |
+          if command -v sdkmanager >/dev/null 2>&1; then
+            echo "sdkmanager present: $(command -v sdkmanager)"
+          else
+            echo "sdkmanager absent -> installation locale des cmdline-tools"
+            mkdir -p $HOME/android-sdk/cmdline-tools
+            curl -sSL -o /tmp/cmdtools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            unzip -q /tmp/cmdtools.zip -d $HOME/android-sdk/cmdline-tools
+            mv $HOME/android-sdk/cmdline-tools/cmdline-tools $HOME/android-sdk/cmdline-tools/latest
+            echo "ANDROID_HOME=$HOME/android-sdk" >> $GITHUB_ENV
+            echo "ANDROID_SDK_ROOT=$HOME/android-sdk" >> $GITHUB_ENV
+            echo "$HOME/android-sdk/cmdline-tools/latest/bin" >> $GITHUB_PATH
+          fi
+
+      - name: Install Android SDK + write local.properties
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "platform-tools" 2>&1 | tail -5
+
+      # Garde-fou : le projet doit contenir le cerveau de YANIS
+      - name: Verifier la structure du projet
+        run: |
+          test -f settings.gradle.kts || { echo "ERREUR: settings.gradle.kts absent"; exit 1; }
+          test -f app/src/main/AndroidManifest.xml || { echo "ERREUR: manifest absent"; exit 1; }
+          test -f app/src/main/java/com/yanis/arc/MainActivity.kt || { echo "ERREUR: MainActivity absente"; exit 1; }
+          test -f handisport/src/main/java/com/yanis/handisport/MainActivity.kt || { echo "ERREUR: Yanis Handisport MainActivity absente"; exit 1; }
+          test -f handisport/src/main/assets/yanis-handisport.html || { echo "ERREUR: yanis-handisport.html absent"; exit 1; }
+          test -f handisport/src/main/assets/chart.umd.js || { echo "ERREUR: chart.umd.js absent"; exit 1; }
+          echo "Fichiers Kotlin YANIS : $(find app/src -name '*.kt' | wc -l)"
+          echo "Fichiers Kotlin Handisport : $(find handisport/src -name '*.kt' | wc -l)"
+          test -f app/src/main/java/com/yanis/arc/brain/YanisBrain.kt || { echo "ERREUR: cerveau YANIS absent"; exit 1; }
+
+      # Tests réels des règles de compréhension françaises + tests fonctionnels Yanis Handisport
+      - name: Tester les regles francaises et Yanis Handisport
+        run: |
+          node --test server/gemini-live/worker.test.mjs
+          python3 tools/test_nlu.py
+          python3 tools/build_handisport_app.py --pack-pc yanis-handisport.html
+          test -s yanis-handisport.html || { echo "ERREUR: yanis-handisport.html PC vide"; exit 1; }
+
+      # Construction du modèle officiel `aapt2` + `d8` (AndroidManifest + resources.arsc + icône + classes.dex)
+      # et validation complète du générateur Bluetooth compagnon par zipalign / apksigner / aapt2
+      - name: Construire et valider le modele APK compagnon Bluetooth
+        run: |
+          python3 tools/build_gear_companion_template.py app/src/main/assets/gear_companion_template.apk
+          python3 tools/test_companion_apk.py \
+            --template app/src/main/assets/gear_companion_template.apk \
+            --out /tmp/test_companion.apk
+          ZIPALIGN=$(ls "$ANDROID_HOME"/build-tools/*/zipalign 2>/dev/null | head -1)
+          SIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | head -1)
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | head -1)
+          "$ZIPALIGN" -c -v 4 /tmp/test_companion.apk
+          "$SIGNER" verify --min-sdk-version 26 --max-sdk-version 34 --verbose /tmp/test_companion.apk
+          "$AAPT" dump badging /tmp/test_companion.apk
+          "$AAPT" dump permissions /tmp/test_companion.apk | grep -q "com.samsung.wmanager.APP"
+          ! "$AAPT" dump xmltree /tmp/test_companion.apk --file AndroidManifest.xml | grep -q "GearAppType" \
+            || { echo "ERREUR : GearAppType present dans AndroidManifest.xml (redirigerait Gear Plugin vers Galaxy Store)"; exit 1; }
+          "$AAPT" dump xmltree /tmp/test_companion.apk --file AndroidManifest.xml | grep -q "hasCode.*0x0" \
+            || { echo "ERREUR : android:hasCode=false manquant dans AndroidManifest.xml"; exit 1; }
+          unzip -l /tmp/test_companion.apk | grep -q "resources.arsc"
+          ! unzip -l /tmp/test_companion.apk | grep -q "classes.dex"
+          unzip -l /tmp/test_companion.apk | grep -q "assets/watcher.tpk"
+
+      # v58 — Sans cette clé fixe, chaque compilation avait une signature
+      # différente et Android imposait de désinstaller (perte des réglages).
+      - name: Verifier la cle de signature
+        env:
+          YANIS_KEYSTORE_PASSWORD: ${{ secrets.YANIS_KEYSTORE_PASSWORD }}
+        run: |
+          test -f keystore/yanis-signing.p12 || { echo "ERREUR : cle de signature absente"; exit 1; }
+          keytool -list -keystore keystore/yanis-signing.p12 \
+            -storetype PKCS12 -storepass "$YANIS_KEYSTORE_PASSWORD" -alias yanis
+
+      - name: Gradle wrapper
+        run: chmod +x gradlew
+
+      - name: Build APKs (YANIS + Yanis Handisport)
+        env:
+          YANIS_KEYSTORE_PASSWORD: ${{ secrets.YANIS_KEYSTORE_PASSWORD }}
+        run: |
+          set -o pipefail
+          ./gradlew :app:testDebugUnitTest :app:assembleDebug :handisport:assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+
+      - name: Diagnostic & error annotations
+        if: always()
+        run: |
+          set +e
+          echo "# Build YANIS" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "## APK outputs" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          find app/build/outputs handisport/build/outputs -type f 2>/dev/null >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "## Erreurs de compilation" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          grep -nE "^e: |BUILD FAILED|FAILURE:|error: |Unresolved reference|Caused by:" build.log >> $GITHUB_STEP_SUMMARY || echo "(aucune erreur detectee)" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "## 100 dernieres lignes du log" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          tail -100 build.log >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          # Publier les causes de test même si les journaux Actions ne sont pas téléchargeables.
+          grep -E 'FAILED|failure|AssertionError|Exception|error:|What went wrong|Could not' build.log | head -40 | while IFS= read -r line; do
+            echo "::error::${line//%/%25}"
+          done
+          find app/build/test-results -name '*.xml' -type f 2>/dev/null | while IFS= read -r f; do
+            grep -o '<failure[^>]*' "$f" | head -10 | while IFS= read -r line; do echo "::error::${line//%/%25}"; done
+          done
+          grep -E "^e: .+\.kt:" build.log | head -40 | while IFS= read -r line; do
+            F=$(echo "$line" | sed -E 's|^e: ([^:]+):([0-9]+):([0-9]+):.*|\1|')
+            L=$(echo "$line" | sed -E 's|^e: ([^:]+):([0-9]+):([0-9]+):.*|\2|')
+            C=$(echo "$line" | sed -E 's|^e: ([^:]+):([0-9]+):([0-9]+):.*|\3|')
+            M=$(echo "$line" | sed -E 's|^e: ([^:]+):([0-9]+):([0-9]+): (.*)|\4|')
+            [ -n "$F" ] && echo "::error file=$F,line=$L,col=$C::$M"
+          done
+
+      # Vérifie que l'APK contient réellement le cerveau de YANIS
+      # (le projet a déjà livré par le passé un APK vide : build vert, app morte)
+      - name: Verifier le contenu de l APK
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          test -f "$APK" || { echo "ERREUR : APK absente"; exit 1; }
+          echo "Taille : $(du -h "$APK" | cut -f1)"
+          rm -rf /tmp/apkx && mkdir -p /tmp/apkx
+          unzip -o -q "$APK" 'classes*.dex' -d /tmp/apkx
+          MISSING=0
+          for C in com/yanis/arc/MainActivity \
+                   com/yanis/arc/YanisWidgetProvider \
+                   com/yanis/arc/data/PinLockStore \
+                   com/yanis/arc/ui/hud/ConsoleBtnKind \
+                   com/yanis/arc/watch/GearWatchBridge \
+                   com/yanis/arc/watch/GearWatchReceiver \
+                   com/yanis/arc/watch/GearLocalServer \
+                   com/yanis/arc/watch/GearWatchExecutor \
+                   com/yanis/arc/watch/GearWatchVoiceCapture \
+                   com/yanis/arc/watch/GearSdbClient \
+                   com/yanis/arc/watch/GearSamsungCertManager \
+                   com/yanis/arc/watch/GearTizenSdkCertManager \
+                   com/yanis/arc/watch/GearWgtSigner \
+                   com/yanis/arc/watch/GearWgtPackages \
+                   com/yanis/arc/watch/GearArchiveCatalog \
+                   com/yanis/arc/watch/GearBluetoothCompanionApk \
+                   com/yanis/arc/watch/GearWgtInstallerPanelKt \
+                   com/yanis/arc/brain/YanisBrain \
+                   com/yanis/arc/brain/FrenchNlu \
+                   com/yanis/arc/assistant/YanisAssistant \
+                   com/yanis/arc/voice/VoiceEngine \
+                   com/yanis/arc/control/AndroidController \
+                   com/yanis/arc/control/AppCatalog \
+                   com/yanis/arc/control/HandisportBridge \
+                   com/yanis/arc/control/LiveInfoClient \
+                   com/yanis/arc/ai/ArenaEngine \
+                   com/yanis/arc/ai/YanisTools \
+                   com/yanis/arc/voice/WakeWordService \
+                   com/yanis/arc/voice/WakeWordMatcher; do
+            if strings /tmp/apkx/classes*.dex | grep -q "$C"; then
+              echo "OK   $C"
+            else
+              echo "MANQUANT $C"
+              MISSING=1
+            fi
+          done
+          test "$MISSING" = "0" || { echo "ERREUR : l'APK ne contient pas le cerveau YANIS"; exit 1; }
+          unzip -l "$APK" | grep -q "assets/gear_companion_template.apk" \
+            || { echo "ERREUR : assets/gear_companion_template.apk manquant dans l'APK"; exit 1; }
+
+          # Vérification complète de yanis-handisport.apk
+          HAPK=handisport/build/outputs/apk/release/handisport-release.apk
+          test -f "$HAPK" || { echo "ERREUR : APK Yanis Handisport absente"; exit 1; }
+          echo "Taille Yanis Handisport : $(du -h "$HAPK" | cut -f1)"
+          rm -rf /tmp/hapkx && mkdir -p /tmp/hapkx
+          unzip -o -q "$HAPK" 'classes*.dex' -d /tmp/hapkx
+          for HC in com/yanis/handisport/MainActivity \
+                    com/yanis/handisport/HandisportEngine \
+                    com/yanis/handisport/HandisportProvider \
+                    com/yanis/handisport/HandisportWifiServer; do
+            if strings /tmp/hapkx/classes*.dex | grep -q "$HC"; then
+              echo "OK   $HC"
+            else
+              echo "MANQUANT $HC"
+              exit 1
+            fi
+          done
+          unzip -l "$HAPK" | grep -q "assets/yanis-handisport.html" \
+            || { echo "ERREUR : assets/yanis-handisport.html manquant"; exit 1; }
+          unzip -l "$HAPK" | grep -q "assets/chart.umd.js" \
+            || { echo "ERREUR : assets/chart.umd.js manquant"; exit 1; }
+
+          SIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | head -1 || true)
+          if [ -n "$SIGNER" ]; then
+            CERT_OUT=$("$SIGNER" verify --print-certs "$APK")
+            echo "$CERT_OUT"
+            echo "$CERT_OUT" | tr -d ':' | tr 'A-F' 'a-f' | grep -q "541cd14f3e620cb1dae750f893050576349cff341e5a5fc2dca335a1a8b160bd" \
+              || { echo "ERREUR : yanis.apk non signee avec la cle fixe YANIS"; exit 1; }
+            HCERT_OUT=$("$SIGNER" verify --print-certs "$HAPK")
+            echo "$HCERT_OUT"
+            echo "$HCERT_OUT" | tr -d ':' | tr 'A-F' 'a-f' | grep -q "541cd14f3e620cb1dae750f893050576349cff341e5a5fc2dca335a1a8b160bd" \
+              || { echo "ERREUR : yanis-handisport.apk non signee avec la cle fixe YANIS"; exit 1; }
+          fi
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | head -1 || true)
+          [ -n "$AAPT" ] && { "$AAPT" dump badging "$APK" | grep -E "^package:|^application-label" | head -3 || true; }
+          [ -n "$AAPT" ] && { "$AAPT" dump badging "$HAPK" | grep -E "^package:|^application-label" | head -3 || true; }
+
+      # Les 2 APKs + le fichier autonome PC yanis-handisport.html sont publiés en RELEASE (liens stables).
+      - name: Publier les APKs et yanis-handisport.html en release
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk yanis.apk
+          cp handisport/build/outputs/apk/release/handisport-release.apk yanis-handisport.apk
+          test -s yanis-handisport.html || python3 tools/build_handisport_app.py --pack-pc yanis-handisport.html
+          SIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | head -1 || true)
+          FP=""
+          if [ -n "$SIGNER" ]; then
+            FP=$("$SIGNER" verify --print-certs yanis.apk 2>/dev/null | grep -m1 "SHA-256" | sed "s/.*: //" || true)
+          fi
+          echo "Empreinte de signature : $FP"
+          TAG="yanis-${GITHUB_RUN_NUMBER}"
+          NOTES="Version 95.${GITHUB_RUN_NUMBER}-yanis + Yanis Handisport 1.${GITHUB_RUN_NUMBER}-handisport (commit ${GITHUB_SHA:0:7}, empreinte SHA-256 commune : ${FP}). Fichiers inclus : yanis.apk (assistant YANIS Z Fold 5 avec raccourci HUD + pont oral/écrit Handisport enrichi), yanis-handisport.apk (application Android Yanis Handisport avec dictée vocale intelligente 7m60 / dates en lettres / prénoms phonétiques Noham-Noam, page photo d'accueil fixe + bouton Entrer, hors-ligne) et yanis-handisport.html (version autonome PC synchronisée)."
+          gh release create "$TAG" yanis.apk yanis-handisport.apk yanis-handisport.html \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "YANIS ${GITHUB_RUN_NUMBER} & Yanis Handisport" \
+            --notes "$NOTES"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: yanis-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: warn

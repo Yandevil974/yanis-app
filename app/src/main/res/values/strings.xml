@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">YANIS</string>
+    <string name="comms_label">YANIS Comms</string>
+
+    <!-- Raccourci « Parler à YANIS » (appui long sur l'icône) -->
+    <string name="shortcut_voice_short">Parler à YANIS</string>
+    <string name="shortcut_voice_long">Ouvrir YANIS en écoute vocale</string>
+
+    <!-- Administrateur de l'appareil : uniquement le verrouillage -->
+    <string name="device_admin_label">YANIS — verrouillage de l\'écran</string>
+    <string name="device_admin_desc">Autorise YANIS à verrouiller l\'écran quand tu le lui demandes. Aucun autre pouvoir : ni effacement, ni mot de passe, ni surveillance.</string>
+
+    <!-- Mot d'activation « Yanis » : service de premier plan -->
+    <string name="wake_channel_name">Mot d\'activation « Yanis »</string>
+    <string name="wake_channel_desc">Maintient le microphone actif pour entendre « Yanis ». Une notification permanente est obligatoire : elle garantit qu\'aucune écoute n\'est secrète.</string>
+    <string name="wake_notification_title">YANIS écoute « Yanis »</string>
+    <string name="wake_notification_stop">Arrêter l\'écoute</string>
+
+    <!-- Lot B (v60) : Widget écran d'accueil / écran externe -->
+    <string name="widget_desc">Accès vocal direct à YANIS, état du moteur IA et compte à rebours en direct (minuteur, chrono, prochain rappel).</string>
+    <string name="arena_accessibility_label">YANIS — saisie Arena</string>
+    <string name="arena_accessibility_description">Facultatif. Après votre demande de recherche, essaie de remplir un champ vide sur arena.ai, gemini.google.com ou grok.com dans Chrome, Samsung Internet ou Brave. Essaie ensuite d’envoyer la demande. Android autorise ce service à voir et agir sur les écrans : désactivez-le quand vous le souhaitez.</string>
+    <string name="control_accessibility_label">YANIS — contrôle de l’écran</string>
+    <string name="control_accessibility_description">Facultatif. Permet à YANIS, seulement sur votre demande vocale, de lire l’écran, d’appuyer sur un bouton, d’écrire dans un champ et de regarder une capture d’écran. Il ne le fait jamais dans les applications de banque, de paiement, d’authentification ou de réglages, et demande votre « oui » à voix haute avant un envoi, un achat, une suppression ou une validation. Désactivez-le quand vous le souhaitez.</string>
+</resources>

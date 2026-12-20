@@ -1,0 +1,113 @@
+package com.yanis.arc.voice.gemini
+
+import java.text.Normalizer
+
+/**
+ * Une action sensible attend un « oui » entendu par le téléphone, pas seulement par le modèle.
+ * Le texte entendu vient de la transcription audio de l'utilisateur. Il ne compte qu'après la fin
+ * du tour où YANIS a lu le récapitulatif : la demande d'origine ne peut pas valoir confirmation.
+ * Aucun code Android ici.
+ */
+class GeminiConfirmation(
+    private val now: () -> Long = { System.currentTimeMillis() },
+    private val ttlMs: Long = 90_000L,
+    private val echoGuardMs: Long = 500L
+) {
+    enum class Status { NONE, WAITING, CANCELLED, EXPIRED, CONFIRMED }
+    data class Result(val status: Status, val message: String = "")
+
+    private class Pending(val summary: String, val run: () -> String, val createdAt: Long)
+
+    private var pending: Pending? = null
+    private var armed = false
+    private var armedAt = 0L
+    private val heard = StringBuilder()
+
+    /** Remplace toute action déjà en attente. */
+    @Synchronized fun create(summary: String, run: () -> String) {
+        pending = Pending(summary, run, now())
+        armed = false
+        heard.setLength(0)
+    }
+
+    /** Appelé à la fin du tour de YANIS : à partir de là, ce que dit l'utilisateur est une réponse. */
+    @Synchronized fun arm() {
+        if (pending != null && !armed) { armed = true; armedAt = now() }
+    }
+
+    @Synchronized fun hear(text: String) {
+        // Les premiers instants après la voix de YANIS peuvent contenir son écho : ignorés.
+        if (pending != null && armed && now() - armedAt >= echoGuardMs && text.isNotBlank()) heard.append(' ').append(text)
+    }
+
+    @Synchronized fun summary(): String? = pending?.takeIf { now() - it.createdAt <= ttlMs }?.summary
+
+    @Synchronized fun cancel(): Boolean {
+        val had = pending != null
+        clear()
+        return had
+    }
+
+    fun confirm(): Result {
+        val toRun: Pending = synchronized(this) {
+            val p = pending ?: return Result(Status.NONE)
+            if (now() - p.createdAt > ttlMs) { clear(); return Result(Status.EXPIRED) }
+            val text = heard.toString()
+            if (isNo(text)) { clear(); return Result(Status.CANCELLED) }
+            if (!isYes(text)) return Result(Status.WAITING)
+            clear()
+            p
+        }
+        return Result(Status.CONFIRMED, toRun.run())
+    }
+
+    /**
+     * Mode dégradé, seulement quand la transcription ne fonctionne pas du tout : le modèle n'agit qu'après une vraie
+     * parole de l'utilisateur, donc son appel après la fin de sa phrase vaut réponse. Refusé tant que le récap n'est pas fini.
+     */
+    fun forceConfirm(minAfterArmMs: Long = 1_500L): Result {
+        val toRun: Pending = synchronized(this) {
+            val p = pending ?: return Result(Status.NONE)
+            if (now() - p.createdAt > ttlMs) { clear(); return Result(Status.EXPIRED) }
+            if (!armed || now() - armedAt < minAfterArmMs) return Result(Status.WAITING)
+            if (isNo(heard.toString())) { clear(); return Result(Status.CANCELLED) }
+            clear()
+            p
+        }
+        return Result(Status.CONFIRMED, toRun.run())
+    }
+
+    private fun clear() {
+        pending = null
+        armed = false
+        heard.setLength(0)
+    }
+
+    companion object {
+        private val YES = setOf(
+            "oui", "ouais", "ok", "okay", "d'accord", "daccord", "confirme", "confirmer", "confirmé",
+            "envoie", "envoies", "envoyez", "vas-y", "vasy", "go", "parfait", "exact", "affirmatif"
+        )
+        private val YES_PHRASES = listOf(" bien sur ", " c'est bon ", " cest bon ", " tout a fait ")
+        private val NO = setOf(
+            "non", "annule", "annuler", "annulez", "stop", "attends", "attendez", "pas", "jamais",
+            "surtout", "oublie", "laisse"
+        )
+
+        private fun normalize(text: String): String =
+            Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+                .replace('’', '\'')
+
+        private fun tokens(text: String): Set<String> =
+            normalize(text).split(Regex("[^a-z'\\-]+")).filter { it.isNotEmpty() }.toSet()
+
+        fun isNo(text: String): Boolean = tokens(text).any { it in NO }
+
+        fun isYes(text: String): Boolean {
+            val t = tokens(text)
+            if (t.any { it in YES.map { w -> normalize(w) } }) return true
+            val padded = " " + normalize(text).replace(Regex("[^a-z' ]"), " ").replace(Regex("\\s+"), " ") + " "
+            return YES_PHRASES.any { padded.contains(it) }
+        }
+    }
+}

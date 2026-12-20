@@ -1,0 +1,266 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Pont IA limité aux applications signées avec la même clé que YANIS. -->
+    <permission android:name="com.yanis.arc.permission.SESSION_AI" android:protectionLevel="signature" />
+
+    <!-- ===================== RÉSEAU & CAPTEURS ===================== -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"
+        tools:ignore="CoarseFineLocation" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+
+    <!-- ===================== YANIS : INTERACTION VOCALE =====================
+         Microphone : uniquement quand TU parles à YANIS (aucune écoute continue).
+         Modifier les paramètres système : luminosité réelle (facultatif, révocable).
+         Ne pas déranger : bascule du mode (facultatif, révocable).
+         Bluetooth : lecture de l'état seulement — la bascule reste au système.
+    ======================================================================= -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- Mot d'activation « Yanis » : service de premier plan + notification
+         permanente (obligatoires pour garder le micro en arrière-plan). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Facultatif : permet de ramener YANIS au premier plan quand « Yanis »
+         est entendu alors qu'une autre application est ouverte. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.WRITE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.SET_ALARM" />
+    <!-- v51 : minuteur exact, agenda, contacts (appels et SMS) -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.ar" android:required="false" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.MEDIA_CONTENT_CONTROL"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+    <!-- Pont sécurisé par signature vers Yanis Handisport (com.yanis.handisport) -->
+    <uses-permission android:name="com.yanis.handisport.permission.BRIDGE" />
+
+    <!-- Reconnaissance vocale : sans cette déclaration, Android 11+ ne voit pas
+         le service de reconnaissance installé et SpeechRecognizer échoue. -->
+    <queries>
+        <package android:name="com.yanis.handisport" />
+        <provider android:authorities="com.yanis.handisport.provider" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SET_ALARM" />
+        </intent>
+    </queries>
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="false"
+        android:theme="@style/Theme.Yanis"
+        android:hardwareAccelerated="true"
+        android:usesCleartextTraffic="true"
+        android:largeHeap="true">
+        <meta-data android:name="com.google.ar.core" android:value="optional" />
+
+        <provider android:name=".ai.SessionAiProvider"
+            android:authorities="com.yanis.arc.sessionai"
+            android:exported="true"
+            android:permission="com.yanis.arc.permission.SESSION_AI" />
+
+        <!--
+            YANIS est à la fois lanceur et écran d'accueil (HOME).
+            Au premier appui sur HOME après installation, Samsung
+            proposera de choisir YANIS comme lanceur par défaut.
+        -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:stateNotNeeded="true"
+            android:screenOrientation="unspecified"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode"
+            android:theme="@style/Theme.Yanis"
+            android:launchMode="singleTask"
+            android:showOnLockScreen="true"
+            android:turnScreenOn="true">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+
+            <!-- Accès rapide : « Parler à YANIS » d'un appui long sur l'icône -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity>
+
+        <!-- Facultatif, activé uniquement par l'utilisateur dans Android. -->
+        <service android:name=".accessibility.ArenaAccessibilityService"
+            android:exported="true"
+            android:label="@string/arena_accessibility_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/arena_accessibility_service" />
+        </service>
+
+        <!-- Contrôle de l'écran par la voix : facultatif, activé uniquement par l'utilisateur dans Android. -->
+        <service android:name=".accessibility.YanisControlService"
+            android:exported="true"
+            android:label="@string/control_accessibility_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/yanis_control_service" />
+        </service>
+
+        <!-- Notifications réelles (panneau COMMS) -->
+        <service
+            android:name=".data.YanisNotificationService"
+            android:exported="false"
+            android:label="@string/comms_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- ÉCOUTE DU MOT D'ACTIVATION « YANIS ».
+             Service de premier plan de type microphone : Android exige une
+             notification permanente, et n'autorise le démarrage que lorsque
+             l'application est visible (bouton dans les réglages de YANIS). -->
+        <service
+            android:name=".voice.gemini.GeminiForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <service
+            android:name=".voice.WakeWordService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <!-- Administrateur : UNIQUEMENT pour verrouiller l'écran à la demande.
+             Révocable à tout moment dans les réglages Android. -->
+        <receiver
+            android:name=".YanisDeviceAdmin"
+            android:exported="true"
+            android:label="@string/device_admin_label"
+            android:description="@string/device_admin_desc"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- MINUTEUR : reçoit l'échéance et affiche la notification -->
+        <receiver
+            android:name=".data.YanisTimerReceiver"
+            android:exported="false" />
+
+        <!-- RAPPELS : notification sonore à l'échéance -->
+        <receiver
+            android:name=".data.YanisReminderReceiver"
+            android:exported="false" />
+
+        <!-- ROUTINES : déclencheurs matériels et alarmes horaires -->
+        <receiver
+            android:name=".data.YanisRoutineReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.POWER_CONNECTED" />
+                <action android:name="android.intent.action.HEADSET_PLUG" />
+            </intent-filter>
+        </receiver>
+
+        <!-- TUILE « YANIS » des réglages rapides : parle sans ouvrir l'accueil -->
+        <service
+            android:name=".YanisTileService"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="YANIS"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- BRIEFING DU MATIN : réveil discret, notification avec « Écouter » -->
+        <receiver
+            android:name=".briefing.MorningBriefingReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".YanisBootReceiver"
+            android:exported="true"
+            android:enabled="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- WIDGET YANIS (Lot B / v60) : écran d'accueil et écran externe -->
+        <receiver
+            android:name=".YanisWidgetProvider"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.yanis.arc.widget.ACTION_STOP_ACTIVE" />
+                <action android:name="com.yanis.arc.widget.ACTION_REFRESH" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/yanis_widget_info" />
+        </receiver>
+
+        <!-- PASSERELLE MONTRE SAMSUNG GEAR S3 (v63) : réponse vocale Bluetooth via Galaxy Wearable -->
+        <receiver
+            android:name=".watch.GearWatchReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.yanis.arc.watch.ACTION_WATCH_REPLY" />
+                <action android:name="com.yanis.arc.watch.ACTION_SEND_WATCH_CARD" />
+            </intent-filter>
+        </receiver>
+
+        <meta-data
+            android:name="android.max_aspect"
+            android:value="2.5" />
+    </application>
+</manifest>

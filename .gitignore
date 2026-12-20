@@ -1,0 +1,15 @@
+*.iml
+.gradle
+/local.properties
+/.idea
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+.venv-preview/
+tools/__pycache__/
+keystore/
+*.p12
+*.jks

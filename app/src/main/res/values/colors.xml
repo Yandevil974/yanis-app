@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="yanis_black">#FF000000</color>
+    <color name="yanis_core">#FFBFE9FF</color>
+    <!-- Palette officielle YANIS Core (Lot B — widget RemoteViews) -->
+    <color name="yanis_bg0">#FF03060A</color>
+    <color name="yanis_bg1">#EA070C12</color>
+    <color name="yanis_bg2">#FF0C141D</color>
+    <color name="yanis_holo">#FF35D6FF</color>
+    <color name="yanis_holo_fill">#2435D6FF</color>
+    <color name="yanis_holo_line">#7035D6FF</color>
+    <color name="yanis_line">#47DCEFFF</color>
+    <color name="yanis_accent2">#FF2FD7FF</color>
+    <color name="yanis_alert">#FFFF4D5E</color>
+    <color name="yanis_alert_fill">#24FF4D5E</color>
+    <color name="yanis_ink">#FFEDF7FF</color>
+    <color name="yanis_ink_dim">#FF8398AC</color>
+    <color name="yanis_ink_faint">#FF4B5F72</color>
+</resources>
