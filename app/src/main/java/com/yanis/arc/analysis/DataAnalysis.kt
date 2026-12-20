@@ -103,9 +103,13 @@ object DataAnalysis {
         if (n == 1) notes.add("Une seule valeur : pas de moyenne fiable.")
         else if (n < 3) notes.add("Seulement $n valeurs : la moyenne est très fragile.")
 
-        if (sd != null && sd > 0.0 && n >= 5) {
-            for (r in readings) if (abs(r.value - mean) > 3 * sd) {
-                notes.add("${r.source.replaceFirstChar { it.uppercase() }} (${fmt(r.value)}) est très éloignée des autres : erreur de lecture possible, à vérifier.")
+        // Valeurs très éloignées : règle robuste (médiane et écart absolu médian), car la moyenne et l'écart-type
+        // sont eux-mêmes tirés par la valeur aberrante.
+        if (n >= 5) {
+            val mad = sorted.map { abs(it - median) }.sorted().let { d -> if (d.size % 2 == 1) d[d.size / 2] else (d[d.size / 2 - 1] + d[d.size / 2]) / 2.0 } * 1.4826
+            for (r in readings) {
+                val far = if (mad > 0.0) abs(r.value - median) > 5 * mad else abs(r.value - median) > 0.5 * abs(median) && median != 0.0
+                if (far) notes.add("${r.source.replaceFirstChar { it.uppercase() }} (${fmt(r.value)}) est très éloignée des autres : erreur de lecture possible, à vérifier.")
             }
         }
 
