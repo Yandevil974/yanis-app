@@ -1230,9 +1230,9 @@ class AndroidController private constructor(
         if (list.isEmpty()) {
             return ActionResult.done("Aucune notification en attente.", "0 notification", verified = true)
         }
-        val spoken = list.take(limit.coerceIn(1, 8)).joinToString(". ") {
-            "${it.appLabel} : ${it.title.ifBlank { it.text }}"
-        } + "."
+        val spoken = com.yanis.arc.data.NotifUrgency.spoken(
+            list.take(12), com.yanis.arc.data.ProactivePrefs.priorityNames(ctx)
+        )
         return ActionResult.done(spoken, "${list.size} notifications", verified = true)
     }
 

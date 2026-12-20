@@ -57,15 +57,6 @@ class ArMathNewTest {
         assertEquals(2f, l.z, 1e-6f)
     }
 
-    @Test fun segmentPointsAreSpacedAndInsideTheMargins() {
-        val pts = ArMath.segmentPoints(ArMath.P3(0f, 0f, 0f), ArMath.P3(1f, 0f, 0f), 0.25f, 0.1f)
-        assertEquals(4, pts.size)
-        assertEquals(0.1f, pts.first().x, 1e-5f)
-        assertEquals(0.85f, pts.last().x, 1e-5f)
-        assertTrue(ArMath.segmentPoints(ArMath.P3(0f, 0f, 0f), ArMath.P3(0.1f, 0f, 0f), 0.25f, 0.2f).isEmpty())
-        assertTrue(ArMath.segmentPoints(ArMath.P3(0f, 0f, 0f), ArMath.P3(0f, 0f, 0f), 0.25f, 0.1f).isEmpty())
-    }
-
     @Test fun occlusionNeedsAClearlyCloserRealObject() {
         assertTrue(ArMath.isOccluded(800, 2f))
         assertFalse(ArMath.isOccluded(1900, 2f))
@@ -78,9 +69,5 @@ class ArMathNewTest {
         assertTrue(ArMath.shadowAlpha(0f) < ArMath.shadowAlpha(1f))
         assertEquals(1f, ArMath.glowAlpha(5f), 1e-6f)
         assertEquals(0.15f, ArMath.shadowAlpha(-1f), 1e-6f)
-    }
-
-    @Test fun guideLabelIsHumanNumbered() {
-        assertEquals("Étape 2 sur 4", ArMath.guideLabel(1, 4))
     }
 }

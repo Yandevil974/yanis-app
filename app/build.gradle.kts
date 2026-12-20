@@ -64,6 +64,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // Réalité augmentée (hologramme posé dans la pièce) : ARCore, gratuit
     implementation("com.google.ar:core:1.44.0")
+    implementation("com.google.android.gms:play-services-location:21.3.0")
     // Lecture de texte sur une photo, dans le téléphone (hors ligne, sans clé ni compte).
     implementation("com.google.mlkit:text-recognition:16.0.1")
     // Lecture de codes-barres et QR dans le téléphone (hors ligne).

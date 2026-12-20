@@ -1016,6 +1016,8 @@ fun YanisSettingsScreen(
             Spacer(Modifier.height(12.dp))
             MorningBriefingSection()
             Spacer(Modifier.height(12.dp))
+            ProactiveSection()
+            Spacer(Modifier.height(12.dp))
             MemorySection()
             Spacer(Modifier.height(12.dp))
             ArSection()
@@ -2245,8 +2247,68 @@ private fun MorningBriefingSection() {
     ToggleRow("Agenda du jour", "Demande l'autorisation Calendrier.", cfg.agenda, { update(cfg.copy(agenda = it)) }, y.holo)
     ToggleRow("Rappels", "Les rappels en attente.", cfg.reminders, { update(cfg.copy(reminders = it)) }, y.holo)
     ToggleRow("État du téléphone", "Batterie et réseau.", cfg.phone, { update(cfg.copy(phone = it)) }, y.holo)
+    ToggleRow("Séance de sport", "Annonce la prochaine séance trouvée dans ton agenda du jour (titre avec sport, séance, entraînement, muscu…).", cfg.sport, { update(cfg.copy(sport = it)) }, y.holo)
     ActionButton("TESTER MAINTENANT", y.holo) { com.yanis.arc.briefing.MorningBriefing.testNow(context) }
     Text("Le briefing ne parle jamais tout seul. Si la notification n'apparaît pas, vérifie l'autorisation Notifications de YANIS dans les réglages Android.", style = noteStyle, color = y.inkFaint)
+}
+
+/** IA proactive : arrivée à la maison et contacts prioritaires. Tout reste sur le téléphone. */
+@Composable
+private fun ProactiveSection() {
+    val y = LocalYanis.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var enabled by remember { mutableStateOf(com.yanis.arc.data.ProactivePrefs.enabled(context)) }
+    var home by remember { mutableStateOf(com.yanis.arc.data.ProactivePrefs.home(context)) }
+    var names by remember { mutableStateOf(com.yanis.arc.data.ProactivePrefs.priorityNames(context).joinToString(", ")) }
+    var message by remember { mutableStateOf("") }
+    fun setHere() {
+        val client = com.google.android.gms.location.LocationServices.getFusedLocationProviderClient(context)
+        val token = com.google.android.gms.tasks.CancellationTokenSource()
+        try {
+            client.getCurrentLocation(com.google.android.gms.location.Priority.PRIORITY_BALANCED_POWER_ACCURACY, token.token)
+                .addOnSuccessListener { loc ->
+                    if (loc == null) message = "Position introuvable : active la localisation et réessaie dehors ou près d'une fenêtre."
+                    else {
+                        com.yanis.arc.data.ProactivePrefs.setHome(context, loc.latitude, loc.longitude)
+                        home = com.yanis.arc.data.ProactivePrefs.home(context)
+                        message = "Maison enregistrée. " + com.yanis.arc.briefing.ProactiveHome.register(context)
+                    }
+                }
+                .addOnFailureListener { message = "Impossible de lire la position : ${it.javaClass.simpleName}." }
+        } catch (e: SecurityException) {
+            message = "Il manque l'autorisation de position."
+        }
+    }
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) setHere() else message = "Sans l'autorisation de position, je ne peux pas repérer la maison."
+    }
+    Text("IA PROACTIVE · ARRIVÉE À LA MAISON", style = sectionStyle, color = y.holo)
+    Text("Quand tu arrives dans la zone de la maison, une notification propose le récap de ta journée : agenda, séance de sport, notifications urgentes. Rien ne parle tout seul. Tout reste sur le téléphone.", style = noteStyle, color = y.inkFaint)
+    ToggleRow("Activée", "Surveille seulement la zone de la maison, pas ta position en continu.", enabled, {
+        enabled = it; com.yanis.arc.data.ProactivePrefs.setEnabled(context, it)
+        message = if (it) com.yanis.arc.briefing.ProactiveHome.register(context) else { com.yanis.arc.briefing.ProactiveHome.unregister(context); "Arrivée à la maison coupée." }
+    }, y.holo)
+    val h = home
+    Text(if (h == null) "Maison : pas encore définie." else "Maison : définie, zone de ${h.radiusM.toInt()} m.", style = noteStyle, color = y.inkDim)
+    ActionButton("DÉFINIR LA MAISON ICI", y.holo) {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) setHere()
+        else ask.launch(android.Manifest.permission.ACCESS_FINE_LOCATION)
+    }
+    ActionButton("AUTORISER LA POSITION « TOUJOURS »", y.holo) {
+        runCatching {
+            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        message = "Dans Autorisations, Position, choisis « Toujours autoriser », puis reviens ici."
+    }
+    if (h != null) ActionButton("OUBLIER LA MAISON", y.inkDim) {
+        com.yanis.arc.data.ProactivePrefs.clearHome(context); com.yanis.arc.briefing.ProactiveHome.unregister(context); home = null; message = "Maison oubliée."
+    }
+    OutlinedTextField(value = names, onValueChange = { names = it; com.yanis.arc.data.ProactivePrefs.setPriorityNames(context, it) },
+        label = { Text("Contacts prioritaires, séparés par des virgules", style = noteStyle) },
+        singleLine = true, modifier = Modifier.fillMaxWidth(), textStyle = noteStyle.copy(color = y.ink))
+    Text("Notifications lues à voix haute : l'urgent d'abord (appel, alarme, appel manqué, contact prioritaire, rappel, événement, notification classée importante par l'application), le reste en une phrase. YANIS ne devine pas l'urgence en lisant le contenu.", style = noteStyle, color = y.inkFaint)
+    if (message.isNotBlank()) Text(message, style = noteStyle, color = y.alert)
+    Text("Android peut couper les applications en arrière-plan : l'arrivée peut parfois ne pas être détectée. Message, appel et paiement demandent toujours ton accord.", style = noteStyle, color = y.inkFaint)
 }
 
 /** Sites de discussion où YANIS écrit la recherche. Banques, paiements et comptes restent interdits. */

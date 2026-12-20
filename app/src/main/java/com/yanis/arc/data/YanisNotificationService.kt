@@ -21,7 +21,9 @@ data class YanisNotif(
     val title: String,
     val text: String,
     val postedAt: Long,
-    val persistent: Boolean = false
+    val persistent: Boolean = false,
+    val category: String = "",
+    val importance: Int = 0
 )
 
 /**
@@ -52,6 +54,7 @@ class YanisNotificationService : NotificationListenerService() {
         // permanence : les exclure rendait YANIS aveugle à ces applications.
         // Elles sont marquées comme telles pour pouvoir les filtrer à l'affichage.
         val allowPersistent = NotifPrefs.showPersistent(this)
+        val ranking = runCatching { currentRanking }.getOrNull()
         val list = runCatching { activeNotifications }.getOrNull().orEmpty()
             .filter { it.isClearable || allowPersistent }
             .mapNotNull { sbn ->
@@ -62,9 +65,14 @@ class YanisNotificationService : NotificationListenerService() {
                 val label = runCatching {
                     pm.getApplicationLabel(pm.getApplicationInfo(sbn.packageName, 0)).toString()
                 }.getOrDefault(sbn.packageName)
+                val imp = runCatching {
+                    val r = NotificationListenerService.Ranking()
+                    if (ranking != null && ranking.getRanking(sbn.key, r)) r.importance else 0
+                }.getOrDefault(0)
                 YanisNotif(
                     sbn.key, sbn.packageName, label.uppercase(), title, text, sbn.postTime,
-                    persistent = !sbn.isClearable
+                    persistent = !sbn.isClearable,
+                    category = sbn.notification?.category.orEmpty(), importance = imp
                 )
             }
             .sortedByDescending { it.postedAt }

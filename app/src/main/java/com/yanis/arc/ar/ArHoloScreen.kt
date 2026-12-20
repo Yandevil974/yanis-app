@@ -58,8 +58,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.ar.core.ArCoreApk
 import com.google.ar.core.Anchor
-import com.google.ar.core.AugmentedImage
-import com.google.ar.core.AugmentedImageDatabase
 import com.google.ar.core.Camera
 import com.google.ar.core.Frame
 import com.google.ar.core.LightEstimate
@@ -79,7 +77,6 @@ import com.yanis.arc.analysis.PhoneAnalysis
 import com.yanis.arc.analysis.PhoneFinding
 import com.yanis.arc.analysis.TagKind
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -124,19 +121,10 @@ private enum class Holo(val label: String, val res: Int?) {
     COEUR("CŒUR", null)
 }
 
-private enum class Mode(val label: String) {
-    HOLO("HOLOGRAMME"), LIRE("LIRE"), MESURER("MESURER"), DONNEES("DONNÉES"),
-    PANNEAUX("PANNEAUX"), CARTE("CARTE"), GUIDE("GUIDE")
-}
+private enum class Mode(val label: String) { HOLO("HOLOGRAMME"), LIRE("LIRE"), DONNEES("DONNÉES") }
 
 /** Un point posé à l'écran (pixels). */
 private data class ScreenPt(val x: Float, val y: Float)
-
-/** Un repère du guide (numéro, position écran). */
-private data class GuidePt(val i: Int, val x: Float, val y: Float)
-
-/** Une flèche posée sur le trajet du guide : position, angle en degrés, taille en pixels. */
-private data class Chevron(val x: Float, val y: Float, val angle: Float, val size: Float)
 
 /** Cases de l'image où un objet réel est devant la figure (profondeur ARCore) : elles sont effacées. */
 private class OcclusionMask(
@@ -152,10 +140,8 @@ private class OcclusionMask(
 private data class ArInfo(
     val tracking: Boolean = false, val planes: Int = 0, val placed: Boolean = false,
     val figure: ArMath.Figure? = null, val message: String = "",
-    val pts: List<ScreenPt> = emptyList(), val meters: Float? = null,
     val panels: List<ScreenPt> = emptyList(), val camBearing: Float = 0f, val light: Float = 0.6f,
-    val occlusion: OcclusionMask? = null, val cardSupported: Boolean = false, val cardSeen: Boolean = false,
-    val guide: List<GuidePt> = emptyList(), val guideTotal: Int = 0, val chevrons: List<Chevron> = emptyList()
+    val occlusion: OcclusionMask? = null
 )
 
 /** Un panneau flottant : titre, ligne d'information, action quand on le touche. */
@@ -205,11 +191,8 @@ private fun HudButton(label: String, onClick: () -> Unit) {
     ) { Text(label, style = hudStyle(12), color = Color(0xFF7FE3FF)) }
 }
 
-private fun notifSpoken(list: List<com.yanis.arc.data.YanisNotif>): String {
-    if (list.isEmpty()) return "Aucune notification en attente, ou l'accès aux notifications n'est pas accordé à YANIS."
-    val top = list.take(3).joinToString(" ; ") { n -> "${n.appLabel.lowercase()} : ${n.title.ifBlank { "sans titre" }}" }
-    return "Tu as ${list.size} notification${if (list.size > 1) "s" else ""}. Les plus récentes : $top."
-}
+private fun notifSpoken(ctx: Context, list: List<com.yanis.arc.data.YanisNotif>): String =
+    com.yanis.arc.data.NotifUrgency.spoken(list, com.yanis.arc.data.ProactivePrefs.priorityNames(ctx))
 
 private fun panelScale(fig: ArMath.Figure): Float = (fig.heightPx / 420f).coerceIn(0.55f, 1.3f)
 
@@ -243,7 +226,6 @@ private fun ArContent(activity: Activity, level: Float, speaking: Boolean, onMic
     var readMsg by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf<List<PhoneFinding>>(emptyList()) }
     var batt by remember { mutableStateOf<PhoneMeasures?>(null) }
-    var guideStep by remember { mutableStateOf(0) }
     var flexForced by remember { mutableStateOf(false) }
     val hinge = rememberHingeAngle(activity)
     val flex = flexForced || (hinge != null && ArMath.isFlex(hinge))
@@ -253,12 +235,10 @@ private fun ArContent(activity: Activity, level: Float, speaking: Boolean, onMic
     LaunchedEffect(mode) {
         renderer.mode = mode.ordinal
         if (mode == Mode.DONNEES) phone = PhoneAnalysis.judge(PhoneAnalysis.measure(activity))
-        if (mode == Mode.PANNEAUX) {
+        if (mode == Mode.HOLO) {
             while (true) { batt = withContext(Dispatchers.IO) { PhoneAnalysis.measure(activity) }; delay(20_000) }
         }
     }
-    LaunchedEffect(guideStep) { renderer.guideStep = guideStep }
-    LaunchedEffect(info.guideTotal) { guideStep = (info.guideTotal - 1).coerceAtLeast(0) }
 
     fun doRead() {
         reading = true; readMsg = ""
@@ -293,7 +273,7 @@ private fun ArContent(activity: Activity, level: Float, speaking: Boolean, onMic
     var tick by remember { mutableStateOf(0L) }
     var reactAt by remember { mutableStateOf(0L) }
     val bearingNow by rememberUpdatedState(info.camBearing)
-    LaunchedEffect(info.placed || info.cardSeen) { yaw = bearingNow }
+    LaunchedEffect(info.placed) { yaw = bearingNow }
     LaunchedEffect(Unit) {
         var last = 0L
         while (true) {
@@ -309,10 +289,11 @@ private fun ArContent(activity: Activity, level: Float, speaking: Boolean, onMic
 
     // Panneaux flottants : ce que chacun affiche et fait quand on le touche.
     val battLine = batt?.batteryPercent?.let { "$it %" + if (batt?.charging == true) " · charge" else "" } ?: "…"
-    val notifLine = if (notifs.isEmpty()) "aucune" else "${notifs.size} en attente"
+    val urgentCount = notifs.count { com.yanis.arc.data.NotifUrgency.isUrgent(com.yanis.arc.data.NotifUrgency.score(it.category, it.importance, it.title, com.yanis.arc.data.ProactivePrefs.priorityNames(activity))) }
+    val notifLine = when { notifs.isEmpty() -> "aucune"; urgentCount > 0 -> "$urgentCount urgente${if (urgentCount > 1) "s" else ""}"; else -> "${notifs.size} en attente" }
     val panels = listOf(
         PanelDef("AGENDA", "toucher : lire") { onSpeak(agendaText().ifBlank { "Je n'ai pas pu lire ton agenda." }) },
-        PanelDef("NOTIFS", notifLine) { onSpeak(notifSpoken(notifs)) },
+        PanelDef("NOTIFS", notifLine) { onSpeak(notifSpoken(activity, notifs)) },
         PanelDef("BATTERIE", battLine) { onSpeak(PhoneAnalysis.spoken(PhoneAnalysis.judge(batt ?: PhoneAnalysis.measure(activity)))) }
     )
     val panelsNow by rememberUpdatedState(panels)
@@ -343,15 +324,7 @@ private fun ArContent(activity: Activity, level: Float, speaking: Boolean, onMic
                         ) { Text(h.label, style = hudStyle(11), color = if (h == holo) Color(0xFF7FE3FF) else Color(0xFF7FA6B8)) }
                     }
                     Mode.LIRE -> HudButton(if (reading) "LECTURE…" else "LIRE MAINTENANT") { if (!reading) doRead() }
-                    Mode.MESURER -> HudButton("EFFACER") { renderer.clearMeasure() }
                     Mode.DONNEES -> HudButton("ACTUALISER") { phone = PhoneAnalysis.judge(PhoneAnalysis.measure(activity)) }
-                    Mode.PANNEAUX, Mode.CARTE -> {}
-                    Mode.GUIDE -> {
-                        HudButton("PRÉC.") { if (guideStep > 0) guideStep -= 1 }
-                        HudButton("SUIV.") { if (guideStep < info.guideTotal - 1) guideStep += 1 }
-                        HudButton("DIRE") { if (info.guideTotal > 0) onSpeak(ArMath.guideLabel(guideStep, info.guideTotal) + ".") }
-                        HudButton("EFFACER") { renderer.clearGuide() }
-                    }
                 }
                 HudButton("MICRO", onMic)
             }
@@ -364,14 +337,14 @@ private fun ArContent(activity: Activity, level: Float, speaking: Boolean, onMic
                 detectTapGestures { off ->
                     val i = infoNow
                     val f = i.figure
-                    if (modeNow == Mode.PANNEAUX && f != null) {
+                    if (modeNow == Mode.HOLO && f != null) {
                         val sc = panelScale(f)
                         val halfW = 56.dp.toPx() * sc; val halfH = 28.dp.toPx() * sc
                         i.panels.forEachIndexed { idx, p ->
                             if (abs(off.x - p.x) <= halfW && abs(off.y - p.y) <= halfH) { panelsNow.getOrNull(idx)?.action?.invoke(); return@detectTapGestures }
                         }
                     }
-                    val showsFigure = modeNow == Mode.HOLO || modeNow == Mode.PANNEAUX || modeNow == Mode.CARTE || modeNow == Mode.DONNEES
+                    val showsFigure = modeNow == Mode.HOLO || modeNow == Mode.DONNEES
                     if (showsFigure && f != null && abs(off.x - f.centerX) <= f.heightPx * 0.30f && off.y >= f.bottomY - f.heightPx && off.y <= f.bottomY) {
                         reactAt = System.currentTimeMillis(); onMic(); return@detectTapGestures
                     }
@@ -383,7 +356,7 @@ private fun ArContent(activity: Activity, level: Float, speaking: Boolean, onMic
 
             // Figure posée : dessinée au bon endroit, avec ombre, lumière, tour vers toi et objets devant elle effacés.
             val fig = info.figure
-            val showFigure = mode == Mode.HOLO || mode == Mode.DONNEES || mode == Mode.PANNEAUX || mode == Mode.CARTE
+            val showFigure = mode == Mode.HOLO || mode == Mode.DONNEES
             if (fig != null && showFigure) Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
                 val now = if (tick >= 0L) System.currentTimeMillis() else 0L
                 val react = (1f - (now - reactAt) / 700f).coerceIn(0f, 1f)
@@ -421,7 +394,7 @@ private fun ArContent(activity: Activity, level: Float, speaking: Boolean, onMic
             }
 
             // Panneaux flottants autour de la figure.
-            if (mode == Mode.PANNEAUX && fig != null && info.panels.size == 3) {
+            if (mode == Mode.HOLO && fig != null && info.panels.size == 3) {
                 Canvas(Modifier.fillMaxSize()) {
                     info.panels.forEach { p -> drawLine(Color(0x557FE3FF), Offset(fig.centerX, fig.bottomY - fig.heightPx * 0.5f), Offset(p.x, p.y), strokeWidth = 2f) }
                 }
@@ -438,49 +411,6 @@ private fun ArContent(activity: Activity, level: Float, speaking: Boolean, onMic
                         Text(def.title, style = hudStyle(max(9, (11 * sc).toInt())), color = Color(0xFF7FE3FF))
                         Text(def.line, style = hudStyle(max(9, (10 * sc).toInt())), color = Color(0xFFE6F6FD))
                     }
-                }
-            }
-
-            // Guide : flèches sur le trajet et repères numérotés.
-            if (mode == Mode.GUIDE) {
-                Canvas(Modifier.fillMaxSize()) {
-                    info.chevrons.forEach { c ->
-                        rotate(c.angle, Offset(c.x, c.y)) {
-                            val col = Color(0xFFFAC775)
-                            drawLine(col, Offset(c.x - c.size, c.y - c.size * 0.6f), Offset(c.x, c.y), strokeWidth = 6f)
-                            drawLine(col, Offset(c.x - c.size, c.y + c.size * 0.6f), Offset(c.x, c.y), strokeWidth = 6f)
-                        }
-                    }
-                    info.guide.forEach { g ->
-                        val cur = g.i == guideStep
-                        drawCircle(if (cur) Color(0xFFF0997B) else Color(0xFF7FE3FF), if (cur) 22f else 14f, Offset(g.x, g.y), style = Stroke(if (cur) 6f else 3f))
-                    }
-                }
-                info.guide.forEach { g ->
-                    Box(Modifier.offset { IntOffset(g.x.toInt() - 8, g.y.toInt() - 52) }) {
-                        Text("${g.i + 1}", style = hudStyle(15), color = if (g.i == guideStep) Color(0xFFF5C4B3) else Color(0xFF7FE3FF))
-                    }
-                }
-            }
-
-            // Mesure : deux points et la distance.
-            if (mode == Mode.MESURER && info.pts.isNotEmpty()) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val c = Color(0xFF7FE3FF)
-                    if (info.pts.size == 2) drawLine(c, Offset(info.pts[0].x, info.pts[0].y), Offset(info.pts[1].x, info.pts[1].y), strokeWidth = 4f)
-                    info.pts.forEach { drawCircle(c, 14f, Offset(it.x, it.y)) }
-                }
-                val m = info.meters
-                if (m != null && info.pts.size == 2) {
-                    val mx = (info.pts[0].x + info.pts[1].x) / 2f
-                    val my = (info.pts[0].y + info.pts[1].y) / 2f
-                    val txt = if (m < 1f) DataAnalysis.fmt(m * 100.0) + " cm" else DataAnalysis.fmt(m.toDouble()) + " m"
-                    Box(
-                        Modifier.offset { IntOffset(mx.toInt() - 70, my.toInt() - 70) }
-                            .background(Color(0xE605090D), RoundedCornerShape(4.dp))
-                            .border(BorderStroke(1.dp, Color(0xFF7FE3FF)), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) { Text(txt, style = hudStyle(16), color = Color(0xFFE6F6FD)) }
                 }
             }
 
@@ -548,32 +478,11 @@ private fun ArContent(activity: Activity, level: Float, speaking: Boolean, onMic
                         read == null -> "Vise un tableau ou un code, puis touche LIRE MAINTENANT."
                         else -> "Cadre vert : le plus grand. Cadre bleu : le plus petit. Orange : illisible, non compté."
                     }
-                    mode == Mode.MESURER -> when {
-                        !info.tracking -> "Bouge doucement le téléphone pour repérer le décor."
-                        info.pts.isEmpty() -> "Touche le premier point."
-                        info.pts.size == 1 -> "Touche le second point."
-                        else -> "Précision de quelques centimètres : vérifie avec un mètre si c'est important."
-                    }
                     mode == Mode.DONNEES -> "Mesures prises maintenant sur le téléphone."
-                    mode == Mode.PANNEAUX -> when {
-                        !info.tracking -> "Bouge doucement le téléphone pour repérer le décor."
-                        !info.placed -> "Touche la table ou le sol pour poser YANIS : les panneaux apparaissent autour."
-                        else -> "Touche un panneau pour l'écouter. Touche YANIS pour lui parler."
-                    }
-                    mode == Mode.CARTE -> when {
-                        !info.cardSupported -> "La carte n'a pas pu être chargée sur ce téléphone."
-                        !info.cardSeen -> "Montre la carte YANIS (imprimée ou sur un autre écran), bien éclairée, à 20-60 cm."
-                        else -> "Carte reconnue : YANIS reste dessus. Touche-le pour lui parler."
-                    }
-                    mode == Mode.GUIDE -> when {
-                        !info.tracking -> "Bouge doucement le téléphone pour repérer le décor."
-                        info.guideTotal == 0 -> "Touche le sol ou un objet pour poser le repère 1 (5 repères au maximum)."
-                        else -> ArMath.guideLabel(guideStep, info.guideTotal) + ". Touche pour ajouter un repère ; PRÉC. et SUIV. pour avancer."
-                    }
                     !info.tracking -> "Bouge doucement le téléphone pour repérer le décor."
                     info.planes == 0 -> "Montre une table ou le sol, en bougeant lentement."
-                    !info.placed -> "Touche l'écran sur la table ou le sol pour poser l'hologramme."
-                    else -> "Touche YANIS pour lui parler, ailleurs pour le déplacer. Tourne autour !"
+                    !info.placed -> "Touche l'écran sur la table ou le sol pour poser YANIS : les panneaux apparaissent autour."
+                    else -> "Touche un panneau pour l'écouter, YANIS pour lui parler, ailleurs pour le déplacer."
                 }
                 Text(hint, style = hudStyle(12), color = Color(0xFFE6F6FD))
             }
@@ -631,18 +540,11 @@ private class ArRenderer(private val activity: Activity, private val onInfo: (Ar
     private var session: Session? = null
     @Volatile private var installRequested = false
     @Volatile var mode: Int = 0
-    @Volatile var guideStep: Int = 0
-    @Volatile private var clearMeasureFlag = false
-    @Volatile private var clearGuideFlag = false
-    private val measureAnchors = ArrayList<Anchor>()
-    private val guideAnchors = ArrayList<Anchor>()
     @Volatile private var tapX = -1f
     @Volatile private var tapY = -1f
     private var anchor: Anchor? = null
     private var panelRx = 1f
     private var panelRz = 0f
-    private var cardImage: AugmentedImage? = null
-    private var cardOk = false
     private var depthOk = false
     private var texture = 0
     private var program = 0
@@ -665,10 +567,6 @@ private class ArRenderer(private val activity: Activity, private val onInfo: (Ar
 
     fun queueTap(x: Float, y: Float) { tapX = x; tapY = y }
 
-    fun clearMeasure() { clearMeasureFlag = true }
-
-    fun clearGuide() { clearGuideFlag = true }
-
     /** Copie l'image affichée par la caméra (sans les dessins par-dessus). Le résultat arrive sur le fil principal. */
     fun capture(onBitmap: (Bitmap?) -> Unit) {
         val w = view.width; val h = view.height
@@ -681,20 +579,11 @@ private class ArRenderer(private val activity: Activity, private val onInfo: (Ar
         }
     }
 
-    /** Base d'images de ARCore avec la carte YANIS ; null si l'image n'a pas pu être chargée ou jugée assez riche. */
-    private fun buildCardDb(s: Session): AugmentedImageDatabase? = try {
-        val bmp = BitmapFactory.decodeResource(activity.resources, R.drawable.ar_carte_yanis)
-        if (bmp == null) null else AugmentedImageDatabase(s).also { it.addImage("yanis", bmp) }
-    } catch (e: Exception) {
-        null
-    }
-
-    private fun applyConfig(s: Session, db: AugmentedImageDatabase?) {
+    private fun applyConfig(s: Session) {
         s.configure(s.config.apply {
             updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE
             planeFindingMode = Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL
             if (s.isDepthModeSupported(Config.DepthMode.AUTOMATIC)) depthMode = Config.DepthMode.AUTOMATIC
-            if (db != null) augmentedImageDatabase = db
             focusMode = Config.FocusMode.AUTO
         })
     }
@@ -708,8 +597,7 @@ private class ArRenderer(private val activity: Activity, private val onInfo: (Ar
                     ArCoreApk.InstallStatus.INSTALLED -> {}
                 }
                 val s = Session(activity)
-                val db = buildCardDb(s)
-                try { applyConfig(s, db); cardOk = db != null } catch (e: Exception) { applyConfig(s, null); cardOk = false }
+                applyConfig(s)
                 depthOk = s.isDepthModeSupported(Config.DepthMode.AUTOMATIC)
                 session = s
             }
@@ -733,9 +621,6 @@ private class ArRenderer(private val activity: Activity, private val onInfo: (Ar
 
     fun close() {
         runCatching { anchor?.detach() }; anchor = null
-        measureAnchors.forEach { runCatching { it.detach() } }; measureAnchors.clear()
-        guideAnchors.forEach { runCatching { it.detach() } }; guideAnchors.clear()
-        cardImage = null
         runCatching { session?.close() }; session = null
     }
 
@@ -773,11 +658,6 @@ private class ArRenderer(private val activity: Activity, private val onInfo: (Ar
         geometryDirty = true
     }
 
-    private fun hitSurface(frame: Frame, x: Float, y: Float) = frame.hitTest(x, y).firstOrNull { h ->
-        val t = h.trackable
-        (t is Plane && t.isPoseInPolygon(h.hitPose)) || t is com.google.ar.core.Point || t is com.google.ar.core.DepthPoint
-    }
-
     override fun onDrawFrame(gl: GL10?) {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         val s = session ?: return
@@ -803,37 +683,18 @@ private class ArRenderer(private val activity: Activity, private val onInfo: (Ar
             val camPose = camera.pose
             val le = frame.lightEstimate
             val light = if (le.state == LightEstimate.State.VALID) le.pixelIntensity.coerceIn(0f, 1f) else 0.6f
-            if (cardOk) for (img in frame.getUpdatedTrackables(AugmentedImage::class.java)) cardImage = img
-            val ci = cardImage
-            val cardSeen = ci != null && ci.trackingState == TrackingState.TRACKING &&
-                ci.trackingMethod == AugmentedImage.TrackingMethod.FULL_TRACKING
             val mode = this.mode
             if (tracking) {
                 camera.getProjectionMatrix(proj, 0, 0.05f, 50f)
                 camera.getViewMatrix(viewM, 0)
             }
 
-            if (clearMeasureFlag) {
-                clearMeasureFlag = false
-                measureAnchors.forEach { runCatching { it.detach() } }; measureAnchors.clear()
-            }
-            if (clearGuideFlag) {
-                clearGuideFlag = false
-                guideAnchors.forEach { runCatching { it.detach() } }; guideAnchors.clear()
-            }
             val tx = tapX; val ty = tapY
             if (tx >= 0f) {
                 tapX = -1f; tapY = -1f
                 if (tracking) {
                     when (mode) {
-                        2 -> {
-                            val hit = hitSurface(frame, tx, ty)
-                            if (hit != null) {
-                                if (measureAnchors.size >= 2) { measureAnchors.forEach { runCatching { it.detach() } }; measureAnchors.clear() }
-                                measureAnchors.add(hit.createAnchor())
-                            }
-                        }
-                        0, 3, 4 -> {
+                        0, 2 -> {
                             val hit = frame.hitTest(tx, ty).firstOrNull { h ->
                                 val t = h.trackable
                                 t is Plane && t.isPoseInPolygon(h.hitPose) && t.type == Plane.Type.HORIZONTAL_UPWARD_FACING
@@ -845,10 +706,6 @@ private class ArRenderer(private val activity: Activity, private val onInfo: (Ar
                                 panelRx = r.first; panelRz = r.second
                             }
                         }
-                        6 -> {
-                            val hit = hitSurface(frame, tx, ty)
-                            if (hit != null && guideAnchors.size < 5) guideAnchors.add(hit.createAnchor())
-                        }
                         else -> {}
                     }
                 }
@@ -857,75 +714,29 @@ private class ArRenderer(private val activity: Activity, private val onInfo: (Ar
             val a = anchor
             val basePose: Pose? = when {
                 !tracking -> null
-                mode == 5 -> if (cardSeen) ci?.centerPose else null
                 else -> a?.takeIf { it.trackingState == TrackingState.TRACKING }?.pose
             }
             val figure = basePose?.let { ArMath.figure(proj, viewM, it.tx(), it.ty(), it.tz(), 0.55f, width, height) }
             val bearing = basePose?.let { ArMath.bearing(camPose.tx(), camPose.tz(), it.tx(), it.tz()) } ?: 0f
 
-            val panels: List<ScreenPt> = if (mode == 4 && basePose != null) {
+            val panels: List<ScreenPt> = if (mode == 0 && basePose != null) {
                 (0..2).mapNotNull { i ->
                     val w = ArMath.panelWorld(basePose.tx(), basePose.ty(), basePose.tz(), panelRx, panelRz, i)
                     ArMath.project(proj, viewM, w.x, w.y, w.z, width, height)?.let { ScreenPt(it.x, it.y) }
                 }
             } else emptyList()
 
-            val occl = if (depthOk && figure != null && (mode == 0 || mode == 3 || mode == 4 || mode == 5)) occlusion(frame, figure) else null
-
-            var pts: List<ScreenPt> = emptyList()
-            var meters: Float? = null
-            if (tracking && measureAnchors.isNotEmpty()) {
-                val live = measureAnchors.filter { it.trackingState == TrackingState.TRACKING }
-                pts = live.mapNotNull { m ->
-                    val p = m.pose
-                    ArMath.project(proj, viewM, p.tx(), p.ty(), p.tz(), width, height)?.let { ScreenPt(it.x, it.y) }
-                }
-                if (live.size == 2 && pts.size == 2) {
-                    val p0 = live[0].pose; val p1 = live[1].pose
-                    meters = ArMath.distance(p0.tx(), p0.ty(), p0.tz(), p1.tx(), p1.ty(), p1.tz())
-                }
-            }
-
-            var guide: List<GuidePt> = emptyList()
-            var chevrons: List<Chevron> = emptyList()
-            if (tracking && mode == 6 && guideAnchors.isNotEmpty()) {
-                guide = guideAnchors.mapIndexedNotNull { i, g ->
-                    if (g.trackingState != TrackingState.TRACKING) null
-                    else g.pose.let { p -> ArMath.project(proj, viewM, p.tx(), p.ty(), p.tz(), width, height)?.let { GuidePt(i, it.x, it.y) } }
-                }
-                chevrons = guideChevrons()
-            }
+            val occl = if (depthOk && figure != null && (mode == 0 || mode == 2)) occlusion(frame, figure) else null
 
             val info = ArInfo(
-                tracking = tracking, planes = planes, placed = if (mode == 5) cardSeen else a != null, figure = figure,
-                pts = pts, meters = meters, panels = panels, camBearing = bearing, light = light, occlusion = occl,
-                cardSupported = cardOk, cardSeen = cardSeen, guide = guide, guideTotal = guideAnchors.size, chevrons = chevrons
+                tracking = tracking, planes = planes, placed = a != null, figure = figure,
+                panels = panels, camBearing = bearing, light = light, occlusion = occl
             )
             if (info != lastInfo) { lastInfo = info; onInfo(info) }
         } catch (e: com.google.ar.core.exceptions.CameraNotAvailableException) {
             onInfo(ArInfo(message = "La caméra est utilisée par une autre application."))
         } catch (e: Exception) {
             // une image perdue ne doit jamais arrêter l'écran
-        }
-    }
-
-    /** Flèches posées entre le repère précédent et le repère courant du guide. */
-    private fun guideChevrons(): List<Chevron> {
-        val step = guideStep
-        if (step < 1 || step >= guideAnchors.size) return emptyList()
-        val a = guideAnchors[step - 1]; val b = guideAnchors[step]
-        if (a.trackingState != TrackingState.TRACKING || b.trackingState != TrackingState.TRACKING) return emptyList()
-        val pa = a.pose; val pb = b.pose
-        val world = ArMath.segmentPoints(ArMath.P3(pa.tx(), pa.ty(), pa.tz()), ArMath.P3(pb.tx(), pb.ty(), pb.tz()), 0.25f, 0.2f)
-        val scr = world.mapNotNull { ArMath.project(proj, viewM, it.x, it.y, it.z, width, height) }
-        if (scr.size < 2) return emptyList()
-        return scr.mapIndexed { i, p ->
-            val forward = i < scr.size - 1
-            val q = if (forward) scr[i + 1] else scr[i - 1]
-            val dx = if (forward) q.x - p.x else p.x - q.x
-            val dy = if (forward) q.y - p.y else p.y - q.y
-            val dist = sqrt(dx * dx + dy * dy)
-            Chevron(p.x, p.y, Math.toDegrees(atan2(dy, dx).toDouble()).toFloat(), (dist * 0.45f).coerceIn(10f, 60f))
         }
     }
 

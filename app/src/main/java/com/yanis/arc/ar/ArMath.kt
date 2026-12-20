@@ -84,20 +84,6 @@ object ArMath {
         else -> P3(ax, ay + 0.80f, az)
     }
 
-    /** Points régulièrement espacés le long de a→b, sans les [margin] mètres de chaque bout. */
-    fun segmentPoints(a: P3, b: P3, spacing: Float, margin: Float): List<P3> {
-        val dx = b.x - a.x; val dy = b.y - a.y; val dz = b.z - a.z
-        val len = sqrt(dx * dx + dy * dy + dz * dz)
-        if (len < 1e-3f || spacing <= 0f) return emptyList()
-        val usable = len - 2f * margin
-        if (usable < 0f) return emptyList()
-        val n = (usable / spacing).toInt() + 1
-        return List(n) { i ->
-            val t = (margin + i * spacing) / len
-            P3(a.x + dx * t, a.y + dy * t, a.z + dz * t)
-        }
-    }
-
     /** Un objet réel (profondeur [sceneMm], 0 = inconnue) cache la figure si il est nettement plus proche qu'elle. */
     fun isOccluded(sceneMm: Int, figureMeters: Float, marginMm: Int = 150): Boolean =
         sceneMm > 0 && sceneMm < figureMeters * 1000f - marginMm
@@ -108,5 +94,4 @@ object ArMath {
     /** Force de l'ombre au sol : plus marquée dans une pièce claire. */
     fun shadowAlpha(light: Float): Float = 0.15f + 0.35f * light.coerceIn(0f, 1f)
 
-    fun guideLabel(step: Int, total: Int): String = "Étape ${step + 1} sur $total"
 }

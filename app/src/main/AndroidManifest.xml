@@ -10,6 +10,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"
         tools:ignore="CoarseFineLocation" />
     <uses-permission android:name="android.permission.VIBRATE" />
@@ -218,6 +219,10 @@
         <!-- BRIEFING DU MATIN : réveil discret, notification avec « Écouter » -->
         <receiver
             android:name=".briefing.MorningBriefingReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".briefing.HomeArrivalReceiver"
             android:exported="false" />
 
         <receiver
