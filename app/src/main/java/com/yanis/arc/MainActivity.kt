@@ -907,6 +907,7 @@ fun YanisApp(
                     speaking = assistant.state == com.yanis.arc.assistant.AssistantState.SPEAKING,
                     onMic = { assistant.onMicTap() },
                     onSpeak = { assistant.speakAnalysis(it) },
+                    agendaText = { assistant.controller.calendarNext(2).spoken },
                     onClose = { YanisQuickAccess.arOpen = false }
                 )
             }
