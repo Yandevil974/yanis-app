@@ -18,7 +18,7 @@ import kotlin.math.max
 class GeminiLiveAudio(
     private val send: (ByteArray) -> Boolean,
     private val onError: (String) -> Unit,
-    smoothPlayback: Boolean = false,
+    private val smoothPlayback: Boolean = false,
     private val audioManager: AudioManager? = null,
     private val communicationAudio: Boolean = false,
     noiseFilter: Boolean = false
@@ -119,7 +119,7 @@ class GeminiLiveAudio(
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                 .setAudioFormat(AudioFormat.Builder().setSampleRate(GeminiLiveProtocol.OUTPUT_RATE)
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
-                .setBufferSizeInBytes(max(outMin, 9600))
+                .setBufferSizeInBytes(max(outMin, if (smoothPlayback) 19_200 else 9600))
                 .setTransferMode(AudioTrack.MODE_STREAM).build()
             synchronized(outputLock) { track = speaker }
             check(speaker.state == AudioTrack.STATE_INITIALIZED)

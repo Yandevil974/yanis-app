@@ -212,7 +212,7 @@ class YanisAssistant(
         }
         com.yanis.arc.voice.gemini.GeminiForegroundService.start(activity)
         try {
-            session.startDirect(key, model, voiceName, communicationAudio = true, noiseFilter = true)
+            session.startDirect(key, model, voiceName, smoothPlayback = true, communicationAudio = true, noiseFilter = true)
         } catch (_: Exception) {
             com.yanis.arc.voice.gemini.GeminiForegroundService.stop(activity)
             geminiActive = false
