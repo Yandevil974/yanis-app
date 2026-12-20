@@ -904,7 +904,7 @@ fun YanisApp(
             if (YanisQuickAccess.arOpen) {
                 com.yanis.arc.ar.ArHoloScreen(
                     level = assistant.level,
-                    speaking = assistant.state == AssistantState.SPEAKING,
+                    speaking = assistant.state == com.yanis.arc.assistant.AssistantState.SPEAKING,
                     onMic = { assistant.onMicTap() },
                     onClose = { YanisQuickAccess.arOpen = false }
                 )
