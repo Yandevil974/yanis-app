@@ -14,7 +14,7 @@ import java.time.LocalDate
  */
 object SportBridge {
     const val PKG = "app.yanis.fitness.evolution"
-    private val PROVIDER: Uri = Uri.parse("content://$PKG.bridge")
+    private val PROVIDER: Uri by lazy { Uri.parse("content://$PKG.bridge") }
 
     fun isInstalled(ctx: Context): Boolean = try {
         ctx.packageManager.getPackageInfo(PKG, 0); true
