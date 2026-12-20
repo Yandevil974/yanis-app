@@ -22,7 +22,13 @@ jobs:
       - name: Remettre la cle de signature (Secrets)
         env:
           KS_B64: ${{ secrets.YANIS_KEYSTORE_B64 }}
+          KS_PW_RAW: ${{ secrets.YANIS_KEYSTORE_PASSWORD }}
         run: |
+          # mot de passe : on garde la dernière ligne non vide (tolère une étiquette collée avant)
+          PW=$(printf '%s' "$KS_PW_RAW" | tr -d '\r' | awk 'NF{l=$0} END{print l}' | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')
+          test -n "$PW" || { echo "ERREUR : secret YANIS_KEYSTORE_PASSWORD absent"; exit 1; }
+          echo "::add-mask::$PW"
+          echo "YANIS_KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
           test -n "$KS_B64" || { echo "ERREUR : secret YANIS_KEYSTORE_B64 absent"; exit 1; }
           mkdir -p keystore
           echo "Longueur du secret YANIS_KEYSTORE_B64 : $(printf '%s' "$KS_B64" | tr -d '[:space:]"' | wc -c) caracteres (attendu : voir README)"
@@ -108,8 +114,6 @@ jobs:
       # v58 — Sans cette clé fixe, chaque compilation avait une signature
       # différente et Android imposait de désinstaller (perte des réglages).
       - name: Verifier la cle de signature
-        env:
-          YANIS_KEYSTORE_PASSWORD: ${{ secrets.YANIS_KEYSTORE_PASSWORD }}
         run: |
           test -f keystore/yanis-signing.p12 || { echo "ERREUR : cle de signature absente"; exit 1; }
           keytool -list -keystore keystore/yanis-signing.p12 \
@@ -119,8 +123,6 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build APKs (YANIS + Yanis Handisport)
-        env:
-          YANIS_KEYSTORE_PASSWORD: ${{ secrets.YANIS_KEYSTORE_PASSWORD }}
         run: |
           set -o pipefail
           ./gradlew :app:testDebugUnitTest :app:assembleDebug :handisport:assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
