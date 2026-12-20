@@ -1020,6 +1020,8 @@ fun YanisSettingsScreen(
             Spacer(Modifier.height(12.dp))
             ArSection()
             Spacer(Modifier.height(12.dp))
+            AnalysisSection()
+            Spacer(Modifier.height(12.dp))
             FillSitesSection()
             Spacer(Modifier.height(8.dp))
             ToggleRow(
@@ -2337,4 +2339,14 @@ private fun ArSection() {
     Text("RÉALITÉ AUGMENTÉE", style = sectionStyle, color = y.holo)
     Text("Ouvre la caméra, repère une table ou le sol, puis touche l'écran : l'hologramme se pose là et reste en place quand tu tournes autour. Il demande « Services Google Play pour la RA » (gratuit).", style = noteStyle, color = y.inkFaint)
     ActionButton("OUVRIR L'HOLOGRAMME EN RA", y.holo) { com.yanis.arc.YanisQuickAccess.arOpen = true }
+}
+
+
+/** Analyse de données : photo d'un tableau, relevés Handisport, mesures du téléphone. */
+@Composable
+private fun AnalysisSection() {
+    val y = LocalYanis.current
+    Text("ANALYSE DE DONNÉES", style = sectionStyle, color = y.holo)
+    Text("Photographie un tableau, ou analyse les relevés Handisport et les mesures du téléphone. Les calculs se font dans le téléphone, chaque chiffre garde sa source, et je te dis quand je ne peux pas conclure.", style = noteStyle, color = y.inkFaint)
+    ActionButton("OUVRIR L'ANALYSE DE DONNÉES", y.holo) { com.yanis.arc.YanisQuickAccess.analysisOpen = true }
 }

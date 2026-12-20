@@ -910,6 +910,14 @@ fun YanisApp(
                 )
             }
 
+            // Analyse de données, au-dessus des réglages
+            if (YanisQuickAccess.analysisOpen) {
+                com.yanis.arc.analysis.AnalysisScreen(
+                    onSpeak = { assistant.speakAnalysis(it) },
+                    onClose = { YanisQuickAccess.analysisOpen = false }
+                )
+            }
+
             // v29 — voile d'extinction au-dessus de tout
             if (lockFlash.value > 0.001f) {
                 Box(
@@ -1245,6 +1253,9 @@ object YanisQuickAccess {
 
     /** Briefing du matin à lire (bouton « Écouter » de la notification). */
     var briefRequested by mutableStateOf(false)
+
+    /** Écran d'analyse de données ouvert (bouton des réglages). */
+    var analysisOpen by mutableStateOf(false)
 
     /** Écran de réalité augmentée ouvert (bouton des réglages). */
     var arOpen by mutableStateOf(false)

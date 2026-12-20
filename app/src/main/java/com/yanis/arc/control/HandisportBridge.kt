@@ -82,6 +82,14 @@ object HandisportBridge {
         )
     }
 
+    /** Tous les relevés (lecture seule), en JSON, pour l'analyse de données ; null si Yanis Handisport est absente ou muette. */
+    fun series(ctx: Context): String? {
+        if (!isInstalled(ctx)) return null
+        val res = callProvider(ctx, "series", Bundle()) ?: return null
+        if (!res.getBoolean("ok", false)) return null
+        return res.getString("json")
+    }
+
     fun query(ctx: Context, athlete: String?, discipline: String?): ActionResult {
         if (!isInstalled(ctx)) return notInstalledResult()
         val ex = Bundle().apply {

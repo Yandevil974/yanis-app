@@ -41,6 +41,7 @@ class HandisportProvider : ContentProvider() {
                 athleteQuery = ex.getString("athlete") ?: arg,
                 disciplineQuery = ex.getString("discipline"),
             )
+            "series" -> HandisportEngine.seriesFromYanis(ctx)
             "create_session" -> HandisportEngine.create5StepSession(
                 ctx = ctx,
                 nbJeunesArg = ex.getInt("nb_jeunes", 0).takeIf { it > 0 },

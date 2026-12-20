@@ -158,6 +158,15 @@ class YanisAssistant(
      * Phrase d'accueil à l'ouverture : dite par la voix Gemini (réglage « Accueil par la voix Gemini », actif par défaut),
      * la conversation reste ouverte ensuite. Sans clé lisible, sans permission micro ou réglage coupé : voix du téléphone.
      */
+    /** Lit à voix haute (voix Gemini) le résultat d'une analyse de données ; voix du téléphone sans clé Gemini. */
+    fun speakAnalysis(text: String) {
+        if (text.isBlank()) return
+        if (!geminiActive && geminiKey() != null) {
+            pendingOpening = com.yanis.arc.analysis.analysisOpeningPrompt(text)
+            startGemini()
+        } else speakFn(text)
+    }
+
     fun speakGreeting(text: String) {
         val ui = activity.getSharedPreferences("yanis_gemini_ui", android.content.Context.MODE_PRIVATE)
         val viaGemini = ui.getBoolean("greet_gemini", true) && !geminiActive && !busy &&

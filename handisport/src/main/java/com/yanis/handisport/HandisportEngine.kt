@@ -748,6 +748,41 @@ object HandisportEngine {
     }
 
     /** Consulte le suivi d'un sportif ou la liste globale. */
+    /**
+     * Lecture seule pour l'analyse de données de YANIS : tous les relevés, sportif par sportif et discipline par discipline,
+     * dans l'ordre où ils ont été enregistrés. Rien n'est calculé ni modifié ici.
+     */
+    fun seriesFromYanis(ctx: Context): JSONObject = synchronized(lock) {
+        val state = loadOrInitState(ctx)
+        val athletes = state.optJSONArray("athletes") ?: JSONArray()
+        val out = JSONArray()
+        for (i in 0 until athletes.length()) {
+            val a = athletes.optJSONObject(i) ?: continue
+            val perfs = a.optJSONObject("performances") ?: JSONObject()
+            val discs = JSONArray()
+            for ((key, meta) in DISCIPLINES) {
+                val arr = perfs.optJSONArray(key) ?: continue
+                if (arr.length() == 0) continue
+                val pts = JSONArray()
+                for (k in 0 until arr.length()) {
+                    val o = arr.optJSONObject(k) ?: continue
+                    val v = o.optDouble("valeur", Double.NaN)
+                    if (v.isNaN()) continue
+                    pts.put(JSONObject().put("valeur", v).put("date", o.optString("date")))
+                }
+                if (pts.length() > 0) {
+                    discs.put(JSONObject().put("key", key).put("name", meta.name).put("unit", meta.unit).put("dir", meta.dir).put("points", pts))
+                }
+            }
+            if (discs.length() > 0) {
+                out.put(JSONObject().put("id", a.optString("id")).put("name", athleteDisplayName(a)).put("disciplines", discs))
+            }
+        }
+        JSONObject().put("ok", true)
+            .put("message", if (out.length() == 0) "Aucun relevé enregistré pour l'instant." else "${out.length()} sportif(s) avec des relevés.")
+            .put("athletes", out)
+    }
+
     fun queryFromYanis(ctx: Context, athleteQuery: String?, disciplineQuery: String?): JSONObject = synchronized(lock) {
         val state = loadOrInitState(ctx)
         val athletes = state.optJSONArray("athletes") ?: JSONArray()
