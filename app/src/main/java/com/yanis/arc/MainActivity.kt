@@ -906,6 +906,7 @@ fun YanisApp(
                     level = assistant.level,
                     speaking = assistant.state == com.yanis.arc.assistant.AssistantState.SPEAKING,
                     onMic = { assistant.onMicTap() },
+                    onSpeak = { assistant.speakAnalysis(it) },
                     onClose = { YanisQuickAccess.arOpen = false }
                 )
             }

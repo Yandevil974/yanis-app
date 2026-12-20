@@ -66,6 +66,8 @@ dependencies {
     implementation("com.google.ar:core:1.44.0")
     // Lecture de texte sur une photo, dans le téléphone (hors ligne, sans clé ni compte).
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    // Lecture de codes-barres et QR dans le téléphone (hors ligne).
+    implementation("com.google.mlkit:barcode-scanning:17.3.0")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
