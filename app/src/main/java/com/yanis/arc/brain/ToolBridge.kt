@@ -205,6 +205,13 @@ class ToolBridge(
             view = args.optString("view", "")
         )
         "handisport_undo" -> com.yanis.arc.control.HandisportBridge.undoLast(context)
+        "sport_status" -> com.yanis.arc.control.SportBridge.status(context)
+        "sport_do" -> com.yanis.arc.control.SportBridge.run(
+            ctx = context,
+            action = args.optString("action", "").trim().lowercase().take(10),
+            page = args.optString("page", "").take(40),
+            text = args.optString("text", "").take(300)
+        )
 
         else -> ActionResult.failed(
             spoken = "Cette action n'existe pas dans mon registre, je ne l'exécute pas.",

@@ -95,6 +95,10 @@ GeminiTools.HANDISPORT_RECORD -> {
             .put("athlete", args.optString("athlete").take(120)).put("discipline", args.optString("discipline").take(120)))
         GeminiTools.HANDISPORT_OPEN -> launching("handisport_open", JSONObject()
             .put("athlete", args.optString("athlete").take(120)).put("view", args.optString("view").take(60)), "Yanis Handisport")
+        GeminiTools.SPORT_STATUS -> direct("sport_status", JSONObject())
+        GeminiTools.SPORT_DO -> launching("sport_do", JSONObject()
+            .put("action", args.optString("action").take(10)).put("page", args.optString("page").take(40))
+            .put("text", args.optString("text").take(300)), "Appli de sport")
         GeminiTools.HANDISPORT_UNDO -> pend("Annuler le dernier résultat enregistré dans Yanis Handisport") {
             bridge.execute("handisport_undo", JSONObject()).let { if (it.ok) it.spoken else "ÉCHEC : ${it.spoken}" }
         }

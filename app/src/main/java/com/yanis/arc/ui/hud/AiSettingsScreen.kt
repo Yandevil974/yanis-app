@@ -2247,7 +2247,7 @@ private fun MorningBriefingSection() {
     ToggleRow("Agenda du jour", "Demande l'autorisation Calendrier.", cfg.agenda, { update(cfg.copy(agenda = it)) }, y.holo)
     ToggleRow("Rappels", "Les rappels en attente.", cfg.reminders, { update(cfg.copy(reminders = it)) }, y.holo)
     ToggleRow("État du téléphone", "Batterie et réseau.", cfg.phone, { update(cfg.copy(phone = it)) }, y.holo)
-    ToggleRow("Séance de sport", "Annonce la prochaine séance trouvée dans ton agenda du jour (titre avec sport, séance, entraînement, muscu…).", cfg.sport, { update(cfg.copy(sport = it)) }, y.holo)
+    ToggleRow("Séance de sport", "Annonce ta séance du jour : celle de l'appli de sport si elle est installée (version 1.33 ou plus), sinon celle de ton agenda (titre avec sport, séance, muscu…).", cfg.sport, { update(cfg.copy(sport = it)) }, y.holo)
     ActionButton("TESTER MAINTENANT", y.holo) { com.yanis.arc.briefing.MorningBriefing.testNow(context) }
     Text("Le briefing ne parle jamais tout seul. Si la notification n'apparaît pas, vérifie l'autorisation Notifications de YANIS dans les réglages Android.", style = noteStyle, color = y.inkFaint)
 }
@@ -2261,6 +2261,9 @@ private fun ProactiveSection() {
     var home by remember { mutableStateOf(com.yanis.arc.data.ProactivePrefs.home(context)) }
     var names by remember { mutableStateOf(com.yanis.arc.data.ProactivePrefs.priorityNames(context).joinToString(", ")) }
     var message by remember { mutableStateOf("") }
+    var sportOn by remember { mutableStateOf(com.yanis.arc.data.ProactivePrefs.sportNudges(context)) }
+    var sportMin by remember { mutableStateOf(com.yanis.arc.data.ProactivePrefs.sportNudgeMinutes(context)) }
+    val sportInstalled = remember { com.yanis.arc.control.SportBridge.isInstalled(context) }
     fun setHere() {
         val client = com.google.android.gms.location.LocationServices.getFusedLocationProviderClient(context)
         val token = com.google.android.gms.tasks.CancellationTokenSource()
@@ -2306,6 +2309,30 @@ private fun ProactiveSection() {
     OutlinedTextField(value = names, onValueChange = { names = it; com.yanis.arc.data.ProactivePrefs.setPriorityNames(context, it) },
         label = { Text("Contacts prioritaires, séparés par des virgules", style = noteStyle) },
         singleLine = true, modifier = Modifier.fillMaxWidth(), textStyle = noteStyle.copy(color = y.ink))
+    Spacer(Modifier.height(8.dp))
+    Text("SPORT · YANIS FITNESS EVOLUTION", style = sectionStyle, color = y.holo)
+    Text(
+        if (sportInstalled) "Appli de sport trouvée. YANIS lit un résumé de ta journée (séance, bilan, pesée, photos en retard : jamais les photos ni ton poids) et peut lancer ta séance sur ta demande."
+        else "Appli de sport non trouvée. Installe Yanis Fitness Evolution 1.33 ou plus récente, par-dessus l'ancienne, puis ouvre-la une fois.",
+        style = noteStyle, color = y.inkDim
+    )
+    ToggleRow("Rappel sport du jour", "Une notification par jour, seulement s'il y a quelque chose d'utile : séance prévue, bilan, pesée ou photos en retard. Rien ne parle tout seul ; la séance ne se lance que si tu appuies.", sportOn, {
+        sportOn = it; com.yanis.arc.data.ProactivePrefs.setSportNudges(context, it); com.yanis.arc.briefing.SportReminder.schedule(context)
+    }, y.holo)
+    Text("Heure du rappel : %02d:%02d".format(sportMin / 60, sportMin % 60), style = noteStyle, color = y.inkDim)
+    ActionButton("HEURE PLUS TÔT (30 MIN)", y.holo) {
+        sportMin = (sportMin - 30 + 24 * 60) % (24 * 60); com.yanis.arc.data.ProactivePrefs.setSportNudgeMinutes(context, sportMin); com.yanis.arc.briefing.SportReminder.schedule(context)
+    }
+    ActionButton("HEURE PLUS TARD (30 MIN)", y.holo) {
+        sportMin = (sportMin + 30) % (24 * 60); com.yanis.arc.data.ProactivePrefs.setSportNudgeMinutes(context, sportMin); com.yanis.arc.briefing.SportReminder.schedule(context)
+    }
+    ActionButton("ESSAYER LE RAPPEL MAINTENANT", y.holo) {
+        Thread {
+            val said = runCatching { com.yanis.arc.briefing.SportReminder.run(context, force = true) }.getOrNull()
+            message = if (said != null) "Notification envoyée." else "Rien à signaler pour l'instant, ou l'appli de sport n'a pas encore publié son résumé du jour."
+        }.start()
+    }
+    Spacer(Modifier.height(8.dp))
     Text("Notifications lues à voix haute : l'urgent d'abord (appel, alarme, appel manqué, contact prioritaire, rappel, événement, notification classée importante par l'application), le reste en une phrase. YANIS ne devine pas l'urgence en lisant le contenu.", style = noteStyle, color = y.inkFaint)
     if (message.isNotBlank()) Text(message, style = noteStyle, color = y.alert)
     Text("Android peut couper les applications en arrière-plan : l'arrivée peut parfois ne pas être détectée. Message, appel et paiement demandent toujours ton accord.", style = noteStyle, color = y.inkFaint)

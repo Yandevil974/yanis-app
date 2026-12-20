@@ -129,9 +129,14 @@ object MorningBriefing {
             ?.let { parts.add("Météo : ${if (it.ok) it.spoken else "indisponible."}") }
         if (c.agenda) runCatching { controller.calendarNext(1) }.getOrNull()?.let { parts.add("Agenda : ${it.spoken}") }
         if (c.sport) {
-            val next = SportPlan.pick(todayEvents(app), System.currentTimeMillis())
-            val time = next?.let { java.text.SimpleDateFormat("HH:mm", Locale.FRANCE).format(java.util.Date(it.startMs)) }
-            parts.add(SportPlan.spoken(next, time))
+            val fromApp = (runCatching { com.yanis.arc.control.SportBridge.fetch(app) }.getOrNull() as? com.yanis.arc.control.SportBridge.Fetch.Ok)
+                ?.summary?.takeIf { it.ready && !it.isStale(com.yanis.arc.control.SportBridge.todayKey()) }
+            if (fromApp != null) parts.add("Sport : " + fromApp.spoken(com.yanis.arc.control.SportBridge.todayKey()))
+            else {
+                val next = SportPlan.pick(todayEvents(app), System.currentTimeMillis())
+                val time = next?.let { java.text.SimpleDateFormat("HH:mm", Locale.FRANCE).format(java.util.Date(it.startMs)) }
+                parts.add(SportPlan.spoken(next, time))
+            }
         }
         if (c.reminders) runCatching { controller.listReminders() }.getOrNull()?.let { parts.add("Rappels : ${it.spoken}") }
         if (c.phone) runCatching { controller.deviceStatus() }.getOrNull()?.let { parts.add("Téléphone : ${it.spoken}") }

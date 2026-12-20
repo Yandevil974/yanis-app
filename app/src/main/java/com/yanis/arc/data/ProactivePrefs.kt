@@ -28,4 +28,11 @@ object ProactivePrefs {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("priority", "").orEmpty()
             .split(',').map { it.trim() }.filter { it.isNotEmpty() }
     fun setPriorityNames(ctx: Context, raw: String) { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("priority", raw).apply() }
+
+    /** Rappels sport : un seul passage par jour, à l'heure choisie, seulement s'il y a quelque chose d'utile à dire. */
+    fun sportNudges(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("sport_nudges", true)
+    fun setSportNudges(ctx: Context, v: Boolean) { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("sport_nudges", v).apply() }
+    /** Minutes depuis minuit ; 17 h 30 par défaut. */
+    fun sportNudgeMinutes(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("sport_nudge_min", 17 * 60 + 30).coerceIn(0, 24 * 60 - 1)
+    fun setSportNudgeMinutes(ctx: Context, v: Int) { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt("sport_nudge_min", v.coerceIn(0, 24 * 60 - 1)).apply() }
 }
