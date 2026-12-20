@@ -26,7 +26,9 @@ jobs:
           test -n "$KS_B64" || { echo "ERREUR : secret YANIS_KEYSTORE_B64 absent"; exit 1; }
           mkdir -p keystore
           echo "Longueur du secret YANIS_KEYSTORE_B64 : $(printf '%s' "$KS_B64" | tr -d '[:space:]"' | wc -c) caracteres (attendu : voir README)"
-          printf '%s' "$KS_B64" | tr -d '[:space:]"' | base64 -d > keystore/yanis-signing.p12
+          # tolérant : on garde la longue suite base64, même si du texte d'étiquette a été collé avec
+          printf '%s' "$KS_B64" | grep -oE '[A-Za-z0-9+/=]{200,}' | tr -d '\n' | base64 -d > keystore/yanis-signing.p12 \
+            || printf '%s' "$KS_B64" | tr -d '[:space:]"' | base64 -d > keystore/yanis-signing.p12
           test -s keystore/yanis-signing.p12
 
       - uses: actions/setup-java@v5
