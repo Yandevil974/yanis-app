@@ -3,7 +3,7 @@ package com.yanis.arc.control
 import org.json.JSONObject
 
 /**
- * Résumé du jour publié par Yanis Fitness Evolution (sans photo, poids ni repas).
+ * Résumé du jour publié par Yanis Fitness Evolution (sans photo, poids ni journal alimentaire ; le plan de repas prévu est inclus).
  * Pur Kotlin : tout est testable sans téléphone. Rien n'est inventé : une information
  * absente du résumé n'est jamais annoncée.
  */
@@ -28,9 +28,13 @@ data class SportSummary(
     val daysSinceWeighIn: Int?,
     val daysSincePhoto: Int?,
     val reminders: List<String>,
-    val findings: List<String>
+    val findings: List<String>,
+    val at: Long = 0L,
+    val mealPlans: List<MealPlan> = emptyList()
 ) {
     data class Ev(val name: String, val status: String, val time: String?)
+    data class Meal(val name: String, val kcal: Int, val items: List<Pair<String, Int>>)
+    data class MealPlan(val date: String, val kcal: Int, val meals: List<Meal>)
 
     /** Séances prévues aujourd'hui et pas encore faites. */
     val plannedToday: List<Ev> get() = today.filter { it.status == "planned" }
@@ -69,9 +73,37 @@ data class SportSummary(
                 daysSinceWeighIn = days("daysSinceWeighIn"),
                 daysSincePhoto = days("daysSincePhoto"),
                 reminders = j.optJSONArray("reminders")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } }.orEmpty(),
-                findings = j.optJSONArray("findings")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("title")?.takeIf { t -> t.isNotBlank() } } }.orEmpty()
+                findings = j.optJSONArray("findings")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("title")?.takeIf { t -> t.isNotBlank() } } }.orEmpty(),
+                at = j.optLong("at", 0L),
+                mealPlans = parsePlans(j)
             )
         }
+
+        private fun parsePlans(j: JSONObject): List<MealPlan> = j.optJSONArray("mealPlans")?.let { a ->
+            (0 until a.length()).mapNotNull { i ->
+                val o = a.optJSONObject(i) ?: return@mapNotNull null
+                val date = o.optString("date").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val meals = o.optJSONArray("meals")?.let { ms ->
+                    (0 until ms.length()).mapNotNull { k ->
+                        val m = ms.optJSONObject(k) ?: return@mapNotNull null
+                        val name = m.optString("name").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                        val items = m.optJSONArray("items")?.let { its ->
+                            (0 until its.length()).mapNotNull { n ->
+                                val it2 = its.optJSONArray(n) ?: return@mapNotNull null
+                                val food = it2.optString(0).takeIf { f -> f.isNotBlank() } ?: return@mapNotNull null
+                                food to it2.optInt(1, 0)
+                            }
+                        }.orEmpty()
+                        Meal(name, m.optInt("kcal", 0), items)
+                    }
+                }.orEmpty()
+                if (meals.isEmpty()) null else MealPlan(date, o.optInt("kcal", 0), meals)
+            }
+        }.orEmpty()
+
+        /** « 1 » grammes en lecture naturelle : pas de décimales, pas de zéro seul. */
+        private fun foodSpoken(food: String, grams: Int): String =
+            if (grams > 0) "${food.lowercase(java.util.Locale.FRANCE)} $grams grammes" else food.lowercase(java.util.Locale.FRANCE)
 
         private fun plural(n: Int, one: String, many: String) = if (n > 1) many else one
 
@@ -149,5 +181,29 @@ data class SportSummary(
         reminders.forEach { lines.add("$it à prévoir.") }
         if (lines.isEmpty()) return null
         return Nudge(title, lines.joinToString(" "), canStart)
+    }
+
+    /** Plan prévu pour une date, ou null si le résumé ne le contient pas. */
+    fun planFor(dateKey: String): MealPlan? = mealPlans.firstOrNull { it.date == dateKey }
+
+    /**
+     * Fiche de repas de demain, lue le soir. Détail complet : repas, calories, aliments et quantités.
+     * Sans plan pour demain (résumé trop ancien, profil incomplet) : une phrase honnête, rien d'inventé.
+     */
+    fun mealsEvening(todayKey: String): String {
+        val tomorrow = runCatching { java.time.LocalDate.parse(todayKey).plusDays(1).toString() }.getOrNull()
+            ?: return "Je ne peux pas lire la fiche de repas de demain."
+        val plan = tomorrow.let { planFor(it) }
+            ?: return "Je n'ai pas la fiche de repas de demain : ouvre l'appli de sport une fois pour qu'elle me la transmette."
+        val body = plan.meals.joinToString(" ") { m ->
+            "${m.name}, ${m.kcal} calories" + (if (m.items.isNotEmpty()) " : " + m.items.joinToString(", ") { foodSpoken(it.first, it.second) } else "") + "."
+        }
+        return "Fiche de repas de demain. $body Au total ${plan.kcal} calories."
+    }
+
+    /** Version courte pour le briefing du matin : les repas du jour et le total, sans les quantités. */
+    fun mealsToday(todayKey: String): String? {
+        val plan = planFor(todayKey) ?: return null
+        return plan.meals.joinToString(", ") { "${it.name} ${it.kcal}" } + ". Total ${plan.kcal} calories."
     }
 }

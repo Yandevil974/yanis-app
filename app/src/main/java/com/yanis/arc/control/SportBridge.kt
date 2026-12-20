@@ -84,6 +84,10 @@ object SportBridge {
 
     /** Lance la commande. Appelé au premier plan (après la réponse parlée) ou depuis une notification. */
     fun run(ctx: Context, action: String, page: String = "", text: String = ""): ActionResult {
+        if (action == "quiet") {
+            com.yanis.arc.data.ProactivePrefs.setSportQuietDay(ctx, todayKey())
+            return ActionResult(ok = true, spoken = "D'accord, plus de rappel sport aujourd'hui.", technical = "quiet=${todayKey()}")
+        }
         if (!isInstalled(ctx)) return ActionResult.failed(
             "L'appli de sport Yanis Fitness Evolution n'est pas installée sur ce téléphone.", "Paquet absent : $PKG"
         )

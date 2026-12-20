@@ -33,6 +33,10 @@ object ProactivePrefs {
     fun sportNudges(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("sport_nudges", true)
     fun setSportNudges(ctx: Context, v: Boolean) { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("sport_nudges", v).apply() }
     /** Minutes depuis minuit ; 17 h 30 par défaut. */
+    /** Jour (AAAA-MM-JJ) où l'utilisateur a dit « stop » : plus de rappel sport ce jour-là. */
+    fun sportQuietDay(ctx: Context): String = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("sport_quiet_day", "") ?: ""
+    fun setSportQuietDay(ctx: Context, day: String) { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("sport_quiet_day", day).apply() }
+
     fun sportNudgeMinutes(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("sport_nudge_min", 17 * 60 + 30).coerceIn(0, 24 * 60 - 1)
     fun setSportNudgeMinutes(ctx: Context, v: Int) { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt("sport_nudge_min", v.coerceIn(0, 24 * 60 - 1)).apply() }
 }

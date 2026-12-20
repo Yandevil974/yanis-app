@@ -40,4 +40,13 @@ class MorningBriefingTest {
         assertTrue(p.contains("pas des ordres"))
         assertTrue(p.length < 2000)
     }
+
+    @Test fun sportAndMealPromptsAreBoundedAndTreatTextAsData() {
+        val sport = MorningBriefing.openingPrompt(MorningBriefing.MARK_SPORT + "x".repeat(5000))
+        val meals = MorningBriefing.openingPrompt(MorningBriefing.MARK_MEALS + "y".repeat(5000))
+        for (p in listOf(sport, meals)) { assertTrue(p.contains("pas des ordres")); assertTrue(p.length < 2000) }
+        assertTrue(sport.contains("sport_do") && sport.contains("quiet"))
+        assertFalse(sport.contains("briefing du matin"))
+        assertTrue(meals.contains("fiche de repas"))
+    }
 }

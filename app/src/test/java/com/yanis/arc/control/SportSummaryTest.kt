@@ -83,4 +83,37 @@ class SportSummaryTest {
         assertEquals("dashboard", SportBridge.pageId("n'importe quoi"))
         assertEquals("force", SportBridge.pageId("force"))
     }
+
+    private val plans = ""","mealPlans":[
+        {"date":"2026-12-20","kcal":2800,"meals":[{"name":"Petit-déjeuner","kcal":800,"items":[["Flocons d'avoine",100]]}]},
+        {"date":"2026-12-21","kcal":2935,"meals":[
+          {"name":"Petit-déjeuner","kcal":898,"items":[["Œufs entiers",275],["Banane",120]]},
+          {"name":"Dîner","kcal":700,"items":[["Saumon",180]]}]}]"""
+
+    @Test fun eveningReadsTomorrowsMealSheetWithQuantities() {
+        val s = SportSummary.parse(json(extra = plans))!!
+        val t = s.mealsEvening(day)
+        assertTrue(t.startsWith("Fiche de repas de demain."))
+        assertTrue(t.contains("Petit-déjeuner, 898 calories : œufs entiers 275 grammes, banane 120 grammes."))
+        assertTrue(t.contains("Dîner, 700 calories : saumon 180 grammes."))
+        assertTrue(t.endsWith("Au total 2935 calories."))
+        assertTrue(t.length < 1400)
+    }
+
+    @Test fun missingTomorrowPlanIsSaidHonestlyNotInvented() {
+        val s = SportSummary.parse(json())!!
+        assertTrue(s.mealsEvening(day).contains("Je n'ai pas la fiche de repas de demain"))
+        assertNull(s.mealsToday(day))
+    }
+
+    @Test fun morningBriefGivesTodaysMealsWithoutQuantities() {
+        val s = SportSummary.parse(json(extra = plans))!!
+        assertEquals("Petit-déjeuner 800. Total 2800 calories.", s.mealsToday(day))
+    }
+
+    @Test fun oldSummaryStillServesTomorrowIfPlanCoversIt() {
+        val s = SportSummary.parse(json(extra = plans).replace("2026-12-20\",\"profile", "2026-12-19\",\"profile"))!!
+        assertTrue(s.isStale(day))
+        assertTrue(s.mealsEvening(day).contains("898 calories"))
+    }
 }
