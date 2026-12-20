@@ -11,7 +11,8 @@ data class AthleteSeries(val id: String, val name: String, val disciplines: List
 
 object HandisportSeries {
     /** Lit la réponse de Yanis Handisport (méthode « series ») ; null si elle est illisible. */
-    fun parse(json: String): List<AthleteSeries>? = try {
+    fun parse(json: String): List<AthleteSeries>? {
+      return try {
         val root = JSONObject(json)
         val arr = root.optJSONArray("athletes") ?: return null
         val out = ArrayList<AthleteSeries>()
@@ -33,7 +34,8 @@ object HandisportSeries {
             out.add(AthleteSeries(a.optString("id"), a.optString("name"), ds))
         }
         out
-    } catch (_: Exception) { null }
+      } catch (_: Exception) { null }
+    }
 
     /** Les relevés, dans l'ordre où ils ont été faits, avec la date comme source. */
     fun readings(d: DisciplineSeries): List<Reading> =
