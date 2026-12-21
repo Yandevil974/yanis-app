@@ -31,12 +31,16 @@ object SportReminder {
     private const val NOTIF_MEALS = 7408
     private const val REQ_OPEN_MEALS = 7409
     private const val REQ_QUIET = 7410
+    private const val REQ_EVENING = 7411
+    private const val NOTIF_EVENING = 7412
+    private const val REQ_OPEN_EVENING = 7413
 
     const val EXTRA_KIND = "kind"
     const val KIND_SPORT = "sport"
     const val KIND_MEALS = "meals"
     const val KIND_RELANCE = "relance"
     const val KIND_QUIET = "quiet"
+    const val KIND_EVENING = "evening"
 
     /** Heure fixe de la fiche de repas de la veille : 20 h 30. */
     const val MEALS_MINUTES = 20 * 60 + 30
@@ -66,6 +70,10 @@ object SportReminder {
     fun schedule(ctx: Context) {
         val app = ctx.applicationContext
         val am = app.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        // Bilan du soir : indépendant de l'appli de sport (21 h, et le dimanche il contient le bilan de la semaine).
+        val evening = alarmIntent(app, REQ_EVENING, KIND_EVENING)
+        am.cancel(evening)
+        arm(am, nextTrigger(ZonedDateTime.now(), Evening.MINUTES).toInstant().toEpochMilli(), evening)
         val sport = alarmIntent(app, REQ_ALARM, KIND_SPORT)
         val meals = alarmIntent(app, REQ_MEALS, KIND_MEALS)
         am.cancel(sport); am.cancel(meals); am.cancel(alarmIntent(app, REQ_RELANCE, KIND_RELANCE))
@@ -117,6 +125,57 @@ object SportReminder {
         return text
     }
 
+    /** Rendez-vous de l'agenda à la date donnée, « titre à HH:mm » ; vide sans l'autorisation Calendrier. */
+    private fun eventsOn(ctx: Context, date: java.time.LocalDate): List<String> {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_CALENDAR) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED) return emptyList()
+        val zone = java.time.ZoneId.systemDefault()
+        val from = date.atStartOfDay(zone).toInstant().toEpochMilli()
+        val to = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        return runCatching {
+            val out = ArrayList<String>()
+            ctx.contentResolver.query(
+                android.provider.CalendarContract.Events.CONTENT_URI,
+                arrayOf(android.provider.CalendarContract.Events.TITLE, android.provider.CalendarContract.Events.DTSTART),
+                "${android.provider.CalendarContract.Events.DTSTART} BETWEEN ? AND ?", arrayOf(from.toString(), to.toString()),
+                "${android.provider.CalendarContract.Events.DTSTART} ASC"
+            )?.use { c ->
+                val fmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE)
+                while (c.moveToNext() && out.size < 4) {
+                    val title = c.getString(0)?.take(60) ?: continue
+                    out.add("$title à ${fmt.format(java.util.Date(c.getLong(1)))}")
+                }
+            }
+            out
+        }.getOrDefault(emptyList())
+    }
+
+    /** Bilan du soir. Renvoie le texte publié, ou null si les alertes sont coupées aujourd'hui. */
+    fun runEvening(ctx: Context, force: Boolean = false): String? {
+        val app = ctx.applicationContext
+        if (!force && com.yanis.arc.data.MessageAlert.isMuted(app, "", "", 0L)) return null
+        val today = java.time.LocalDate.now()
+        val sport = (SportBridge.fetch(app) as? SportBridge.Fetch.Ok)?.summary
+        Evening.snapshot(sport, today)?.let { d -> runCatching { com.yanis.arc.data.Ledger.update(app) { it.snapshot(d) } } }
+        val tomorrow = today.plusDays(1)
+        val zone = java.time.ZoneId.systemDefault()
+        val hour = java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE)
+        val reminders = runCatching {
+            com.yanis.arc.data.ReminderStore.pendingItems(app)
+                .filter { java.time.Instant.ofEpochMilli(it.at).atZone(zone).toLocalDate() == tomorrow }
+                .map { (if (it.speak) "réveil" else it.text.take(50)) + " à " + hour.format(java.util.Date(it.at)) }
+        }.getOrDefault(emptyList())
+        val text = Evening.build(Evening.Input(
+            today, sport, eventsOn(app, tomorrow), reminders, com.yanis.arc.data.Ledger.load(app),
+            sport?.takeIf { it.ready }?.planFor(tomorrow.toString())?.kcal
+        ))
+        MorningBriefing.postVoice(
+            app, CHANNEL, CHANNEL_NAME, NOTIF_EVENING, REQ_OPEN_EVENING,
+            "YANIS — bilan du soir", text, MorningBriefing.MARK_EVENING + text
+        )
+        return text
+    }
+
     fun quiet(ctx: Context) {
         val app = ctx.applicationContext
         ProactivePrefs.setSportQuietDay(app, SportBridge.todayKey())
@@ -147,6 +206,7 @@ class SportReminderReceiver : BroadcastReceiver() {
                 when (kind) {
                     SportReminder.KIND_QUIET -> SportReminder.quiet(app)
                     SportReminder.KIND_RELANCE -> SportReminder.runRelance(app)
+                    SportReminder.KIND_EVENING -> { SportReminder.schedule(app); SportReminder.runEvening(app) }
                     SportReminder.KIND_MEALS -> { SportReminder.schedule(app); SportReminder.runMeals(app) }
                     else -> { SportReminder.schedule(app); SportReminder.run(app) } // réarme le lendemain d'abord
                 }

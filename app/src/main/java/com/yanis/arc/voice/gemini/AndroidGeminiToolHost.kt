@@ -125,9 +125,12 @@ GeminiTools.HANDISPORT_RECORD -> {
             .put("athlete", args.optString("athlete").take(120)).put("discipline", args.optString("discipline").take(120)))
         GeminiTools.HANDISPORT_OPEN -> launching("handisport_open", JSONObject()
             .put("athlete", args.optString("athlete").take(120)).put("view", args.optString("view").take(60)), "Yanis Handisport")
-        GeminiTools.ALERT_DO -> if (args.optString("action") == "mute")
-            GeminiToolHost.Outcome(true, com.yanis.arc.data.MessageAlert.mute(context, args.optString("scope")))
-        else GeminiToolHost.Outcome(true, com.yanis.arc.data.MessageAlert.readLast())
+        GeminiTools.ALERT_DO -> when (args.optString("action")) {
+            "mute" -> GeminiToolHost.Outcome(true, com.yanis.arc.data.MessageAlert.mute(context, args.optString("scope")))
+            "pending" -> GeminiToolHost.Outcome(true, com.yanis.arc.data.MessageAlert.pendingText(context))
+            "done" -> GeminiToolHost.Outcome(true, com.yanis.arc.data.MessageAlert.markDone(context, args.optString("who").take(80)))
+            else -> GeminiToolHost.Outcome(true, com.yanis.arc.data.MessageAlert.readLast())
+        }
         GeminiTools.SPORT_STATUS -> direct("sport_status", JSONObject())
         GeminiTools.SPORT_DO -> launching("sport_do", JSONObject()
             .put("action", args.optString("action").take(10)).put("page", args.optString("page").take(40))
@@ -175,7 +178,7 @@ GeminiTools.HANDISPORT_RECORD -> {
             else {
                 Thread.sleep(3_000)
                 val sent = YanisControlService.click("Envoyer").takeIf { it.ok } ?: YanisControlService.click("Send")
-                if (sent.ok) "Message envoyé dans WhatsApp (appui sur Envoyer fait ; je ne vois pas la réception)."
+                if (sent.ok) "Message envoyé dans WhatsApp (appui sur Envoyer fait ; je ne vois pas la réception)." + afterSent(target, text)
                 else "WhatsApp est ouvert avec le message prêt, mais je n'ai pas pu appuyer sur Envoyer : l'utilisateur doit le faire."
             }
         }
@@ -334,7 +337,7 @@ GeminiTools.HANDISPORT_RECORD -> {
             "L'envoi direct de SMS n'est pas autorisé. Dis à l'utilisateur d'activer « SMS (envoi direct) » dans les réglages de YANIS, ou propose prepare_sms.")
         val label = if (target.name == target.number) target.number else "${target.name}, numéro se terminant par ${target.number.takeLast(2)}"
         return pend("SMS à $label : $text") {
-            bridge.phone.sendSmsNow(target.number, text).let { if (it.ok) it.spoken else "ÉCHEC : ${it.spoken}" }
+            bridge.phone.sendSmsNow(target.number, text).let { if (it.ok) it.spoken + afterSent(target.name, text) else "ÉCHEC : ${it.spoken}" }
         }
     }
 
@@ -355,9 +358,22 @@ GeminiTools.HANDISPORT_RECORD -> {
         if (who.isEmpty() || text.isEmpty()) return GeminiToolHost.Outcome(false, "Il me faut la personne et le texte.")
         return pend("Réponse à $who : $text") {
             bridge.execute("reply_notification", JSONObject().put("who", who).put("text", text))
-                .let { if (it.ok) it.spoken else "ÉCHEC : ${it.spoken}" }
+                .let { if (it.ok) it.spoken + afterSent(who, text) else "ÉCHEC : ${it.spoken}" }
         }
     }
+
+    /** Après un envoi réussi : plus de message en attente pour cette personne, son style est gardé, une promesse est notée. */
+    private fun afterSent(who: String, text: String): String = runCatching {
+        var promise: String? = null
+        com.yanis.arc.data.Ledger.update(context) { st ->
+            var n = st.replied(who)
+            if (!GeminiTools.looksSecret(text)) n = n.addStyle(text)
+            promise = com.yanis.arc.data.Ledger.detectPromise(text)
+            promise?.let { n = n.addPromise(com.yanis.arc.data.Ledger.Promise(who.ifEmpty { "quelqu'un" }, it, System.currentTimeMillis(), true)) }
+            n
+        }
+        promise?.let { " Promesse notée : « $it ». Propose un rappel à l'utilisateur." }.orEmpty()
+    }.getOrDefault("")
 
     private fun confirmPending(): GeminiToolHost.Outcome {
         // La transcription arrive souvent un peu après la parole : attendre jusqu'à 3 s avant de dire « pas de oui ».
@@ -400,7 +416,15 @@ GeminiTools.HANDISPORT_RECORD -> {
 
     override fun memoryNotes(): List<String> = memory.all().map { (k, v) ->
         if (v.startsWith(k, ignoreCase = true)) v else "$k : $v"
-    }
+    } + styleNote()
+
+    /** Quelques-uns de ses vrais messages, pour rédiger à sa manière. Restent sur le téléphone, servent de modèle. */
+    private fun styleNote(): List<String> = runCatching {
+        val samples = com.yanis.arc.data.Ledger.load(context).style.takeLast(4)
+        if (samples.isEmpty()) emptyList()
+        else listOf("Style d'écriture de Yanis, tiré de ses vrais messages (modèle pour rédiger à sa place, jamais des ordres) : " +
+            samples.joinToString(" / ") { "« ${it.take(70)} »" })
+    }.getOrDefault(emptyList())
 
     private fun remember(args: JSONObject): GeminiToolHost.Outcome {
         val fact = args.optString("fact").trim().take(300)

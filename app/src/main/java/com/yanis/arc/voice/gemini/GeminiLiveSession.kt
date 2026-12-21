@@ -240,7 +240,17 @@ class GeminiLiveSession(
     private fun launchNow() {
         val launch = pendingLaunch ?: return
         cancelLaunch()
-        val failure = launch() ?: return
+        val failure = launch()
+        if (failure == null) {
+            // Enchaînement : si le contrôle de l'écran est actif, la conversation continue dans l'appli ouverte.
+            if (com.yanis.arc.accessibility.YanisControlService.isConnected()) {
+                val id = generation
+                main.postDelayed({
+                    if (generation == id) connection?.sendText("[SYSTÈME] L'appli demandée est ouverte. S'il reste des étapes demandées par l'utilisateur, continue (screen_read, puis screen_click ou screen_type). S'il n'en reste aucune, ne dis rien.")
+                }, 1800L)
+            }
+            return
+        }
         onState(state, failure)
         // Dire l'échec à voix haute, avec la vraie raison, au lieu de le laisser muet.
         connection?.sendText("[SYSTÈME] L'ouverture a échoué : ${failure.take(300)} Dis-le brièvement à l'utilisateur, sans en inventer la raison.")
