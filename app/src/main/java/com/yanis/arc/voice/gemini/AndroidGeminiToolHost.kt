@@ -137,6 +137,10 @@ GeminiTools.HANDISPORT_RECORD -> {
             .put("athlete", args.optString("athlete").take(120)).put("discipline", args.optString("discipline").take(120)))
         GeminiTools.HANDISPORT_OPEN -> launching("handisport_open", JSONObject()
             .put("athlete", args.optString("athlete").take(120)).put("view", args.optString("view").take(60)), "Yanis Handisport")
+        GeminiTools.MODE_DO -> when (val a = args.optString("action")) {
+            "here" -> GeminiToolHost.Outcome(true, "Bienvenue. " + com.yanis.arc.data.MessageAlert.arrivalText(context))
+            else -> GeminiToolHost.Outcome(true, com.yanis.arc.data.MessageAlert.setMode(context, a))
+        }
         GeminiTools.AGENDA_FREE -> agendaFree(args.optInt("day_offset", 0))
         GeminiTools.MEAL_PLAN -> when (val f = com.yanis.arc.control.SportBridge.fetch(context)) {
             is com.yanis.arc.control.SportBridge.Fetch.Failed -> GeminiToolHost.Outcome(false, f.spoken)

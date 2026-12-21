@@ -56,7 +56,9 @@ object MessageAlert {
         val app = runCatching {
             ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(sbn.packageName, 0)).toString()
         }.getOrDefault(sbn.packageName)
-        if (isMuted(ctx, sender, sbn.packageName, now)) return
+        val mode = mode(ctx)
+        val vip = ProactivePrefs.priorityNames(ctx).any { sender.contains(it, true) }
+        val quietWork = mode == "work" && !vip
         // Carnet : ce message attend peut-être une réponse, et une promesse de l'autre est gardée.
         runCatching {
             Ledger.update(ctx) { st ->
@@ -65,6 +67,7 @@ object MessageAlert {
                 n
             }
         }
+        if (quietWork || isMuted(ctx, sender, sbn.packageName, now)) return
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         // Ne pas parler en mode Ne pas déranger.
         if (android.os.Build.VERSION.SDK_INT >= 23 && nm.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL) return
@@ -79,7 +82,7 @@ object MessageAlert {
             last = Pending(app, sender, text, sbn.packageName)
         }
         val who = if (sender.isEmpty()) "quelqu'un" else sender
-        val spoken = "$app|$who"
+        val spoken = "$app|$who" + if (mode == "car") "|car" else ""
         MorningBriefing.postVoice(ctx, CHANNEL, CHANNEL_NAME, NOTIF_ID, REQ_OPEN,
             "YANIS — message de $who", "$who sur $app : touche pour l'écouter", MorningBriefing.MARK_MSG + spoken)
     }
@@ -123,6 +126,29 @@ object MessageAlert {
         set.add(entry)
         pr.edit().putStringSet("muted", set).apply()
     }
+
+    // ---- modes : travail (seuls les contacts prioritaires parlent), voiture (lecture directe, mains libres)
+    fun mode(ctx: Context): String {
+        val pr = p(ctx)
+        val until = pr.getLong("mode_until", 0L)
+        return if (System.currentTimeMillis() < until) pr.getString("mode", "").orEmpty() else ""
+    }
+
+    fun setMode(ctx: Context, mode: String): String {
+        val now = java.time.ZonedDateTime.now()
+        val (m, until, say) = when (mode) {
+            "work" -> Triple("work", now.toLocalDate().plusDays(1).atStartOfDay(now.zone).toInstant().toEpochMilli(),
+                "Mode travail jusqu'à ce soir : seuls tes contacts prioritaires te préviennent, le reste attend et je te le dirai au bilan.")
+            "car" -> Triple("car", now.plusHours(4).toInstant().toEpochMilli(),
+                "Mode voiture pour quatre heures : je lis les messages importants directement et on répond à la voix.")
+            else -> Triple("", 0L, "Mode normal rétabli.")
+        }
+        p(ctx).edit().putString("mode", m).putLong("mode_until", until).apply()
+        return say
+    }
+
+    /** Point en arrivant : messages et promesses en attente (le sport, l'agenda et les rappels sont lus par d'autres outils). */
+    fun arrivalText(ctx: Context): String = pendingText(ctx)
 
     /** Messages sans réponse et promesses en cours, pour la voix. */
     fun pendingText(ctx: Context): String {

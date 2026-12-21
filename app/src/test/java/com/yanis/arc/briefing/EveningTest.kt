@@ -72,4 +72,12 @@ class EveningTest {
         assertEquals("Bonjour.", MorningBriefing.plain("Bonjour."))
         assertFalse(MorningBriefing.plain(MorningBriefing.MARK_SPORT + "Séance à 17 h").contains("["))
     }
+
+    @Test fun carModeReadsDirectlyAndNormalModeAsksFirst() {
+        val car = MorningBriefing.openingPrompt(MorningBriefing.MARK_MSG + "WhatsApp|Emilie|car")
+        val normal = MorningBriefing.openingPrompt(MorningBriefing.MARK_MSG + "WhatsApp|Emilie")
+        assertTrue(car.contains("voiture") && car.contains("tout de suite alert_do"))
+        assertFalse(normal.contains("voiture"))
+        assertEquals("Message de Emilie sur WhatsApp.", MorningBriefing.plain(MorningBriefing.MARK_MSG + "WhatsApp|Emilie|car"))
+    }
 }
