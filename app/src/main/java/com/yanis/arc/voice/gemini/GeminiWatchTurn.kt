@@ -22,7 +22,9 @@ class GeminiWatchTurn(private val host: GeminiToolHost) {
             GeminiTools.WEB_SEARCH, GeminiTools.REMIND_AT, GeminiTools.REMIND_IN, GeminiTools.LIST_REMINDERS,
             GeminiTools.LIST_MEMORY, GeminiTools.NEXT_EVENTS, GeminiTools.MEDIA_CONTROL, GeminiTools.SET_VOLUME,
             GeminiTools.FLASHLIGHT, GeminiTools.SET_TIMER, GeminiTools.PHONE_STATUS, GeminiTools.READ_NOTIFICATIONS,
-            GeminiTools.MORNING_BRIEF, GeminiTools.HANDISPORT_QUERY
+            GeminiTools.MORNING_BRIEF, GeminiTools.HANDISPORT_QUERY,
+            GeminiTools.SPORT_STATUS, GeminiTools.AGENDA_FREE, GeminiTools.MEAL_PLAN, GeminiTools.LEAVE_BY,
+            GeminiTools.MODE_DO, GeminiTools.ALERT_DO
         )
         const val REFUSAL = "Action refusée depuis la montre : elle n'est faisable que sur le téléphone. Dis-le simplement à l'utilisateur."
         const val INSTRUCTION_SUFFIX =
