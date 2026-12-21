@@ -554,7 +554,7 @@ GeminiTools.HANDISPORT_RECORD -> {
 
     private fun mixDo(args: JSONObject): GeminiToolHost.Outcome {
         if (!com.yanis.arc.control.Mixologie.isInstalled(context))
-            return GeminiToolHost.Outcome(false, "L'appli « YANIS — Mixologie 2 » n'est pas installée : dis-le à Yanis, rien n'a été ouvert.")
+            return GeminiToolHost.Outcome(false, "L'appli « YANIS — Mixologie » n'est pas installée : dis-le à Yanis, rien n'a été ouvert.")
         val action = args.optString("action")
         val c = when (val m = com.yanis.arc.control.Mixologie.find(com.yanis.arc.control.Mixologie.all(context), args.optString("name"))) {
             is com.yanis.arc.control.Mixologie.Match.One -> m.c

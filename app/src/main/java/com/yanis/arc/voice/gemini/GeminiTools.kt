@@ -172,7 +172,7 @@ object GeminiTools {
             listOf(Param("query", "STRING", "Titre du rendez-vous, facultatif", false))))
         .put(tool(MODE_DO, "Scènes en une phrase. action = work (mode travail : seuls les contacts prioritaires préviennent, jusqu'à ce soir), car (mode voiture : messages lus directement, quatre heures), off (retour normal), here (« je suis là » : point d'arrivée avec messages en attente et promesses).",
             listOf(Param("action", "STRING", "work, car, off ou here", true))))
-        .put(tool(MIX_DO, "Appli de cocktails « Mixologie 2 ». action = open (ouvre la fiche du cocktail demandé) ou play (ouvre la fiche et lance la voix de la recette) ou variant (ajoute la variante dictée par Yanis dans la fiche, avec son accord).",
+        .put(tool(MIX_DO, "Appli de cocktails « Mixologie ». action = open (ouvre la fiche du cocktail demandé) ou play (ouvre la fiche et lance la voix de la recette) ou variant (ajoute la variante dictée par Yanis dans la fiche, avec son accord).",
             listOf(Param("action", "STRING", "open, play ou variant", true), Param("name", "STRING", "nom du cocktail tel que dit", true),
                 Param("title", "STRING", "titre court de la variante (variant)", false), Param("text", "STRING", "texte dicté de la variante (variant)", false))))
         .put(tool(SPORT_DO, "Pilote l'appli de sport Yanis Fitness Evolution. action = start (lance la séance du jour), open (ouvre une page : accueil, entrainement, programme, progression, nutrition, cardio, recuperation, force, profil), say (transmet à son coach une phrase de l'utilisateur, par exemple « exercice suivant » ou « 12 répétitions à 40 kilos ») ou quiet (l'utilisateur dit stop, arrête ou pas aujourd'hui : plus aucun rappel sport aujourd'hui).",

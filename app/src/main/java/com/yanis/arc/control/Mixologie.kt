@@ -7,11 +7,12 @@ import com.yanis.arc.R
 import java.text.Normalizer
 
 /**
- * Appli « YANIS — Mixologie 2 » : retrouve une fiche par son nom (442 cocktails) et l'ouvre par un lien yanismix://.
+ * Appli « YANIS — Mixologie » : retrouve une fiche par son nom (442 cocktails) et l'ouvre par un lien yanismix://.
  * La recherche est pure (testable) ; aucune donnée ne quitte le téléphone.
  */
 object Mixologie {
-    const val PACKAGE = "app.yanis.mixologie2"
+    const val PACKAGE = "app.yanis.mixologie"
+    private const val ACTIVITY = "app.yanis.mixologie.MainActivity"
 
     data class Cocktail(val id: String, val name: String)
 
@@ -57,11 +58,11 @@ object Mixologie {
     fun variantUri(id: String, titre: String, texte: String): Uri =
         Uri.parse("yanismix://variante?id=${Uri.encode(id)}&titre=${Uri.encode(titre.take(120))}&texte=${Uri.encode(texte.take(1500))}")
 
-    /** Lance le lien dans l'appli Mixologie 2 ; renvoie null si ça a marché, sinon la raison. */
+    /** Lance le lien dans l'appli Mixologie ; renvoie null si ça a marché, sinon la raison. */
     fun launch(ctx: Context, uri: Uri): String? {
-        if (!isInstalled(ctx)) return "L'appli « YANIS — Mixologie 2 » n'est pas installée sur ce téléphone."
+        if (!isInstalled(ctx)) return "L'appli « YANIS — Mixologie » n'est pas installée sur ce téléphone."
         return runCatching {
-            ctx.startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage(PACKAGE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            ctx.startActivity(Intent(Intent.ACTION_VIEW, uri).setClassName(PACKAGE, ACTIVITY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             null
         }.getOrElse { "Android a refusé d'ouvrir Mixologie (${it.javaClass.simpleName})." }
     }
