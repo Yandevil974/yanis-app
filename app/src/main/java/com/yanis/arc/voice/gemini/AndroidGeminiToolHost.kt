@@ -137,6 +137,7 @@ GeminiTools.HANDISPORT_RECORD -> {
             .put("athlete", args.optString("athlete").take(120)).put("discipline", args.optString("discipline").take(120)))
         GeminiTools.HANDISPORT_OPEN -> launching("handisport_open", JSONObject()
             .put("athlete", args.optString("athlete").take(120)).put("view", args.optString("view").take(60)), "Yanis Handisport")
+        GeminiTools.MIX_DO -> mixDo(args)
         GeminiTools.MODE_DO -> when (val a = args.optString("action")) {
             "here" -> GeminiToolHost.Outcome(true, "Bienvenue. " + com.yanis.arc.data.MessageAlert.arrivalText(context))
             else -> GeminiToolHost.Outcome(true, com.yanis.arc.data.MessageAlert.setMode(context, a))
@@ -550,6 +551,31 @@ GeminiTools.HANDISPORT_RECORD -> {
             val result = bridge.execute(tool, args)
             if (result.ok) null else result.spoken
         }
+
+    private fun mixDo(args: JSONObject): GeminiToolHost.Outcome {
+        if (!com.yanis.arc.control.Mixologie.isInstalled(context))
+            return GeminiToolHost.Outcome(false, "L'appli « YANIS — Mixologie 2 » n'est pas installée : dis-le à Yanis, rien n'a été ouvert.")
+        val action = args.optString("action")
+        val c = when (val m = com.yanis.arc.control.Mixologie.find(com.yanis.arc.control.Mixologie.all(context), args.optString("name"))) {
+            is com.yanis.arc.control.Mixologie.Match.One -> m.c
+            is com.yanis.arc.control.Mixologie.Match.Several ->
+                return GeminiToolHost.Outcome(false, "Plusieurs fiches possibles : ${m.list.joinToString(", ") { it.name }}. Demande laquelle.")
+            else -> return GeminiToolHost.Outcome(false, "Aucune fiche ne correspond à « ${args.optString("name")} ». Redemande le nom.")
+        }
+        if (action == "variant") {
+            val titre = args.optString("title").trim()
+            val texte = args.optString("text").trim()
+            if (titre.isEmpty() && texte.isEmpty()) return GeminiToolHost.Outcome(false, "Il manque le texte de la variante.")
+            return pend("Ajouter à la fiche ${c.name} la variante « ${titre.ifEmpty { texte.take(40) }} » : $texte") {
+                com.yanis.arc.control.Mixologie.launch(context, com.yanis.arc.control.Mixologie.variantUri(c.id, titre, texte))
+                    ?: "Variante ajoutée à la fiche ${c.name}."
+            }
+        }
+        val play = action == "play"
+        return GeminiToolHost.Outcome(true, "Fiche ${c.name} : à ouvrir après ta réponse${if (play) ", ma voix de la recette démarre" else ""}.") {
+            com.yanis.arc.control.Mixologie.launch(context, com.yanis.arc.control.Mixologie.openUri(c.id, play))
+        }
+    }
 
     private fun openApp(spoken: String): GeminiToolHost.Outcome {
         if (spoken.isEmpty()) return GeminiToolHost.Outcome(false, "Nom d'application manquant.")
