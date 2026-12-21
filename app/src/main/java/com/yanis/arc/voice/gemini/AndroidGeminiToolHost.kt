@@ -21,6 +21,7 @@ class AndroidGeminiToolHost(private val context: Context, private val bridge: To
 
     override fun execute(name: String, args: JSONObject): GeminiToolHost.Outcome {
         val outcome = dispatch(name, args)
+        if (outcome.ok) habitLabel(name, args)?.let { runCatching { com.yanis.arc.data.Routines.record(context, it) } }
         // En arrière-plan, Android bloque les ouvertures directes sans lever d'erreur.
         if (outcome.later != null && !canOpenApps()) {
             if (name == GeminiTools.OPEN_APP) openByNotification(args.optString("app").trim())?.let { return it }
@@ -28,6 +29,17 @@ class AndroidGeminiToolHost(private val context: Context, private val bridge: To
                 "Rien n'a été ouvert : YANIS n'est plus à l'écran, et Android bloque cette ouverture. Dis-le à l'utilisateur : il doit rouvrir YANIS, puis redemander.")
         }
         return outcome
+    }
+
+    /** Ce que l'utilisateur vient de demander, en quelques mots, pour apprendre ses habitudes (jamais le contenu d'un message). */
+    private fun habitLabel(name: String, args: JSONObject): String? = when (name) {
+        GeminiTools.OPEN_APP -> args.optString("app").takeIf { it.isNotBlank() }?.let { "ouvrir $it" }
+        GeminiTools.PLAY_MUSIC -> args.optString("query").takeIf { it.isNotBlank() }?.let { "mettre ${it.take(30)}" }
+        GeminiTools.NAVIGATE -> args.optString("destination").takeIf { it.isNotBlank() }?.let { "aller à ${it.take(30)}" }
+        GeminiTools.SPORT_DO -> if (args.optString("action") == "start") "lancer la séance de sport" else null
+        GeminiTools.APP_SEARCH -> args.optString("app").takeIf { it.isNotBlank() }?.let { "chercher dans $it" }
+        GeminiTools.WEB_SITE -> args.optString("site").takeIf { it.isNotBlank() }?.let { "ouvrir le site ${it.take(30)}" }
+        else -> null
     }
 
     /** Hors de l'écran, Android refuse l'ouverture directe : une notification plein écran ouvre l'appli (écran éteint compris). */
@@ -72,7 +84,7 @@ class AndroidGeminiToolHost(private val context: Context, private val bridge: To
         GeminiTools.REMIND_IN -> {
             val result = bridge.execute("remind_in", JSONObject()
                 .put("minutes", args.optInt("minutes", 0)).put("text", args.optString("text")))
-            GeminiToolHost.Outcome(result.ok, result.spoken + if (result.ok) notificationWarning() else "")
+            GeminiToolHost.Outcome(result.ok, result.spoken + if (result.ok) notificationWarning() + repeatNote(args.optString("text")) else "")
         }
         GeminiTools.LIST_REMINDERS -> bridge.execute("list_reminders", JSONObject())
             .let { GeminiToolHost.Outcome(it.ok, it.spoken) }
@@ -125,6 +137,13 @@ GeminiTools.HANDISPORT_RECORD -> {
             .put("athlete", args.optString("athlete").take(120)).put("discipline", args.optString("discipline").take(120)))
         GeminiTools.HANDISPORT_OPEN -> launching("handisport_open", JSONObject()
             .put("athlete", args.optString("athlete").take(120)).put("view", args.optString("view").take(60)), "Yanis Handisport")
+        GeminiTools.AGENDA_FREE -> agendaFree(args.optInt("day_offset", 0))
+        GeminiTools.MEAL_PLAN -> when (val f = com.yanis.arc.control.SportBridge.fetch(context)) {
+            is com.yanis.arc.control.SportBridge.Fetch.Failed -> GeminiToolHost.Outcome(false, f.spoken)
+            is com.yanis.arc.control.SportBridge.Fetch.Ok -> GeminiToolHost.Outcome(true,
+                f.summary.mealsDay(com.yanis.arc.control.SportBridge.todayKey(), if (args.optString("day") == "tomorrow") 1 else 0))
+        }
+        GeminiTools.LEAVE_BY -> leaveBy(args.optString("query").trim())
         GeminiTools.ALERT_DO -> when (args.optString("action")) {
             "mute" -> GeminiToolHost.Outcome(true, com.yanis.arc.data.MessageAlert.mute(context, args.optString("scope")))
             "pending" -> GeminiToolHost.Outcome(true, com.yanis.arc.data.MessageAlert.pendingText(context))
@@ -362,6 +381,73 @@ GeminiTools.HANDISPORT_RECORD -> {
         }
     }
 
+    /** Rendez-vous d'un jour (agenda du téléphone, instances comprenant les répétitions) ; null sans autorisation. */
+    private fun calendarDay(date: java.time.LocalDate): List<com.yanis.arc.control.Planner.Ev>? {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CALENDAR) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED) return null
+        val zone = java.time.ZoneId.systemDefault()
+        val from = date.atStartOfDay(zone).toInstant().toEpochMilli()
+        val to = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val out = ArrayList<com.yanis.arc.control.Planner.Ev>()
+        runCatching {
+            android.provider.CalendarContract.Instances.query(context.contentResolver,
+                arrayOf(android.provider.CalendarContract.Instances.TITLE, android.provider.CalendarContract.Instances.BEGIN,
+                    android.provider.CalendarContract.Instances.END, android.provider.CalendarContract.Instances.ALL_DAY,
+                    android.provider.CalendarContract.Instances.EVENT_LOCATION), from, to)?.use { c ->
+                while (c.moveToNext() && out.size < 12) {
+                    if (c.getInt(3) == 1) continue
+                    val s = java.time.Instant.ofEpochMilli(c.getLong(1)).atZone(zone)
+                    val e = java.time.Instant.ofEpochMilli(c.getLong(2)).atZone(zone)
+                    val sm = if (s.toLocalDate() < date) 0 else s.hour * 60 + s.minute
+                    val em = if (e.toLocalDate() > date) 24 * 60 else e.hour * 60 + e.minute
+                    out.add(com.yanis.arc.control.Planner.Ev((c.getString(0) ?: "Rendez-vous").take(50), sm, maxOf(em, sm + 15), (c.getString(4) ?: "").take(120)))
+                }
+            }
+        }
+        return out
+    }
+
+    private fun agendaFree(offset: Int): GeminiToolHost.Outcome {
+        val off = offset.coerceIn(0, 7)
+        val date = java.time.LocalDate.now().plusDays(off.toLong())
+        val events = calendarDay(date) ?: return GeminiToolHost.Outcome(false,
+            "Je ne lis pas ton agenda sans l'autorisation « Calendrier ». Dis-le à l'utilisateur : elle se donne dans les réglages de YANIS.")
+        val label = when (off) { 0 -> "Aujourd'hui"; 1 -> "Demain"; else -> date.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRANCE)) }
+        return GeminiToolHost.Outcome(true, com.yanis.arc.control.Planner.spokenDay(label, events))
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun leaveBy(query: String): GeminiToolHost.Outcome {
+        val now = java.time.LocalDateTime.now()
+        val candidates = (0..1).flatMap { d ->
+            val day = now.toLocalDate().plusDays(d.toLong())
+            (calendarDay(day) ?: return GeminiToolHost.Outcome(false, "Je ne lis pas ton agenda sans l'autorisation « Calendrier ».")).map { day to it }
+        }.filter { (day, e) -> e.location.isNotBlank() && (day.atTime(e.startMin / 60, e.startMin % 60) > now) &&
+            (query.isBlank() || e.title.contains(query, true)) }
+        val (day, ev) = candidates.minByOrNull { (d, e) -> d.atTime(e.startMin / 60, e.startMin % 60) }
+            ?: return GeminiToolHost.Outcome(true, "Aucun rendez-vous à venir avec un lieu dans les 48 prochaines heures.")
+        val fine = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val coarse = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? android.location.LocationManager
+        val here = if (!(fine || coarse) || lm == null) null else
+            runCatching { lm.getProviders(true).mapNotNull { lm.getLastKnownLocation(it) }.maxByOrNull { it.time } }.getOrNull()
+        val whenText = (if (day == now.toLocalDate()) "aujourd'hui" else "demain") + " à " + com.yanis.arc.control.Planner.hhmm(ev.startMin)
+        if (here == null) return GeminiToolHost.Outcome(true,
+            "Prochain rendez-vous avec un lieu : ${ev.title}, $whenText, ${ev.location}. Je ne connais pas ta position (localisation non autorisée ou pas de dernière position) : je ne peux pas estimer le trajet.")
+        val target = runCatching {
+            @Suppress("DEPRECATION")
+            android.location.Geocoder(context, Locale.FRANCE).getFromLocationName(ev.location, 1)?.firstOrNull()
+        }.getOrNull() ?: return GeminiToolHost.Outcome(true,
+            "Prochain rendez-vous avec un lieu : ${ev.title}, $whenText, ${ev.location}. Je n'ai pas pu situer ce lieu sur la carte, donc pas d'estimation de trajet.")
+        val result = FloatArray(1)
+        android.location.Location.distanceBetween(here.latitude, here.longitude, target.latitude, target.longitude, result)
+        val km = result[0] / 1000.0
+        val travel = com.yanis.arc.control.Planner.travelMinutes(km)
+        val leave = com.yanis.arc.control.Planner.leaveAt(ev.startMin, travel)
+        return GeminiToolHost.Outcome(true,
+            "${ev.title}, $whenText, ${ev.location}. Estimation sans trafic réel (à vol d'oiseau, environ ${km.toInt()} km) : trajet d'environ $travel minutes, départ vers ${com.yanis.arc.control.Planner.hhmm(leave)} pour arriver dix minutes avant. Dis que c'est une estimation.")
+    }
+
     /** Après un envoi réussi : plus de message en attente pour cette personne, son style est gardé, une promesse est notée. */
     private fun afterSent(who: String, text: String): String = runCatching {
         var promise: String? = null
@@ -416,7 +502,7 @@ GeminiTools.HANDISPORT_RECORD -> {
 
     override fun memoryNotes(): List<String> = memory.all().map { (k, v) ->
         if (v.startsWith(k, ignoreCase = true)) v else "$k : $v"
-    } + styleNote()
+    } + styleNote() + runCatching { com.yanis.arc.data.Routines.dueNote(context) }.getOrDefault(emptyList())
 
     /** Quelques-uns de ses vrais messages, pour rédiger à sa manière. Restent sur le téléphone, servent de modèle. */
     private fun styleNote(): List<String> = runCatching {
@@ -471,6 +557,12 @@ GeminiTools.HANDISPORT_RECORD -> {
         }
     }
 
+    /** Rappel reposé au moins 3 fois en 14 jours : on le dit pour proposer de l'enlever, le déplacer ou d'en faire une habitude. */
+    private fun repeatNote(text: String): String = runCatching {
+        val n = com.yanis.arc.data.Routines.noteReminder(context, text)
+        if (n >= 3) " Ce rappel a déjà été posé $n fois ces deux dernières semaines : demande s'il faut l'enlever, le déplacer ou en faire une habitude." else ""
+    }.getOrDefault("")
+
     private fun remindAt(args: JSONObject): GeminiToolHost.Outcome {
         val text = args.optString("text").trim()
         val now = ZonedDateTime.now()
@@ -481,7 +573,7 @@ GeminiTools.HANDISPORT_RECORD -> {
         if (!ReminderStore.schedule(context, delay, text)) return GeminiToolHost.Outcome(false, "Android a refusé le rappel.")
         val whenText = now.plusNanos(delay * 1_000_000).format(DateTimeFormatter.ofPattern("EEEE d MMMM 'à' HH:mm", Locale.FRANCE))
         val approximate = if (TimerStore.canScheduleExact(context)) "" else " L'heure peut être approximative : alarmes exactes non autorisées."
-        return GeminiToolHost.Outcome(true, "Rappel posé pour $whenText : $text.$approximate${notificationWarning()}")
+        return GeminiToolHost.Outcome(true, "Rappel posé pour $whenText : $text.$approximate${notificationWarning()}${repeatNote(text)}")
     }
 
     private fun notificationWarning(): String =

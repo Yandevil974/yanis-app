@@ -201,6 +201,18 @@ data class SportSummary(
         return "Fiche de repas de demain. $body Au total ${plan.kcal} calories."
     }
 
+    /** Fiche de repas d'un jour (0 = aujourd'hui, 1 = demain…), avec les quantités. */
+    fun mealsDay(todayKey: String, offset: Int): String {
+        val key = runCatching { java.time.LocalDate.parse(todayKey).plusDays(offset.toLong().coerceIn(0, 2)).toString() }.getOrNull()
+            ?: return "Je ne peux pas lire la fiche de repas."
+        val plan = planFor(key)
+            ?: return "Je n'ai pas la fiche de repas de ce jour : ouvre l'appli de sport une fois pour qu'elle me la transmette."
+        val body = plan.meals.joinToString(" ") { m ->
+            "${m.name}, ${m.kcal} calories" + (if (m.items.isNotEmpty()) " : " + m.items.joinToString(", ") { foodSpoken(it.first, it.second) } else "") + "."
+        }
+        return "Fiche de repas ${dayLabel(key, todayKey)}. $body Au total ${plan.kcal} calories."
+    }
+
     /** Version courte pour le briefing du matin : les repas du jour et le total, sans les quantités. */
     fun mealsToday(todayKey: String): String? {
         val plan = planFor(todayKey) ?: return null
