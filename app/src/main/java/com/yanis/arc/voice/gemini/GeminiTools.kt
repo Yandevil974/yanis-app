@@ -48,6 +48,7 @@ object GeminiTools {
     const val HANDISPORT_UNDO = "handisport_undo"
     const val SPORT_STATUS = "sport_status"
     const val SPORT_DO = "sport_do"
+    const val ALERT_DO = "alert_do"
     const val CONFIRM_PENDING = "confirm_pending"
     const val CANCEL_PENDING = "cancel_pending"
 
@@ -61,7 +62,7 @@ object GeminiTools {
     fun isAction(name: String): Boolean = name in actions
 
     /** Outils dont le résultat est un texte venu de l'extérieur (page Web, notification, agenda). */
-    private val untrustedReaders = setOf(WEB_SEARCH, READ_NOTIFICATIONS, NEXT_EVENTS, LOOK_SCREEN, LOOK_CAMERA, MORNING_BRIEF)
+    private val untrustedReaders = setOf(WEB_SEARCH, READ_NOTIFICATIONS, ALERT_DO, NEXT_EVENTS, LOOK_SCREEN, LOOK_CAMERA, MORNING_BRIEF)
     fun readsUntrustedContent(name: String): Boolean = name in untrustedReaders
 
     /** Refuse de garder ce qui ressemble à un secret : mot de passe, code, numéro de carte. */
@@ -155,6 +156,8 @@ object GeminiTools {
             listOf(Param("athlete", "STRING", "Athlète (peut être vide)", false), Param("view", "STRING", "Vue (peut être vide)", false))))
         .put(tool(HANDISPORT_UNDO, "Annule le dernier résultat enregistré dans Yanis Handisport.", emptyList()))
         .put(tool(SPORT_STATUS, "Dit où en est l'appli de sport Yanis Fitness Evolution : séance du jour ou en cours, bilan du jour, pesée, photos et rappels. Lecture seule, rien n'est modifié.", emptyList()))
+        .put(tool(ALERT_DO, "Messages, mails et alertes de réseaux sociaux annoncés par YANIS. action = read (donne le texte du dernier message reçu, seulement après le oui de l'utilisateur) ou mute (coupe les alertes ; scope = who pour cet expéditeur, app pour cette appli, day pour aujourd'hui).",
+            listOf(Param("action", "STRING", "read ou mute", true), Param("scope", "STRING", "who, app ou day (avec mute)", false))))
         .put(tool(SPORT_DO, "Pilote l'appli de sport Yanis Fitness Evolution. action = start (lance la séance du jour), open (ouvre une page : accueil, entrainement, programme, progression, nutrition, cardio, recuperation, force, profil), say (transmet à son coach une phrase de l'utilisateur, par exemple « exercice suivant » ou « 12 répétitions à 40 kilos ») ou quiet (l'utilisateur dit stop, arrête ou pas aujourd'hui : plus aucun rappel sport aujourd'hui).",
             listOf(Param("action", "STRING", "start, open, say ou quiet", true), Param("page", "STRING", "Page à ouvrir (pour open)", false), Param("text", "STRING", "Phrase exacte de l'utilisateur (pour say)", false))))
         .put(tool(MORNING_BRIEF, "Briefing du jour : date, météo, agenda, rappels, état du téléphone, à partir de données réelles.", emptyList()))

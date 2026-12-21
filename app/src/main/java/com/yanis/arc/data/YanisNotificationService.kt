@@ -44,7 +44,10 @@ class YanisNotificationService : NotificationListenerService() {
         super.onDestroy()
     }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification?) = refresh()
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        refresh()
+        if (sbn != null) runCatching { MessageAlert.consider(applicationContext, sbn) }
+    }
     override fun onNotificationRemoved(sbn: StatusBarNotification?) = refresh()
 
     private fun refresh() {
