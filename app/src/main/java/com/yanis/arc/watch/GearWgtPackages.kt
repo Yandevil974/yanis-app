@@ -844,24 +844,21 @@ object GearWgtPackages {
     position: relative; width: 360px; height: 360px; border-radius: 50%;
     overflow: hidden; background: #020812;
   }
-  #holoWrap {
-    position: absolute; left: -14px; top: -14px;
-    width: 388px; height: 388px;
-    transform-style: preserve-3d;
-    pointer-events: none;
+  #halo {
+    position: absolute; left: 0; top: 0; width: 360px; height: 360px; border-radius: 50%;
+    pointer-events: none; background: transparent;
   }
-  #holoImg {
-    width: 100%; height: 100%; object-fit: cover;
-    filter: contrast(1.08) saturate(1.18) brightness(0.95);
+  #coreBox {
+    position: absolute; left: 70px; top: 70px; width: 220px; height: 220px;
+    pointer-events: none; -webkit-transform-origin: 50% 50%; transform-origin: 50% 50%;
   }
-  #vignette {
-    position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
-    background: radial-gradient(circle at 50% 44%,
-      rgba(35,190,255,0.10) 0%,
-      rgba(4,16,32,0.16) 56%,
-      rgba(1,5,11,0.88) 92%,
-      #010409 100%);
+  #holoImg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+  #spinClip {
+    position: absolute; left: 7%; top: 7%; width: 86%; height: 86%;
+    border-radius: 50%; overflow: hidden; -webkit-transform-origin: 50% 50%; transform-origin: 50% 50%;
   }
+  #holoSpin { position: absolute; left: -8.14%; top: -8.14%; width: 116.28%; height: 116.28%; }
+  #topChip, #clockDock { display: none !important; }
   #hudCanvas {
     position: absolute; left: 0; top: 0; width: 360px; height: 360px;
     pointer-events: none;
@@ -951,8 +948,8 @@ object GearWgtPackages {
 </head>
 <body>
 <div id="stage">
-  <div id="holoWrap"><img id="holoImg" src="/holo.jpg?v=86" alt="YANIS"/></div>
-  <div id="vignette"></div>
+  <div id="halo"></div>
+  <div id="coreBox"><img id="holoImg" src="/holo.png?v=87" alt="YANIS"/><div id="spinClip"><img id="holoSpin" src="/holo.png?v=87" alt=""/></div></div>
   <video id="keepAwakeVid" src="/keepawake.webm" autoplay loop muted playsinline webkit-playsinline width="6" height="6" style="position:absolute;left:177px;top:177px;opacity:0.012;pointer-events:none;"></video>
   <audio id="ttsAudio" preload="none"></audio>
   <canvas id="hudCanvas" width="360" height="360"></canvas>
@@ -1031,11 +1028,25 @@ object GearWgtPackages {
 
   var cv = document.getElementById("hudCanvas");
   var ctx = cv.getContext("2d");
-  var holoWrap = document.getElementById("holoWrap");
+  var coreBox = document.getElementById("coreBox");
+  var holoSpin = document.getElementById("holoSpin");
+  var spinClip = document.getElementById("spinClip");
+  var elHalo = document.getElementById("halo");
   var holoImg = document.getElementById("holoImg");
   var keepVid = document.getElementById("keepAwakeVid");
   var ttsAudio = document.getElementById("ttsAudio");
   var audioUnlocked = false;
+  var audioPlaying = false;
+  var speakUntil = 0;
+  function markSpeak(txt) {
+    var n = (txt || "").length;
+    speakUntil = new Date().getTime() + Math.min(14000, 1200 + n * 65);
+  }
+  if (ttsAudio) {
+    ttsAudio.addEventListener("playing", function() { audioPlaying = true; });
+    ttsAudio.addEventListener("ended", function() { audioPlaying = false; speakUntil = 0; });
+    ttsAudio.addEventListener("pause", function() { audioPlaying = false; });
+  }
   var elDot = document.getElementById("dot");
   var elTop = document.getElementById("topTxt");
   var elClockDock = document.getElementById("clockDock");
@@ -1050,7 +1061,8 @@ object GearWgtPackages {
   var elInput = document.getElementById("txtInput");
 
   if (!isHttpOrigin && foldIp) {
-    holoImg.src = "http://" + foldIp + ":" + PORT + "/holo.jpg?v=86&token=" + encodeURIComponent(TOKEN);
+    holoImg.src = "http://" + foldIp + ":" + PORT + "/holo.png?v=87&token=" + encodeURIComponent(TOKEN);
+    holoSpin.src = holoImg.src;
     keepVid.src = "http://" + foldIp + ":" + PORT + "/keepawake.webm";
   }
 
@@ -1201,6 +1213,7 @@ object GearWgtPackages {
           lastBatSuffix = (typeof j.phoneBattery === "number" && j.phoneBattery >= 0) ? (" · FOLD " + j.phoneBattery + "%") : "";
           updateTopLabel();
           elReply.textContent = "« " + j.heard + " » → " + (j.reply || "Exécuté.");
+          markSpeak(j.reply || "");
           if (j.hasAudio) playReplyOnWatch();
         } else {
           elReply.textContent = j.error || "Aucune parole entendue.";
@@ -1237,6 +1250,7 @@ object GearWgtPackages {
           lastBatSuffix = (typeof j.phoneBattery === "number" && j.phoneBattery >= 0) ? (" · FOLD " + j.phoneBattery + "%") : "";
           updateTopLabel();
           elReply.textContent = j.reply || "Commande exécutée.";
+          markSpeak(j.reply || "");
           if (j.hasAudio) playReplyOnWatch();
         } else {
           elReply.textContent = "Erreur : " + (j.error || xhr.status);
@@ -1326,98 +1340,26 @@ object GearWgtPackages {
     buzz(15);
   });
 
+  var coreRot = 0, coreLvl = 0, lastTs = 0;
   function drawFrame(ts) {
-    var now = new Date();
-    elHm.textContent = pad(now.getHours()) + ":" + pad(now.getMinutes());
-    elSec.textContent = ":" + pad(now.getSeconds());
-    elDate.textContent = DAYS[now.getDay()] + " " + pad(now.getDate()) + " " + MONTHS[now.getMonth()];
-
-    // Balancement 3D de l'Hologramme YANIS (-7.5° <-> +7.5°) + scintillement Stark
-    var sway = Math.sin(ts / 1450) * 7.5;
-    var bob = Math.sin(ts / 1100) * 2.5;
-    var flick = ((ts % 3200) > 2740 && (ts % 3200) < 2810) ? 0.84 : 0.98;
-    holoWrap.style.transform = "perspective(520px) rotateY(" + sway.toFixed(2) + "deg) translateY(" + bob.toFixed(1) + "px)";
-    holoImg.style.opacity = thinking ? "1.0" : ("" + flick);
-
+    var dt = lastTs ? Math.min(60, ts - lastTs) : 16;
+    lastTs = ts;
+    var speaking = !thinking && (audioPlaying || (new Date().getTime() < speakUntil));
+    var listening = thinking;
+    var target = 0;
+    if (speaking) target = 0.30 + 0.34 * Math.abs(Math.sin(ts / 140)) * (0.65 + 0.35 * Math.sin(ts / 410));
+    else if (listening) target = 0.10 + 0.10 * Math.abs(Math.sin(ts / 430));
+    coreLvl += (target - coreLvl) * Math.min(1, dt / 90);
+    if (speaking || listening) coreRot = (coreRot + dt * 0.02) % 360;
+    var sc = 1 + coreLvl * 0.34;
+    var tr = "scale(" + sc.toFixed(3) + ")";
+    coreBox.style.webkitTransform = tr; coreBox.style.transform = tr;
+    var rr = "rotate(" + coreRot.toFixed(1) + "deg)";
+    spinClip.style.webkitTransform = rr; spinClip.style.transform = rr;
+    var col = speaking ? "255,150,130" : "127,227,255";
+    var al = (0.12 + 0.55 * coreLvl).toFixed(2);
+    elHalo.style.background = "radial-gradient(circle at 50% 50%, rgba(" + col + "," + al + ") 0%, rgba(" + col + ",0) 62%)";
     ctx.clearRect(0, 0, 360, 360);
-    var cx = 180, cy = 180;
-    var s = now.getSeconds() + now.getMilliseconds() / 1000.0;
-
-    // 1. Couronne horlogère extérieure 60 graduations Or / Cyan
-    for (var i = 0; i < 60; i++) {
-      var ang = (i * 6 - 90) * Math.PI / 180;
-      var major = (i % 5 === 0);
-      var r1 = major ? 162 : 167;
-      var r2 = 175;
-      ctx.strokeStyle = (i <= s) ? "#35D6FF" : (major ? "#F5B841" : "rgba(245,184,65,0.28)");
-      ctx.lineWidth = major ? 2.8 : 1.2;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
-      ctx.lineTo(cx + Math.cos(ang) * r2, cy + Math.sin(ang) * r2);
-      ctx.stroke();
-    }
-
-    // 2. Anneaux orbitaux rotatifs (comme IronHologram dans Hologram.kt)
-    var rotCw = (ts / 32) % 360;
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(rotCw * Math.PI / 180);
-    ctx.strokeStyle = thinking ? "#39E58C" : "rgba(53,214,255,0.72)";
-    ctx.lineWidth = 2.0;
-    var arcs = [[0.35, 1.50], [2.45, 3.15], [4.25, 5.70]];
-    for (var aIdx = 0; aIdx < arcs.length; aIdx++) {
-      ctx.beginPath();
-      ctx.arc(0, 0, 154, arcs[aIdx][0], arcs[aIdx][1]);
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    // 3. Réticule Arc Reactor aligné sur le réacteur thoracique lumineux (162, 183)
-    var rx = 162 + sway * 0.7;
-    var ry = 183 + bob * 0.5;
-    var rPulse = 14 + Math.sin(ts / 300) * 2.5;
-    ctx.strokeStyle = thinking ? "rgba(57,229,140,0.90)" : "rgba(53,214,255,0.78)";
-    ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.arc(rx, ry, rPulse, 0, Math.PI * 2); ctx.stroke();
-    ctx.setLineDash([4, 5]);
-    ctx.beginPath(); ctx.arc(rx, ry, rPulse * 1.65, 0, Math.PI * 2); ctx.stroke();
-    ctx.setLineDash([]);
-
-    // 4. Viseur doré sur le module sélectionné quand la lunette tourne
-    if (cmdMode && ZONES[idx] && ZONES[idx].target) {
-      var tx = ZONES[idx].target[0] + sway * 0.6;
-      var ty = ZONES[idx].target[1];
-      ctx.strokeStyle = "rgba(245,184,65,0.90)";
-      ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.arc(tx, ty, 22, 0, Math.PI * 2); ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(tx - 28, ty); ctx.lineTo(tx - 18, ty);
-      ctx.moveTo(tx + 18, ty); ctx.lineTo(tx + 28, ty);
-      ctx.moveTo(tx, ty - 28); ctx.lineTo(tx, ty - 18);
-      ctx.moveTo(tx, ty + 18); ctx.lineTo(tx, ty + 28);
-      ctx.stroke();
-    }
-
-    // 5. Faisceau de balayage holographique vertical (scanline)
-    var scanY = 18 + ((ts % 3600) / 3600) * 324;
-    var grad = ctx.createLinearGradient(0, scanY - 20, 0, scanY + 20);
-    grad.addColorStop(0, "rgba(53,214,255,0)");
-    grad.addColorStop(0.5, "rgba(53,214,255,0.24)");
-    grad.addColorStop(1, "rgba(53,214,255,0)");
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, scanY - 20, 360, 40);
-
-    // 6. Particules holographiques en orbite
-    var pt = ts / 55;
-    ctx.fillStyle = "rgba(130,240,255,0.62)";
-    for (var p = 0; p < 12; p++) {
-      var pa = (p * 30 + pt * (1 + (p % 3) * 0.4)) * Math.PI / 180;
-      var pr = 112 + Math.sin(pt * 0.05 + p) * 12;
-      var px = cx + Math.cos(pa) * pr;
-      var py = cy + Math.sin(pa) * (pr * 0.78);
-      ctx.beginPath(); ctx.arc(px, py, 1.6, 0, Math.PI * 2); ctx.fill();
-    }
-
     requestAnimationFrame(drawFrame);
   }
 

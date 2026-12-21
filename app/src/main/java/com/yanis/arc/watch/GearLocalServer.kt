@@ -181,7 +181,7 @@ object GearLocalServer {
                     lastWebUiPeer = s.inetAddress?.hostAddress.orEmpty()
                     val jpg = getOrBuildHoloJpg(appCtx)
                     if (jpg != null) {
-                        writeBinary(out, "image/jpeg", jpg)
+                        writeBinary(out, "image/png", jpg)
                     } else {
                         writeJson(out, 404, "{\"ok\":false}")
                     }
@@ -404,21 +404,29 @@ object GearLocalServer {
         return false
     }
 
+    /** Le cœur du réacteur Mark VI (même photo que l'écran du téléphone), bords fondus, en PNG transparent. */
     private fun getOrBuildHoloJpg(appCtx: Context): ByteArray? {
         cachedHoloPng?.let { return it }
         return runCatching {
-            val raw = BitmapFactory.decodeResource(appCtx.resources, R.drawable.edith_model) ?: return null
-            // Recadrage carré plein écran centré sur la tête, les épaules, les bras croisés
-            // et le réacteur thoracique lumineux pour remplir 100 % du cadran rond 360×360
-            val side = minOf(raw.width, raw.height)
-            val cropY = (raw.height * 0.027f).toInt().coerceIn(0, (raw.height - side).coerceAtLeast(0))
-            val cropped = Bitmap.createBitmap(raw, 0, cropY, side, side)
-            val scaled = Bitmap.createScaledBitmap(cropped, 420, 420, true)
+            val raw = BitmapFactory.decodeResource(appCtx.resources, R.drawable.reactor_mark6_bg) ?: return null
+            val core = 262
+            val left = (1024 - core).coerceAtLeast(0)
+            val top = (581 - core).coerceAtLeast(0)
+            val side = (core * 2).coerceAtMost(minOf(raw.width - left, raw.height - top))
+            val cropped = Bitmap.createBitmap(raw, left, top, side, side)
+            val out = Bitmap.createScaledBitmap(cropped, 440, 440, true).copy(Bitmap.Config.ARGB_8888, true)
+            val canvas = android.graphics.Canvas(out)
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                shader = android.graphics.RadialGradient(
+                    220f, 220f, 220f, intArrayOf(0xFF000000.toInt(), 0xFF000000.toInt(), 0x00000000),
+                    floatArrayOf(0f, 0.7f, 1f), android.graphics.Shader.TileMode.CLAMP
+                )
+                xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
+            }
+            canvas.drawRect(0f, 0f, 440f, 440f, paint)
             val bos = ByteArrayOutputStream()
-            scaled.compress(Bitmap.CompressFormat.JPEG, 92, bos)
-            if (scaled !== cropped) scaled.recycle()
-            if (cropped !== raw) cropped.recycle()
-            raw.recycle()
+            out.compress(Bitmap.CompressFormat.PNG, 100, bos)
+            cropped.recycle(); raw.recycle()
             bos.toByteArray().also { cachedHoloPng = it }
         }.getOrNull()
     }
