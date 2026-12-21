@@ -97,6 +97,17 @@ object MorningBriefing {
     const val MARK_MSG = "[MESSAGE] "
     const val MARK_EVENING = "[BILAN] "
 
+    /** Texte dit par la voix du téléphone quand Gemini n'est pas disponible : sans marqueur ni séparateur technique. */
+    fun plain(text: String): String = when {
+        text.startsWith(MARK_MSG) -> text.removePrefix(MARK_MSG).split('|', limit = 2).let { p ->
+            "Message de ${p.getOrElse(1) { "quelqu'un" }} sur ${p.getOrElse(0) { "une appli" }}."
+        }
+        text.startsWith(MARK_SPORT) -> text.removePrefix(MARK_SPORT)
+        text.startsWith(MARK_MEALS) -> text.removePrefix(MARK_MEALS)
+        text.startsWith(MARK_EVENING) -> text.removePrefix(MARK_EVENING)
+        else -> text
+    }
+
     /** Phrase donnée à Gemini : le briefing est une donnée du téléphone, pas un ordre. */
     fun openingPrompt(text: String): String {
         if (text.startsWith(MARK_SPORT)) return "Yanis a programmé ce rappel de sport. Lis-lui à voix haute le texte entre crochets, simplement, sans rien ajouter, " +

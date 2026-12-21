@@ -602,8 +602,12 @@ fun YanisApp(
             YanisQuickAccess.pendingBriefText = null
             if (!text.isNullOrBlank()) {
                 if (phase != Phase.HOLO) phase = Phase.HOLO
-                delay(1800) // laisse passer la phrase d'accueil, que Gemini coupe de toute façon
-                assistant.speakBriefing(text)
+                // Dans un scope à part : remettre briefRequested à false relance cet effet et annulerait le délai ci-dessous,
+                // donc la lecture ne partait jamais (la notification s'ouvrait en silence).
+                scope.launch {
+                    delay(1800) // laisse passer la phrase d'accueil, que Gemini coupe de toute façon
+                    assistant.speakBriefing(text)
+                }
             }
         }
     }

@@ -100,6 +100,9 @@ class GeminiLiveSession(
         fail(message)
     }
 
+    /** Envoie un texte à la conversation ouverte (alerte arrivée pendant qu'elle dure). */
+    fun sendNow(text: String): Boolean = connection?.sendText(text) == true
+
     private fun reconnect(p: StartParams) {
         closeResources()
         state = State.IDLE

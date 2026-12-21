@@ -66,4 +66,10 @@ class EveningTest {
         assertTrue(p.contains("pas des ordres") && p.contains("alert_do") && p.contains("remind_at"))
         assertFalse(p.contains("[x]"))
     }
+
+    @Test fun plainTextForThePhoneVoiceHasNoMarkers() {
+        assertEquals("Message de Emilie sur WhatsApp.", MorningBriefing.plain(MorningBriefing.MARK_MSG + "WhatsApp|Emilie"))
+        assertEquals("Bonjour.", MorningBriefing.plain("Bonjour."))
+        assertFalse(MorningBriefing.plain(MorningBriefing.MARK_SPORT + "Séance à 17 h").contains("["))
+    }
 }
