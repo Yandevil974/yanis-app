@@ -59,7 +59,6 @@
          le service de reconnaissance installé et SpeechRecognizer échoue. -->
     <queries>
         <package android:name="com.yanis.handisport" />
-        <package android:name="app.yanis.mixologie" />
         <package android:name="app.yanis.fitness.evolution" />
         <provider android:authorities="app.yanis.fitness.evolution.bridge" />
         <provider android:authorities="com.yanis.handisport.provider" />
