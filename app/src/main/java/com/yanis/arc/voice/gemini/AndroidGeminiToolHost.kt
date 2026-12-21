@@ -439,7 +439,7 @@ GeminiTools.HANDISPORT_RECORD -> {
                 val text = q.start(title, {
                     val r = if (tool == "__pending") GeminiToolHost.Outcome(true, com.yanis.arc.data.MessageAlert.pendingText(context))
                             else dispatch(tool, inner)
-                    r.ok to r.spoken
+                    r.ok to r.message
                 }) { _ ->
                     if (q.runningCount() == 0) {
                         val sentence = q.finishedSentence()
