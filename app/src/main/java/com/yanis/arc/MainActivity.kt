@@ -1103,6 +1103,7 @@ private fun EdithHoloScreen(
                 onTap = { assistant.onMicTap() },
                 modifier = Modifier.fillMaxSize()
             )
+            com.yanis.arc.ui.hud.TaskPills(Modifier.align(Alignment.Center))
         }
 
         // Panneau MÉTÉO en bas à gauche

@@ -141,6 +141,7 @@ GeminiTools.HANDISPORT_RECORD -> {
             "here" -> GeminiToolHost.Outcome(true, "Bienvenue. " + com.yanis.arc.data.MessageAlert.arrivalText(context))
             else -> GeminiToolHost.Outcome(true, com.yanis.arc.data.MessageAlert.setMode(context, a))
         }
+        GeminiTools.TASK_DO -> taskDo(args)
         GeminiTools.AGENDA_FREE -> agendaFree(args.optInt("day_offset", 0))
         GeminiTools.MEAL_PLAN -> when (val f = com.yanis.arc.control.SportBridge.fetch(context)) {
             is com.yanis.arc.control.SportBridge.Fetch.Failed -> GeminiToolHost.Outcome(false, f.spoken)
@@ -409,6 +410,47 @@ GeminiTools.HANDISPORT_RECORD -> {
             }
         }
         return out
+    }
+
+
+    /** Tâches de fond : seulement des outils de lecture, jamais d'envoi ni d'appel. */
+    private fun taskDo(args: JSONObject): GeminiToolHost.Outcome {
+        val q = com.yanis.arc.data.TaskQueue
+        return when (args.optString("action")) {
+            "status" -> GeminiToolHost.Outcome(true, q.status())
+            "result" -> GeminiToolHost.Outcome(true, q.results(args.optString("title")))
+            "cancel" -> GeminiToolHost.Outcome(true, q.cancel(args.optString("title")))
+            "clear" -> GeminiToolHost.Outcome(true, q.clear())
+            "start" -> {
+                val what = args.optString("what").trim()
+                val inner = JSONObject()
+                val tool = when (what) {
+                    "web_search" -> { inner.put("query", args.optString("query").take(500)); GeminiTools.WEB_SEARCH }
+                    "agenda_free" -> { inner.put("day_offset", args.optInt("day_offset", 0)); GeminiTools.AGENDA_FREE }
+                    "meal_plan" -> GeminiTools.MEAL_PLAN
+                    "leave_by" -> { inner.put("query", args.optString("query").take(120)); GeminiTools.LEAVE_BY }
+                    "sport_status" -> GeminiTools.SPORT_STATUS
+                    "morning_brief" -> GeminiTools.MORNING_BRIEF
+                    "next_events" -> GeminiTools.NEXT_EVENTS
+                    "messages_pending" -> "__pending"
+                    else -> return GeminiToolHost.Outcome(false, "Une tâche de fond ne peut que lire ou chercher : agenda, repas, web, sport, messages en attente. Fais le reste en direct.")
+                }
+                val title = args.optString("title").ifBlank { what }
+                val text = q.start(title, {
+                    val r = if (tool == "__pending") GeminiToolHost.Outcome(true, com.yanis.arc.data.MessageAlert.pendingText(context))
+                            else dispatch(tool, inner)
+                    r.ok to r.spoken
+                }) { _ ->
+                    if (q.runningCount() == 0) {
+                        val sentence = q.finishedSentence()
+                        if (sentence.isNotEmpty()) com.yanis.arc.briefing.MorningBriefing.postVoice(context, "yanis_tasks_voice", "Tâches de fond", 7411, 7412,
+                            "YANIS — tâches terminées", sentence, com.yanis.arc.briefing.MorningBriefing.MARK_TASK + sentence)
+                    }
+                }
+                GeminiToolHost.Outcome(true, text)
+            }
+            else -> GeminiToolHost.Outcome(false, "Action inconnue.")
+        }
     }
 
     private fun agendaFree(offset: Int): GeminiToolHost.Outcome {
