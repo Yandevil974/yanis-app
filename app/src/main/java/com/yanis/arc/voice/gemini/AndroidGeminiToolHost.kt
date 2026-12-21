@@ -21,7 +21,7 @@ class AndroidGeminiToolHost(private val context: Context, private val bridge: To
 
     override fun execute(name: String, args: JSONObject): GeminiToolHost.Outcome {
         val outcome = dispatch(name, args)
-        if (outcome.ok) habitLabel(name, args)?.let { runCatching { com.yanis.arc.data.Routines.record(context, it) } }
+        if (outcome.ok) habitLabel(name, args)?.let { runCatching { com.yanis.arc.data.HabitRoutines.record(context, it) } }
         // En arrière-plan, Android bloque les ouvertures directes sans lever d'erreur.
         if (outcome.later != null && !canOpenApps()) {
             if (name == GeminiTools.OPEN_APP) openByNotification(args.optString("app").trim())?.let { return it }
@@ -502,7 +502,7 @@ GeminiTools.HANDISPORT_RECORD -> {
 
     override fun memoryNotes(): List<String> = memory.all().map { (k, v) ->
         if (v.startsWith(k, ignoreCase = true)) v else "$k : $v"
-    } + styleNote() + runCatching { com.yanis.arc.data.Routines.dueNote(context) }.getOrDefault(emptyList())
+    } + styleNote() + runCatching { com.yanis.arc.data.HabitRoutines.dueNote(context) }.getOrDefault(emptyList())
 
     /** Quelques-uns de ses vrais messages, pour rédiger à sa manière. Restent sur le téléphone, servent de modèle. */
     private fun styleNote(): List<String> = runCatching {
@@ -559,7 +559,7 @@ GeminiTools.HANDISPORT_RECORD -> {
 
     /** Rappel reposé au moins 3 fois en 14 jours : on le dit pour proposer de l'enlever, le déplacer ou d'en faire une habitude. */
     private fun repeatNote(text: String): String = runCatching {
-        val n = com.yanis.arc.data.Routines.noteReminder(context, text)
+        val n = com.yanis.arc.data.HabitRoutines.noteReminder(context, text)
         if (n >= 3) " Ce rappel a déjà été posé $n fois ces deux dernières semaines : demande s'il faut l'enlever, le déplacer ou en faire une habitude." else ""
     }.getOrDefault("")
 
