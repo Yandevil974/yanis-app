@@ -27,6 +27,7 @@ class GeminiLiveSession(
     private val cancelledCalls = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     /** Ouverture (application, brouillon) en attente de la fin de la réponse parlée. */
     private var pendingLaunch: (() -> String?)? = null
+    private val heardSinceLaunch = StringBuilder()
     private var launchTimer: Runnable? = null
 
     private data class StartParams(
@@ -124,6 +125,7 @@ class GeminiLiveSession(
                 cancelledCalls.addAll(event.cancelledToolCalls)
                 if (event.inputText.isNotEmpty()) tools?.heardUser(event.inputText)
                 heard.append(event.inputText)
+                if (pendingLaunch != null) heardSinceLaunch.append(' ').append(event.inputText)
                 said.append(event.outputText)
                 if (event.turnComplete || event.interrupted) flushTurn()
                 for (call in event.toolCalls) runTool(id, call)
@@ -133,10 +135,14 @@ class GeminiLiveSession(
                     if (pendingLaunch != null) launchWhenQuiet(id, 0)
                 }
                 if (event.interrupted) {
-                    // Parler par-dessus YANIS annule aussi l'ouverture qui attendait.
+                    // Une interruption (bruit, « oui » dit par-dessus) n'annule plus l'ouverture :
+                    // seul un refus entendu (« non », « stop », « annule »…) l'annule.
                     guard.turnEnded()
                     tools?.modelTurnEnded()
-                    cancelLaunch()
+                    if (pendingLaunch != null) {
+                        if (refusal.containsMatchIn(heardSinceLaunch.toString().lowercase())) cancelLaunch()
+                        else main.postDelayed({ if (generation == id) launchNow() }, 400L)
+                    }
                     interruptions++
                     // Une interruption vide la lecture : ne pas rejouer un éventuel ancien morceau.
                     audio?.interruptPlayback()
@@ -207,6 +213,7 @@ class GeminiLiveSession(
                 }
                 if (later != null) {
                     pendingLaunch = later
+                    heardSinceLaunch.setLength(0)
                     // Filet de sécurité si la fin du tour n'arrive pas.
                     val timer = Runnable { if (generation == id) launchWhenQuiet(id, 0) }
                     launchTimer = timer
@@ -227,10 +234,19 @@ class GeminiLiveSession(
             main.postDelayed({ launchWhenQuiet(id, attempt + 1) }, 200L)
             return
         }
+        launchNow()
+    }
+
+    private fun launchNow() {
         val launch = pendingLaunch ?: return
         cancelLaunch()
-        launch()?.let { onState(state, it) }
+        val failure = launch() ?: return
+        onState(state, failure)
+        // Dire l'échec à voix haute, avec la vraie raison, au lieu de le laisser muet.
+        connection?.sendText("[SYSTÈME] L'ouverture a échoué : ${failure.take(300)} Dis-le brièvement à l'utilisateur, sans en inventer la raison.")
     }
+
+    private val refusal = Regex("\\b(non|stop|annule|annuler|laisse tomber|pas maintenant|attends)\\b")
 
     private fun cancelLaunch() {
         launchTimer?.let { main.removeCallbacks(it) }

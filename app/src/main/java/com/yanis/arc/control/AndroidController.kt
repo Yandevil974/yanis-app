@@ -1099,14 +1099,23 @@ class AndroidController private constructor(
 
     fun listReminders(): ActionResult {
         val pending = ReminderStore.pendingItems(ctx)
+        val note = " Les rappels de l'appli Rappels du téléphone, je ne peux pas les lire : je peux ouvrir l'appli."
         if (pending.isEmpty()) {
-            return ActionResult.done("Aucun rappel en attente.", "0 rappel", verified = true)
+            return ActionResult.done("Aucun rappel posé par YANIS.$note", "0 rappel", verified = true)
         }
-        val fmt = SimpleDateFormat("HH:mm", Locale.FRANCE)
-        val spoken = pending.take(4).joinToString(". ") { item ->
+        val today = java.time.LocalDate.now()
+        val hour = SimpleDateFormat("HH:mm", Locale.FRANCE)
+        val dayName = java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRANCE)
+        val spoken = pending.take(8).joinToString(". ") { item ->
+            val day = java.time.Instant.ofEpochMilli(item.at).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+            val label = when (day) {
+                today -> "aujourd'hui"
+                today.plusDays(1) -> "demain"
+                else -> day.format(dayName)
+            }
             val prefix = if (item.speak) "Réveil parlé" else item.text
-            "$prefix à ${fmt.format(Date(item.at))}"
-        } + "."
+            "$prefix $label à ${hour.format(Date(item.at))}"
+        } + "." + note
         return ActionResult.done(spoken, "${pending.size} rappel(s)", verified = true)
     }
 

@@ -89,7 +89,7 @@ object GeminiTools {
         .put(tool(REMIND_IN, "Programme un rappel (notification) après un délai en minutes.",
             listOf(Param("minutes", "INTEGER", "Délai en minutes", true),
                 Param("text", "STRING", "Ce qu'il faut rappeler", true))))
-        .put(tool(LIST_REMINDERS, "Relit les rappels en attente.", emptyList()))
+        .put(tool(LIST_REMINDERS, "Relit les rappels posés par YANIS, avec le jour (aujourd'hui, demain…) et l'heure. Ne voit pas l'appli Rappels du téléphone.", emptyList()))
         .put(tool(REMEMBER, "Retient durablement une information que l'utilisateur te demande de garder (préférence, personne, habitude). Jamais de mot de passe, code ou numéro de carte.",
             listOf(Param("fact", "STRING", "L'information à retenir, en une phrase claire", true),
                 Param("label", "STRING", "Étiquette courte, par exemple « café » ou « sœur »", false))))

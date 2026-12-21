@@ -21,10 +21,40 @@ class AndroidGeminiToolHost(private val context: Context, private val bridge: To
 
     override fun execute(name: String, args: JSONObject): GeminiToolHost.Outcome {
         val outcome = dispatch(name, args)
-        // En arrière-plan, Android bloque les ouvertures sans lever d'erreur : ne pas annoncer un faux succès.
-        if (outcome.later != null && !canOpenApps()) return GeminiToolHost.Outcome(false,
-            "Rien n'a été ouvert : YANIS n'est plus à l'écran. Demande à l'utilisateur de toucher la notification « YANIS écoute », puis de redemander.")
+        // En arrière-plan, Android bloque les ouvertures directes sans lever d'erreur.
+        if (outcome.later != null && !canOpenApps()) {
+            if (name == GeminiTools.OPEN_APP) openByNotification(args.optString("app").trim())?.let { return it }
+            return GeminiToolHost.Outcome(false,
+                "Rien n'a été ouvert : YANIS n'est plus à l'écran, et Android bloque cette ouverture. Dis-le à l'utilisateur : il doit rouvrir YANIS, puis redemander.")
+        }
         return outcome
+    }
+
+    /** Hors de l'écran, Android refuse l'ouverture directe : une notification plein écran ouvre l'appli (écran éteint compris). */
+    private fun openByNotification(spoken: String): GeminiToolHost.Outcome? {
+        val app = AppCatalog.find(context, spoken) ?: return null
+        val intent = context.packageManager.getLaunchIntentForPackage(app.packageName)
+            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return null
+        return GeminiToolHost.Outcome(true,
+            "${app.label} : YANIS est en arrière-plan, donc Android demande une notification. Elle s'ouvre toute seule ; sinon l'utilisateur touche OUVRIR. Dis-le en une phrase.") {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+            if (nm == null) "Notification impossible." else {
+                if (android.os.Build.VERSION.SDK_INT >= 26)
+                    nm.createNotificationChannel(android.app.NotificationChannel("yanis_open_app", "Ouverture d'applis", android.app.NotificationManager.IMPORTANCE_HIGH))
+                val pi = android.app.PendingIntent.getActivity(context, 7310, intent,
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+                val n = androidx.core.app.NotificationCompat.Builder(context, "yanis_open_app")
+                    .setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentTitle("YANIS — ouvrir ${app.label}")
+                    .setContentText("Touche pour ouvrir ${app.label}")
+                    .setContentIntent(pi).setFullScreenIntent(pi, true)
+                    .addAction(0, "OUVRIR", pi)
+                    .setCategory(androidx.core.app.NotificationCompat.CATEGORY_CALL)
+                    .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
+                    .setAutoCancel(true).build()
+                if (runCatching { nm.notify(7310, n) }.isSuccess) null else "Notification refusée par Android."
+            }
+        }
     }
 
     private fun canOpenApps(): Boolean = com.yanis.arc.voice.WakeWordService.activityVisible ||
