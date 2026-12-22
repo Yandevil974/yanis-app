@@ -2,6 +2,7 @@ package com.yanis.arc.voice.gemini
 
 import android.os.Handler
 import android.os.Looper
+import com.yanis.arc.data.VoiceJournal
 
 /** Orchestration d'un essai isolé ; l'interface devra arrêter la session en arrière-plan. */
 class GeminiLiveSession(
@@ -90,12 +91,11 @@ class GeminiLiveSession(
         run {
             lastStart = StartParams(apiKey, model, voice, smoothPlayback, reduceFalseInterruptions, communicationAudio, noiseFilter)
             readyAt = 0L
-            journal.note(journal.Kind.START, model)
+            VoiceJournal.note(VoiceJournal.Kind.START, model)
             resumeHandle = null; extras = true; extrasRetried = false; reconnects = 0
             startInternal(apiKey, model, voice, true, smoothPlayback, reduceFalseInterruptions, communicationAudio, noiseFilter)
         }
 
-    private val journal = com.yanis.arc.data.VoiceJournal
     /** Le modèle choisi a refusé de démarrer : le téléphone revient au précédent et le dit. */
     var onModelRefused: ((String, String) -> Unit)? = null
 
@@ -104,7 +104,7 @@ class GeminiLiveSession(
         val p = lastStart
         if (p != null) {
             if (state == State.CONNECTING && extras && !extrasRetried) {
-                journal.note(journal.Kind.RECONNECT, "configuration simple, après : $message")
+                VoiceJournal.note(VoiceJournal.Kind.RECONNECT, "configuration simple, après : $message")
                 extras = false; extrasRetried = true; resumeHandle = null
                 reconnect(p); return
             }
@@ -114,7 +114,7 @@ class GeminiLiveSession(
                     // La demande en cours n'est pas perdue avec la connexion.
                     if (stall.waiting && stall.question.isNotBlank() && openingText == null)
                         openingText = GeminiStallWatch.nudge(stall.question, false)
-                    journal.note(journal.Kind.CUT, message); journal.note(journal.Kind.RECONNECT, "essai ${reconnects + 1}")
+                    VoiceJournal.note(VoiceJournal.Kind.CUT, message); VoiceJournal.note(VoiceJournal.Kind.RECONNECT, "essai ${reconnects + 1}")
                     reconnects++; reconnect(p); return
                 }
             }
@@ -157,7 +157,7 @@ class GeminiLiveSession(
                 if (event.inputText.isNotEmpty()) { tools?.heardUser(event.inputText); stall.heard(event.inputText, clock) }
                 if (!event.interrupted && event.audio.isNotEmpty()) {
                     val waited = stall.waitedMs(clock)
-                    if (waited >= 6_000L) journal.note(journal.Kind.ANSWER_SLOW, ms = waited)
+                    if (waited >= 6_000L) VoiceJournal.note(VoiceJournal.Kind.ANSWER_SLOW, ms = waited)
                     stall.responded()
                 }
                 if (event.turnComplete) stall.turnEnded(clock)
@@ -262,7 +262,7 @@ class GeminiLiveSession(
         val limit = Runnable {
             if (generation == id && !answered) {
                 answered = true
-                journal.note(journal.Kind.TOOL_TIMEOUT, real.name, GeminiStallWatch.toolLimitMs(real.name))
+                VoiceJournal.note(VoiceJournal.Kind.TOOL_TIMEOUT, real.name, GeminiStallWatch.toolLimitMs(real.name))
                 if (toolThread === thread) toolThread = null
                 thread.shutdownNow()
                 reply(call, false, if (GeminiTools.isAction(real.name) || real.name == GeminiTools.CONFIRM_PENDING)
@@ -284,7 +284,7 @@ class GeminiLiveSession(
                 if (answered) return@post
                 answered = true
                 if (call.id in cancelledCalls) { stall.toolAnswered(real.name, "", 0L, false); return@post }
-                journal.note(if (outcome.ok) journal.Kind.TOOL_OK else journal.Kind.TOOL_FAIL, real.name, android.os.SystemClock.elapsedRealtime() - startedAt)
+                VoiceJournal.note(if (outcome.ok) VoiceJournal.Kind.TOOL_OK else VoiceJournal.Kind.TOOL_FAIL, real.name, android.os.SystemClock.elapsedRealtime() - startedAt)
                 val later = outcome.later
                 if (later != null && pendingLaunch != null) {
                     reply(call, false, "Une seule ouverture à la fois : celle-ci n'est pas lancée.", real.name)
@@ -314,13 +314,13 @@ class GeminiLiveSession(
         when (stall.check(android.os.SystemClock.elapsedRealtime())) {
             GeminiStallWatch.Action.NONE -> Unit
             GeminiStallWatch.Action.NUDGE -> {
-                journal.note(journal.Kind.NUDGE)
+                VoiceJournal.note(VoiceJournal.Kind.NUDGE)
                 // Le résultat a pu être un contenu extérieur : la relance ne débloque aucune action.
                 stall.tool?.let { guard.ran(it) }
                 connection?.sendText(GeminiStallWatch.nudge(stall.question, stall.result != null))
             }
             GeminiStallWatch.Action.GIVE_UP -> {
-                journal.note(journal.Kind.GAVE_UP)
+                VoiceJournal.note(VoiceJournal.Kind.GAVE_UP)
                 val used = lastStart?.model.orEmpty()
                 if (GeminiModels.isFour(used)) {
                     fail("nouveau modèle muet", silent = true)
@@ -387,7 +387,7 @@ class GeminiLiveSession(
         )
         audio = sound
         readyAt = android.os.SystemClock.elapsedRealtime()
-        journal.note(journal.Kind.READY)
+        VoiceJournal.note(VoiceJournal.Kind.READY)
         if (sound.start()) {
             update(State.LISTENING, null)
             openingText?.let { text -> openingText = null; connection?.sendText(text) }
@@ -397,7 +397,7 @@ class GeminiLiveSession(
 
     /** Raccroché à la voix : tout s'arrête, une action qui attendait un « oui » est abandonnée, l'écran revient au repos. */
     private fun hangUp() {
-        journal.note(journal.Kind.HANG_UP)
+        VoiceJournal.note(VoiceJournal.Kind.HANG_UP)
         runCatching { tools?.execute(GeminiTools.CANCEL_PENDING, org.json.JSONObject()) }
         stop()
     }
@@ -410,7 +410,7 @@ class GeminiLiveSession(
     }
 
     private fun fail(message: String, silent: Boolean = false) {
-        journal.note(journal.Kind.ERROR, message)
+        VoiceJournal.note(VoiceJournal.Kind.ERROR, message)
         closeResources()
         if (silent) { state = State.IDLE; return }
         update(State.ERROR, message)
