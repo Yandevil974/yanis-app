@@ -394,15 +394,16 @@ fun YanisSettingsScreen(
             .fillMaxSize()
             .background(y.bg0.copy(alpha = 0.99f))
     ) {
-        var activeTab by remember { mutableStateOf(0) }
-        val tabs = listOf("IA & VOIX", "MONTRE", "FONCTIONS", "SYSTÈME")
-        val scrollStates = tabs.map { rememberScrollState() }
-        androidx.activity.compose.BackHandler { persist(); onClose() }
+        // Réglages rangés en 8 cartes. Rien n'est supprimé : chaque réglage est dans une seule carte.
+        var page by remember { mutableStateOf<SettingsPage?>(null) }
+        val scrolls = remember { HashMap<SettingsPage?, androidx.compose.foundation.ScrollState>() }
+        val leave: () -> Unit = { persist(); if (page == null) onClose() else { status = null; page = null } }
+        androidx.activity.compose.BackHandler { leave() }
 
         Column(
             Modifier
                 .fillMaxSize()
-                .verticalScroll(scrollStates[activeTab])
+                .verticalScroll(scrolls.getOrPut(page) { androidx.compose.foundation.ScrollState(0) })
                 .padding(horizontal = 18.dp, vertical = 18.dp)
         ) {
             Row(
@@ -410,7 +411,11 @@ fun YanisSettingsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("CERVEAU DE YANIS", style = titleStyle, color = y.ink)
+                Text(
+                    page?.let { "‹  ${it.title.uppercase()}" } ?: "RÉGLAGES",
+                    style = titleStyle, color = y.holo,
+                    modifier = Modifier.weight(1f).clickable(enabled = page != null) { leave() }.padding(vertical = 6.dp)
+                )
                 Text(
                     "FERMER",
                     style = sectionStyle,
@@ -418,54 +423,24 @@ fun YanisSettingsScreen(
                     modifier = Modifier.clickable {
                         persist()
                         onClose()
-                    }
+                    }.padding(vertical = 6.dp)
                 )
             }
             Spacer(Modifier.height(10.dp))
 
-            // v74 — Onglets directs en haut du Cerveau : plus besoin de défiler tout l'écran !
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                tabs.forEachIndexed { idx, label ->
-                    val selected = activeTab == idx
-                    val tabColor = if (idx == 1) Color(0xFFF5B841) else y.holo
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .border(
-                                BorderStroke(1.dp, if (selected) tabColor else y.line),
-                                RoundedCornerShape(4.dp)
-                            )
-                            .background(
-                                if (selected) tabColor.copy(alpha = 0.16f) else y.bg1,
-                                RoundedCornerShape(4.dp)
-                            )
-                            .clickable {
-                                activeTab = idx
-                            }
-                            .padding(vertical = 8.dp, horizontal = 4.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            style = sectionStyle,
-                            color = if (selected) tabColor else y.inkDim
-                        )
-                    }
-                }
-            }
+            if (page == null) SettingsHome { page = it }
 
-            if (activeTab != 0) {
+            if (page != SettingsPage.KEYS) {
                 status?.let {
-                    Spacer(Modifier.height(8.dp))
                     Text(it, style = noteStyle, color = y.holo)
+                    Spacer(Modifier.height(8.dp))
                 }
             }
 
-            if (activeTab == 0) {
-            Spacer(Modifier.height(10.dp))
+            if (page == SettingsPage.KEYS) {
+            GeminiKeySection()
+            Spacer(Modifier.height(16.dp))
+            SectionLabel("MOTEUR DE SECOURS (GROQ, OPENROUTER)")
 
             // v83 — Bandeau d'état réel + bascule directe 1 clic vers Qwen3.8 27B · Groq gratuit
             Column(
@@ -525,7 +500,7 @@ fun YanisSettingsScreen(
 
             // ------------------------------------------------ MODE
             Spacer(Modifier.height(14.dp))
-            SectionLabel("1 · FAÇON DE RÉPONDRE")
+            SectionLabel("FAÇON DE RÉPONDRE")
             ArenaMode.entries.forEach { m ->
                 val selected = mode == m
                 Row(
@@ -559,7 +534,7 @@ fun YanisSettingsScreen(
             if (mode != ArenaMode.LOCAL) {
                 // ------------------------------------------------ MODÈLE
                 Spacer(Modifier.height(18.dp))
-                SectionLabel("3 · FOURNISSEUR ET MODÈLE PRINCIPAL")
+                SectionLabel("FOURNISSEUR ET MODÈLE PRINCIPAL")
 
                 Row(Modifier.fillMaxWidth()) {
                     AiProvider.all.forEach { p ->
@@ -783,55 +758,9 @@ fun YanisSettingsScreen(
                     )
                 }
 
-                // ------------------------------------------------ MOT D'ACTIVATION
-                Spacer(Modifier.height(18.dp))
-                WakeSection(
-                    enabled = wakeEnabled,
-                    status = assistant.wakeStatus,
-                    preferOffline = preferOffline,
-                    screenOff = screenOff,
-                    overlayGranted = overlayGranted,
-                    message = wakeMessage,
-                    onToggle = { want ->
-                        val ok = assistant.setWakeEnabled(want)
-                        wakeEnabled = want && ok
-                        if (!want) {
-                            wakeMessage = "Écoute arrêtée. Le micro est libéré."
-                        } else if (!ok) {
-                            wakeMessage = "Autorise d'abord le microphone."
-                        } else {
-                            wakeMessage = "Écoute lancée : dis « Yanis »."
-                        }
-                    },
-                    onPreferOffline = {
-                        preferOffline = it
-                        assistant.setWakePreferences(it, screenOff)
-                    },
-                    onScreenOff = {
-                        screenOff = it
-                        assistant.setWakePreferences(preferOffline, it)
-                    },
-                    duringMusic = duringMusic,
-                    onDuringMusic = {
-                        duringMusic = it
-                        assistant.setWakeDuringMusic(it)
-                    },
-                    sensitivity = sensitivity,
-                    onSensitivity = {
-                        sensitivity = it
-                        assistant.setWakeSensitivity(it)
-                    },
-                    onOverlayPermission = {
-                        assistant.controller.requestOverlayPermission()
-                        wakeMessage = "Autorise « Affichage par-dessus les autres applications », " +
-                                "puis reviens ici."
-                    }
-                )
-                Spacer(Modifier.height(18.dp))
-
                 // ------------------------------------------------ CLÉS
                 Spacer(Modifier.height(18.dp))
-                SectionLabel("4 · CLÉS D'API")
+                SectionLabel("CLÉS DU MOTEUR DE SECOURS")
 
                 // État vrai du coffre : plus de « enregistré » sans preuve.
                 Text(vaultLine, style = noteStyle, color = y.holo)
@@ -953,7 +882,13 @@ fun YanisSettingsScreen(
                     Text(it, style = noteStyle, color = y.inkDim)
                 }
 
-                Spacer(Modifier.height(18.dp))
+            }
+
+            } // fin KEYS
+
+            if (page == SettingsPage.VOICE) {
+            GeminiVoiceSection()
+            Spacer(Modifier.height(16.dp))
                 WakeSection(
                     enabled = wakeEnabled,
                     status = assistant.wakeStatus,
@@ -964,10 +899,12 @@ fun YanisSettingsScreen(
                     onToggle = { want ->
                         val ok = assistant.setWakeEnabled(want)
                         wakeEnabled = want && ok
-                        wakeMessage = when {
-                            !want -> "Écoute arrêtée. Le micro est libéré."
-                            !ok -> "Autorise d'abord le microphone."
-                            else -> "Écoute lancée : dis « Yanis »."
+                        if (!want) {
+                            wakeMessage = "Écoute arrêtée. Le micro est libéré."
+                        } else if (!ok) {
+                            wakeMessage = "Autorise d'abord le microphone."
+                        } else {
+                            wakeMessage = "Écoute lancée : dis « Yanis »."
                         }
                     },
                     onPreferOffline = {
@@ -994,11 +931,8 @@ fun YanisSettingsScreen(
                                 "puis reviens ici."
                     }
                 )
-            }
-
-            // ------------------------------------------------ VOIX
-            Spacer(Modifier.height(20.dp))
-            SectionLabel("5 · VOIX")
+            Spacer(Modifier.height(16.dp))
+            SectionLabel("VOIX DU TÉLÉPHONE, EN SECOURS")
             ToggleRow(
                 title = "Réponses prononcées",
                 subtitle = "Utilise la synthèse vocale française du téléphone.",
@@ -1012,75 +946,9 @@ fun YanisSettingsScreen(
             )
             VoiceChoiceSection()
             Spacer(Modifier.height(12.dp))
-            VoiceTrialsSection(assistant)
-            Spacer(Modifier.height(12.dp))
-            MorningBriefingSection()
-            Spacer(Modifier.height(12.dp))
-            ProactiveSection()
-            Spacer(Modifier.height(12.dp))
-            MemorySection()
-            Spacer(Modifier.height(12.dp))
-            ArSection()
-            Spacer(Modifier.height(12.dp))
-            AnalysisSection()
-            Spacer(Modifier.height(12.dp))
-            FillSitesSection()
-            Spacer(Modifier.height(8.dp))
-            ToggleRow(
-                title = "Confirmer les scénarios",
-                subtitle = "YANIS annonce la séquence avant de l'exécuter.",
-                checked = confirmSensitive,
-                onChange = {
-                    confirmSensitive = it
-                    AiConfigStore.save(
-                        ctx, assistant.aiSettings.copy(requireConfirmationForSensitive = it)
-                    )
-                    assistant.reloadSettings()
-                },
-                accent = y.holo
-            )
-            } // fin onglet 0 (IA & VOIX)
-
-            if (activeTab == 1) {
-                Spacer(Modifier.height(12.dp))
-                GearWatchSection(ctx = ctx)
             }
 
-            if (activeTab == 3) {
-            // ------------------------------------------------ AUTORISATIONS
-            Spacer(Modifier.height(14.dp))
-            SectionLabel("AUTORISATIONS RÉELLEMENT ACCORDÉES")
-            permissions.forEach { (label, granted) ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 5.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(label, style = noteStyle, color = y.ink)
-                        Text(
-                            if (granted) "Accordée" else "Non accordée",
-                            style = sectionStyle,
-                            color = if (granted) y.holo else y.alert
-                        )
-                    }
-                    if (!granted) {
-                        ActionButton("OUVRIR", y.inkDim) {
-                            assistant.runPermissionAction(label)
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            ActionButton("RAFRAÎCHIR L'ÉTAT", y.inkDim) {
-                permissions = assistant.controller.permissionReport()
-                assistant.reloadSettings()
-            }
-            }
-
-            if (activeTab == 2) {
+            if (page == SettingsPage.ALERTS) {
             // ------------------------------------------------ COMMS (v52)
             Spacer(Modifier.height(14.dp))
             SectionLabel("PANNEAU COMMS & NOTIFICATIONS")
@@ -1117,9 +985,13 @@ fun YanisSettingsScreen(
                 style = noteStyle, color = y.inkFaint
             )
 
+            Spacer(Modifier.height(16.dp))
+            MorningBriefingSection()
+            Spacer(Modifier.height(16.dp))
+            ProactiveSection(sport = false)
             // ------------------------------------------------ ROUTINES (v53)
             Spacer(Modifier.height(16.dp))
-            SectionLabel("6 ter · ROUTINES AUTOMATIQUES")
+            SectionLabel("ROUTINES AUTOMATIQUES")
             Text(
                 "Une routine rejoue un scénario déjà connu, sans texte libre et sans modèle. " +
                         "Elle ne demande plus confirmation : c'est sa création qui vaut accord.",
@@ -1170,34 +1042,9 @@ fun YanisSettingsScreen(
                 style = noteStyle, color = y.inkFaint
             )
 
-            // ------------------------------------------------ JOURNAL (v54)
-            Spacer(Modifier.height(16.dp))
-            SectionLabel("6 quater · JOURNAL ET NOTES")
-            Text(
-                assistant.controller.journalToday().spoken,
-                style = noteStyle, color = y.inkDim
-            )
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ActionButton("EFFACER LE JOURNAL", y.alert) {
-                    assistant.controller.clearJournal()
-                    status = "Journal effacé."
-                }
-                ActionButton("MES NOTES", y.holo) {
-                    status = assistant.controller.listNotes().spoken
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "Le journal garde les échecs autant que les réussites : c'est ce qui rend " +
-                        "« qu'est-ce que tu as fait aujourd'hui ? » vérifiable. Rien ne sort " +
-                        "du téléphone.",
-                style = noteStyle, color = y.inkFaint
-            )
-
             // ------------------------------------------------ MINUTEURS / RAPPELS (Lot A)
             Spacer(Modifier.height(16.dp))
-            SectionLabel("6 quinquies · MINUTEURS, CHRONOS ET RAPPELS")
+            SectionLabel("MINUTEURS, CHRONOS ET RAPPELS")
             if (!assistant.controller.hasExactAlarmAccess()) {
                 Text(
                     "⚠ « Alarmes et rappels précis » n'est pas encore accordée : Android 14 " +
@@ -1279,104 +1126,23 @@ fun YanisSettingsScreen(
                 style = noteStyle, color = y.inkFaint
             )
 
-            // ------------------------------------------------ WIDGET (Lot B)
+            }
+
+            if (page == SettingsPage.SPORT) {
+            ProactiveSection(sport = true)
             Spacer(Modifier.height(16.dp))
-            SectionLabel("6 sexies · WIDGET ÉCRAN D'ACCUEIL ET ÉCRAN EXTERNE")
-            Text(
-                "Bloc YANIS posable sur l'écran d'accueil Samsung One UI : bouton ◉ PARLER " +
-                        "en écoute immédiate, heure et compte à rebours du minuteur/chrono en " +
-                        "direct, prochain rappel, état du moteur IA et bouton STOP direct.",
-                style = noteStyle, color = y.inkDim
-            )
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ActionButton("ÉPINGLER LE WIDGET", y.holo) {
-                    val (_, msg) = com.yanis.arc.YanisWidgetProvider.requestPin(ctx)
-                    widgetMessage = msg
-                }
-                ActionButton("RAFRAÎCHIR LE WIDGET", y.inkDim) {
-                    com.yanis.arc.YanisWidgetProvider.refreshAll(ctx)
-                    widgetMessage = "Widget mis à jour."
-                }
+            SectionLabel("YANIS HANDISPORT")
+            Text("Se pilote à la voix : enregistrer un résultat, consulter un athlète, annuler le dernier résultat. Aucun réglage ici.", style = noteStyle, color = y.inkDim)
             }
-            widgetMessage?.let {
-                Spacer(Modifier.height(4.dp))
-                Text(it, style = noteStyle, color = y.holo)
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Limite honnête : Android interdit les hologrammes animés en continu dans un " +
-                        "widget pour préserver la batterie ; l'heure et le compte à rebours " +
-                        "tournent nativement sans réveiller le téléphone.",
-                style = noteStyle, color = y.inkFaint
-            )
-            } // fin onglet 2 (FONCTIONS)
 
-            if (activeTab == 3) {
-            // ------------------------------------------------ CODE 4 CHIFFRES (Lot C)
+            if (page == SettingsPage.WATCH) {
+                GearWatchSection(ctx = ctx)
             Spacer(Modifier.height(16.dp))
-            SectionLabel("VERROUILLAGE À 4 CHIFFRES")
-            Text(
-                if (pinEnabled) "✓ Code à 4 chiffres actif (empreinte salée et chiffrée dans le coffre)."
-                else "Désactivé — les réglages s'ouvrent sans code.",
-                style = noteStyle,
-                color = if (pinEnabled) y.holo else y.inkDim
-            )
-            Spacer(Modifier.height(6.dp))
-            if (!pinEnabled) {
-                ActionButton("ACTIVER UN CODE À 4 CHIFFRES", y.holo) {
-                    pinStatusMessage = null
-                    showPinSetup = true
-                }
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ActionButton("CHANGER LE CODE", y.holo) {
-                        pinStatusMessage = null
-                        showPinSetup = true
-                    }
-                    ActionButton("DÉSACTIVER LE CODE", y.alert) {
-                        PinLockStore.clearPin(ctx)
-                        pinEnabled = PinLockStore.isEnabled(ctx)
-                        pinLockReactor = PinLockStore.lockReactor(ctx)
-                        pinStatusMessage = "Code à 4 chiffres désactivé."
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-                ToggleRow(
-                    title = "Demander aussi le code sur l'écran Réacteur",
-                    subtitle = "Si actif, quitter l'écran Réacteur demande aussi les 4 chiffres.",
-                    checked = pinLockReactor,
-                    onChange = {
-                        pinLockReactor = it
-                        PinLockStore.setLockReactor(ctx, it)
-                    },
-                    accent = y.holo
-                )
-            }
-            pinStatusMessage?.let {
-                Spacer(Modifier.height(4.dp))
-                Text(it, style = noteStyle, color = y.holo)
+                Text("Nouvelle montre : ouvre sa page YANIS, puis dis « autorise la montre ». Pour couper tous les accès : « retire la montre ».", style = noteStyle, color = y.inkDim)
             }
 
-            // ------------------------------------------------ ACCESSIBILITÉ ARENA
-            Spacer(Modifier.height(18.dp))
-            SectionLabel("SAISIE ARENA — FACULTATIF")
-            Text(
-                "Le service d'accessibilité Android est puissant : il peut voir et agir sur des écrans. " +
-                    "Après ta demande (par exemple « ouvre Arena et cherche… »), YANIS essaie de remplir le champ de demande sur arena.ai, gemini.google.com ou grok.com " +
-                    "dans Chrome, Samsung Internet ou Brave, sans demander une seconde confirmation. Il peut remplacer l'indication Ask anything, " +
-                    "et remplacer le brouillon non envoyé déjà présent dans ce champ, même si tu l'as écrit toi-même. L'historique n'est pas effacé. " +
-                    "Désactive le service à tout moment dans Android.",
-                style = noteStyle, color = y.inkDim
-            )
-            Spacer(Modifier.height(8.dp))
-            ActionButton("OUVRIR ACCESSIBILITÉ ANDROID", y.holo) {
-                try {
-                    ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                } catch (_: Exception) { status = "Impossible d'ouvrir les réglages d'accessibilité Android." }
-            }
-
+            if (page == SettingsPage.MEMORY) {
+            MemorySection()
             // ------------------------------------------------ DONNÉES
             Spacer(Modifier.height(18.dp))
             SectionLabel("DONNÉES")
@@ -1426,6 +1192,110 @@ fun YanisSettingsScreen(
                 }
             }
 
+            // ------------------------------------------------ JOURNAL (v54)
+            Spacer(Modifier.height(16.dp))
+            SectionLabel("JOURNAL ET NOTES")
+            Text(
+                assistant.controller.journalToday().spoken,
+                style = noteStyle, color = y.inkDim
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ActionButton("EFFACER LE JOURNAL", y.alert) {
+                    assistant.controller.clearJournal()
+                    status = "Journal effacé."
+                }
+                ActionButton("MES NOTES", y.holo) {
+                    status = assistant.controller.listNotes().spoken
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Le journal garde les échecs autant que les réussites : c'est ce qui rend " +
+                        "« qu'est-ce que tu as fait aujourd'hui ? » vérifiable. Rien ne sort " +
+                        "du téléphone.",
+                style = noteStyle, color = y.inkFaint
+            )
+
+            }
+
+            if (page == SettingsPage.SAFETY) {
+            // ------------------------------------------------ AUTORISATIONS
+            Spacer(Modifier.height(14.dp))
+            SectionLabel("AUTORISATIONS RÉELLEMENT ACCORDÉES")
+            permissions.forEach { (label, granted) ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 5.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(label, style = noteStyle, color = y.ink)
+                        Text(
+                            if (granted) "Accordée" else "Non accordée",
+                            style = sectionStyle,
+                            color = if (granted) y.holo else y.alert
+                        )
+                    }
+                    if (!granted) {
+                        ActionButton("OUVRIR", y.inkDim) {
+                            assistant.runPermissionAction(label)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            ActionButton("RAFRAÎCHIR L'ÉTAT", y.inkDim) {
+                permissions = assistant.controller.permissionReport()
+                assistant.reloadSettings()
+            }
+            // ------------------------------------------------ CODE 4 CHIFFRES (Lot C)
+            Spacer(Modifier.height(16.dp))
+            SectionLabel("VERROUILLAGE À 4 CHIFFRES")
+            Text(
+                if (pinEnabled) "✓ Code à 4 chiffres actif (empreinte salée et chiffrée dans le coffre)."
+                else "Désactivé — les réglages s'ouvrent sans code.",
+                style = noteStyle,
+                color = if (pinEnabled) y.holo else y.inkDim
+            )
+            Spacer(Modifier.height(6.dp))
+            if (!pinEnabled) {
+                ActionButton("ACTIVER UN CODE À 4 CHIFFRES", y.holo) {
+                    pinStatusMessage = null
+                    showPinSetup = true
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ActionButton("CHANGER LE CODE", y.holo) {
+                        pinStatusMessage = null
+                        showPinSetup = true
+                    }
+                    ActionButton("DÉSACTIVER LE CODE", y.alert) {
+                        PinLockStore.clearPin(ctx)
+                        pinEnabled = PinLockStore.isEnabled(ctx)
+                        pinLockReactor = PinLockStore.lockReactor(ctx)
+                        pinStatusMessage = "Code à 4 chiffres désactivé."
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                ToggleRow(
+                    title = "Demander aussi le code sur l'écran Réacteur",
+                    subtitle = "Si actif, quitter l'écran Réacteur demande aussi les 4 chiffres.",
+                    checked = pinLockReactor,
+                    onChange = {
+                        pinLockReactor = it
+                        PinLockStore.setLockReactor(ctx, it)
+                    },
+                    accent = y.holo
+                )
+            }
+            pinStatusMessage?.let {
+                Spacer(Modifier.height(4.dp))
+                Text(it, style = noteStyle, color = y.holo)
+            }
+
             // ------------------------------------------------ LIMITES
             Spacer(Modifier.height(18.dp))
             SectionLabel("LIMITES SYSTÈME ANDROID")
@@ -1434,10 +1304,86 @@ fun YanisSettingsScreen(
                         "• Fermeture d'autres apps ou extinction complète réservées au système.",
                 style = noteStyle, color = y.inkDim
             )
-            } // fin onglet 3 (SYSTÈME)
+            }
+
+            if (page == SettingsPage.ADVANCED) {
+            VoiceTrialsSection(assistant)
+            Spacer(Modifier.height(16.dp))
+            AnalysisSection()
+            Spacer(Modifier.height(16.dp))
+            ArSection()
+            Spacer(Modifier.height(16.dp))
+            ToggleRow(
+                title = "Confirmer les scénarios",
+                subtitle = "YANIS annonce la séquence avant de l'exécuter.",
+                checked = confirmSensitive,
+                onChange = {
+                    confirmSensitive = it
+                    AiConfigStore.save(
+                        ctx, assistant.aiSettings.copy(requireConfirmationForSensitive = it)
+                    )
+                    assistant.reloadSettings()
+                },
+                accent = y.holo
+            )
+            Spacer(Modifier.height(16.dp))
+            FillSitesSection()
+            // ------------------------------------------------ ACCESSIBILITÉ ARENA
+            Spacer(Modifier.height(18.dp))
+            SectionLabel("SAISIE ARENA — FACULTATIF")
+            Text(
+                "Le service d'accessibilité Android est puissant : il peut voir et agir sur des écrans. " +
+                    "Après ta demande (par exemple « ouvre Arena et cherche… »), YANIS essaie de remplir le champ de demande sur arena.ai, gemini.google.com ou grok.com " +
+                    "dans Chrome, Samsung Internet ou Brave, sans demander une seconde confirmation. Il peut remplacer l'indication Ask anything, " +
+                    "et remplacer le brouillon non envoyé déjà présent dans ce champ, même si tu l'as écrit toi-même. L'historique n'est pas effacé. " +
+                    "Désactive le service à tout moment dans Android.",
+                style = noteStyle, color = y.inkDim
+            )
+            Spacer(Modifier.height(8.dp))
+            ActionButton("OUVRIR ACCESSIBILITÉ ANDROID", y.holo) {
+                try {
+                    ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: Exception) { status = "Impossible d'ouvrir les réglages d'accessibilité Android." }
+            }
+
+            // ------------------------------------------------ WIDGET (Lot B)
+            Spacer(Modifier.height(16.dp))
+            SectionLabel("WIDGET ÉCRAN D'ACCUEIL ET ÉCRAN EXTERNE")
+            Text(
+                "Bloc YANIS posable sur l'écran d'accueil Samsung One UI : bouton ◉ PARLER " +
+                        "en écoute immédiate, heure et compte à rebours du minuteur/chrono en " +
+                        "direct, prochain rappel, état du moteur IA et bouton STOP direct.",
+                style = noteStyle, color = y.inkDim
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ActionButton("ÉPINGLER LE WIDGET", y.holo) {
+                    val (_, msg) = com.yanis.arc.YanisWidgetProvider.requestPin(ctx)
+                    widgetMessage = msg
+                }
+                ActionButton("RAFRAÎCHIR LE WIDGET", y.inkDim) {
+                    com.yanis.arc.YanisWidgetProvider.refreshAll(ctx)
+                    widgetMessage = "Widget mis à jour."
+                }
+            }
+            widgetMessage?.let {
+                Spacer(Modifier.height(4.dp))
+                Text(it, style = noteStyle, color = y.holo)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Limite honnête : Android interdit les hologrammes animés en continu dans un " +
+                        "widget pour préserver la batterie ; l'heure et le compte à rebours " +
+                        "tournent nativement sans réveiller le téléphone.",
+                style = noteStyle, color = y.inkFaint
+            )
+            }
+
+
 
             Spacer(Modifier.height(24.dp))
-            ActionButton("RETOUR À YANIS", y.ink) { onClose() }
+            ActionButton(if (page == null) "RETOUR À YANIS" else "RETOUR AUX RÉGLAGES", y.ink) { leave() }
             Spacer(Modifier.height(20.dp))
         }
 
@@ -1454,6 +1400,122 @@ fun YanisSettingsScreen(
             )
         }
     }
+}
+
+/** Les 8 cartes de la page d'accueil des réglages (maquette validée le 22/12/2026). */
+private enum class SettingsPage(val title: String, val note: String) {
+    VOICE("Voix", "Gemini, mot « Yanis », réponses parlées"),
+    KEYS("Clés et modèles", "Gemini, Groq, OpenRouter"),
+    ALERTS("Messages et alertes", "Annonces, briefing, contacts, routines, rappels"),
+    SPORT("Sport, repas, Handisport", "Rappels et liaison avec tes applis"),
+    WATCH("Montre", "Liaison, accès, installation"),
+    MEMORY("Mémoire et données", "Ce que YANIS retient, journal, tout effacer"),
+    SAFETY("Autorisations et sécurité", "Micro, agenda, SMS, code à 4 chiffres"),
+    ADVANCED("Avancé", "Arena, essais de voix, analyse, réalité augmentée, widget")
+}
+
+private val cardTitle = androidx.compose.ui.text.TextStyle(fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+private val cardNote = androidx.compose.ui.text.TextStyle(fontSize = 13.sp)
+
+/** État vérifiable sur le téléphone : clé, micro, pannes des deux dernières heures. */
+@Composable
+private fun SettingsHome(onOpen: (SettingsPage) -> Unit) {
+    val y = LocalYanis.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val store = com.yanis.arc.voice.gemini.GeminiRelayStore
+    val (level, detail) = remember {
+        val mic = androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        val now = System.currentTimeMillis()
+        val zone = java.time.ZoneId.systemDefault()
+        val all = com.yanis.arc.data.VoiceJournal.load(ctx)
+        // Seul un souci des deux dernières heures change la couleur.
+        val quiet = com.yanis.arc.data.VoiceJournal.explain(all.filter { now - it.at < 7_200_000L }, now, zone).contains("aucune panne")
+        SettingsHealth.of(store.loadApiKey(ctx) != null, store.hasStoredKey(ctx), mic,
+            if (quiet) null else com.yanis.arc.data.VoiceJournal.explain(all, now, zone))
+    }
+    val tint = when (level) { 0 -> Color(0xFF4ADE80); 1 -> Color(0xFFFBBF24); else -> y.alert }
+    Column(
+        Modifier.fillMaxWidth().background(tint.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+            .border(BorderStroke(1.dp, tint), RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Text(when (level) { 0 -> "Tout va bien"; 1 -> "Ça marche, avec un souci récent"; else -> "À régler" }, style = cardTitle, color = tint)
+        Text(detail, style = cardNote, color = y.ink)
+    }
+    Spacer(Modifier.height(14.dp))
+    SettingsPage.values().forEach { p ->
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 9.dp).background(y.bg1, RoundedCornerShape(14.dp))
+                .border(BorderStroke(1.dp, y.line), RoundedCornerShape(14.dp)).clickable { onOpen(p) }
+                .padding(horizontal = 16.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(p.title, style = cardTitle, color = y.ink)
+                Text(p.note, style = cardNote, color = y.inkDim)
+            }
+            Text("›", style = cardTitle.copy(fontSize = 24.sp), color = y.holo)
+        }
+    }
+}
+
+/** Ligne d'état des réglages. 0 : bien, 1 : souci récent, 2 : à régler. Pure : testable. */
+internal object SettingsHealth {
+    fun of(keyReadable: Boolean, keyStored: Boolean, mic: Boolean, trouble: String?): Pair<Int, String> = when {
+        !mic -> 2 to "Le micro n'est pas autorisé : voir « Autorisations et sécurité »."
+        !keyReadable && keyStored -> 2 to "La clé Gemini est illisible : ressaisis-la dans « Clés et modèles »."
+        !keyReadable -> 2 to "Aucune clé Gemini : ajoute-la dans « Clés et modèles »."
+        trouble != null -> 1 to trouble
+        else -> 0 to "Clé Gemini présente · micro autorisé · aucune panne récente"
+    }
+}
+
+/** Clé Gemini, déplacée de l'ancien panneau d'essai. */
+@Composable
+private fun GeminiKeySection() {
+    val y = LocalYanis.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val store = com.yanis.arc.voice.gemini.GeminiRelayStore
+    var secretInput by remember { mutableStateOf("") }
+    var hasSecret by remember { mutableStateOf(store.loadApiKey(context) != null) }
+    var message by remember { mutableStateOf("") }
+    SectionLabel("CLÉ GEMINI (LA VOIX DE YANIS)")
+    Text(if (hasSecret) "✓ Clé Gemini chiffrée sur ce téléphone." else "Aucune clé Gemini lisible.", style = noteStyle, color = if (hasSecret) y.holo else y.alert)
+    OutlinedTextField(value = secretInput, onValueChange = { secretInput = it }, label = { Text("Clé API Gemini", style = noteStyle) }, singleLine = true,
+        visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+        modifier = Modifier.fillMaxWidth(), textStyle = noteStyle.copy(color = y.ink))
+    Spacer(Modifier.height(6.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ActionButton("ENREGISTRER LA CLÉ", y.holo) {
+            if (secretInput.isNotBlank() && store.saveApiKey(context, secretInput.trim())) {
+                hasSecret = true; secretInput = ""; focusManager.clearFocus(); message = "Clé Gemini enregistrée."
+            } else message = "Clé non enregistrée : vérifie-la."
+        }
+        if (hasSecret) ActionButton("EFFACER LA CLÉ", y.alert) {
+            store.clearApiKey(context); secretInput = ""; hasSecret = false; message = "Clé Gemini effacée."
+        }
+    }
+    if (message.isNotBlank()) Text(message, style = noteStyle, color = y.holo)
+}
+
+/** Accueil, écho et cerveau vocal, déplacés de l'ancien panneau d'essai. */
+@Composable
+private fun GeminiVoiceSection() {
+    val y = LocalYanis.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("yanis_gemini_ui", android.content.Context.MODE_PRIVATE) }
+    var echo by remember { mutableStateOf(prefs.getBoolean("echo", true)) }
+    var greet by remember { mutableStateOf(prefs.getBoolean("greet_gemini", true)) }
+    SectionLabel("VOIX GEMINI")
+    ToggleRow("Accueil par la voix Gemini", "YANIS te salue à l'ouverture, puis la conversation reste ouverte.", greet,
+        { greet = it; prefs.edit().putBoolean("greet_gemini", it).apply() }, y.holo)
+    ToggleRow("Écho Jarvis", "Léger écho ajouté à la voix.", echo, {
+        echo = it; prefs.edit().putBoolean("echo", it).apply()
+        com.yanis.arc.voice.gemini.GeminiLiveAudio.echoEnabled = it
+    }, y.holo)
+    Text("Cerveau vocal : " + com.yanis.arc.voice.gemini.GeminiModels.label(com.yanis.arc.voice.gemini.GeminiModels.selected(context)), style = noteStyle, color = y.holo)
+    Text("Se change à la voix : « passe au nouveau Gemini » ou « reviens à l'ancien Gemini ».", style = noteStyle, color = y.inkFaint)
 }
 
 private fun defaultModelFor(providerId: String): String =
@@ -1635,13 +1697,10 @@ private fun VoiceTrialsSection(assistant: YanisAssistant) {
 private fun GeminiVoicePanel(assistant: YanisAssistant, onClose: () -> Unit) {
     val y = LocalYanis.current
     val context = androidx.compose.ui.platform.LocalContext.current
-    val focusManager = LocalFocusManager.current
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val prefs = remember(context) { context.getSharedPreferences("yanis_gemini_ui", android.content.Context.MODE_PRIVATE) }
     var model by remember { mutableStateOf(com.yanis.arc.voice.gemini.GeminiModels.selected(context)) }
     val voice = "Charon"
-    var secretInput by remember { mutableStateOf("") }
-    var hasSecret by remember { mutableStateOf(com.yanis.arc.voice.gemini.GeminiRelayStore.loadApiKey(context) != null) }
     var state by remember { mutableStateOf("IDLE") }
     var message by remember { mutableStateOf("") }
     var ownsVoice by remember { mutableStateOf(false) }
@@ -1719,26 +1778,7 @@ private fun GeminiVoicePanel(assistant: YanisAssistant, onClose: () -> Unit) {
     Text("GEMINI LIVE · VOIX ET ACTIONS", style = sectionStyle, color = y.holo)
     Text("Demande à voix haute : ouvrir une application, chercher sur le Web, poser ou relire un rappel, préparer un e-mail (tu l'envoies toi-même). Ouvrir une application ou un brouillon arrête la conversation. Quand une clé est enregistrée, le bouton YANIS utilise cette voix ; si Gemini a un souci, le message d'erreur s'affiche et un nouvel appui sur YANIS réessaie Gemini. La mémoire YANIS n'est pas encore reliée. Le micro est envoyé à Google pendant la session ; l'utilisation peut être facturée selon ton compte. La clé personnelle est chiffrée sur le téléphone et utilisée pour se connecter directement à Google.", style = noteStyle, color = y.inkFaint)
     OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text("Modèle Gemini Live", style = noteStyle) }, singleLine = true, modifier = Modifier.fillMaxWidth(), textStyle = noteStyle.copy(color = y.ink))
-    OutlinedTextField(value = secretInput, onValueChange = { secretInput = it }, label = { Text("Clé API Gemini", style = noteStyle) }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth(), textStyle = noteStyle.copy(color = y.ink))
-    Text(if (hasSecret) "Clé Gemini chiffrée sur ce téléphone." else "Aucune clé Gemini enregistrée.", style = noteStyle, color = y.inkFaint)
-    ActionButton("ENREGISTRER LA CLÉ", y.holo) {
-        if (com.yanis.arc.voice.gemini.GeminiRelayStore.saveApiKey(context, secretInput.trim())) {
-            hasSecret = true; secretInput = ""; focusManager.clearFocus()
-            message = "Clé Gemini enregistrée dans le Keystore."
-        } else message = "Clé non enregistrée. Vérifie-la et vérifie le Keystore."
-    }
-    ActionButton("EFFACER LA CLÉ", y.inkDim) {
-        com.yanis.arc.voice.gemini.GeminiRelayStore.clearApiKey(context); secretInput = ""; hasSecret = false; message = "Clé Gemini effacée."
-    }
-    var echo by remember { mutableStateOf(prefs.getBoolean("echo", true)) }
-    var greet by remember { mutableStateOf(prefs.getBoolean("greet_gemini", true)) }
-    ToggleRow("Accueil par la voix Gemini", "À l'ouverture de YANIS, la phrase d'accueil est dite par Gemini et la conversation reste ouverte (micro actif, utilisation facturable selon ton compte). Coupé : voix du téléphone.", greet,
-        { greet = it; prefs.edit().putBoolean("greet_gemini", it).apply() }, y.holo)
-    Text("Voix : grave, une seule, avec l'écho Jarvis. Plus de liste de voix à choisir.", style = noteStyle, color = y.inkFaint)
-    ActionButton(if (echo) "ÉCHO JARVIS : ACTIVÉ (toucher pour couper)" else "ÉCHO JARVIS : COUPÉ (toucher pour activer)", if (echo) y.holo else y.inkDim) {
-        echo = !echo; prefs.edit().putBoolean("echo", echo).apply()
-        com.yanis.arc.voice.gemini.GeminiLiveAudio.echoEnabled = echo
-    }
+    Text("La clé Gemini se range dans « Clés et modèles », l'accueil et l'écho dans « Voix ».", style = noteStyle, color = y.inkFaint)
     val label = when (state) {
         "CONNECTING" -> "CONNEXION GEMINI"
         "LISTENING" -> "SESSION OUVERTE · MICRO ACTIF"
@@ -1990,7 +2030,7 @@ private fun WakeSection(
 ) {
     val y = LocalYanis.current
 
-    SectionLabel("2 · MOT D'ACTIVATION « YANIS »")
+    SectionLabel("MOT D'ACTIVATION « YANIS »")
 
     Row(
         Modifier.fillMaxWidth(),
@@ -2254,7 +2294,7 @@ private fun MorningBriefingSection() {
 
 /** IA proactive : arrivée à la maison et contacts prioritaires. Tout reste sur le téléphone. */
 @Composable
-private fun ProactiveSection() {
+private fun ProactiveSection(sport: Boolean) {
     val y = LocalYanis.current
     val context = androidx.compose.ui.platform.LocalContext.current
     var enabled by remember { mutableStateOf(com.yanis.arc.data.ProactivePrefs.enabled(context)) }
@@ -2285,6 +2325,7 @@ private fun ProactiveSection() {
     val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) setHere() else message = "Sans l'autorisation de position, je ne peux pas repérer la maison."
     }
+    if (!sport) {
     Text("IA PROACTIVE · ARRIVÉE À LA MAISON", style = sectionStyle, color = y.holo)
     Text("Quand tu arrives dans la zone de la maison, une notification propose le récap de ta journée : agenda, séance de sport, notifications urgentes. Rien ne parle tout seul. Tout reste sur le téléphone.", style = noteStyle, color = y.inkFaint)
     ToggleRow("Activée", "Surveille seulement la zone de la maison, pas ta position en continu.", enabled, {
@@ -2309,7 +2350,7 @@ private fun ProactiveSection() {
     OutlinedTextField(value = names, onValueChange = { names = it; com.yanis.arc.data.ProactivePrefs.setPriorityNames(context, it) },
         label = { Text("Contacts prioritaires, séparés par des virgules", style = noteStyle) },
         singleLine = true, modifier = Modifier.fillMaxWidth(), textStyle = noteStyle.copy(color = y.ink))
-    Spacer(Modifier.height(8.dp))
+    } else {
     Text("SPORT · YANIS FITNESS EVOLUTION", style = sectionStyle, color = y.holo)
     Text(
         if (sportInstalled) "Appli de sport trouvée. YANIS lit un résumé de ta journée (séance, bilan, pesée, photos en retard : jamais les photos ni ton poids) et peut lancer ta séance sur ta demande."
@@ -2332,10 +2373,13 @@ private fun ProactiveSection() {
             message = if (said != null) "Notification envoyée." else "Rien à signaler pour l'instant, ou l'appli de sport n'a pas encore publié son résumé du jour."
         }.start()
     }
+    }
+    if (!sport) {
     Spacer(Modifier.height(8.dp))
     Text("Notifications lues à voix haute : l'urgent d'abord (appel, alarme, appel manqué, contact prioritaire, rappel, événement, notification classée importante par l'application), le reste en une phrase. YANIS ne devine pas l'urgence en lisant le contenu.", style = noteStyle, color = y.inkFaint)
+    }
     if (message.isNotBlank()) Text(message, style = noteStyle, color = y.alert)
-    Text("Android peut couper les applications en arrière-plan : l'arrivée peut parfois ne pas être détectée. Message, appel et paiement demandent toujours ton accord.", style = noteStyle, color = y.inkFaint)
+    if (!sport) Text("Android peut couper les applications en arrière-plan : l'arrivée peut parfois ne pas être détectée. Message, appel et paiement demandent toujours ton accord.", style = noteStyle, color = y.inkFaint)
 }
 
 /** Sites de discussion où YANIS écrit la recherche. Banques, paiements et comptes restent interdits. */
