@@ -24,6 +24,7 @@ class GeminiStallWatch(private val nudgeMs: Long = 7_000L, private val giveUpMs:
     var question = ""
         private set
 
+    val toolRunning: Boolean get() = running > 0
     val waiting: Boolean get() = running > 0 || (since != 0L && (result != null || words >= 2))
 
     fun heard(text: String, now: Long) {

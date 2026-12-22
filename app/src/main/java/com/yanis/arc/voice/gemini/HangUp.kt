@@ -20,6 +20,10 @@ object HangUp {
     ).joinToString("|") + ")$tail$")
 
     private val old = Regex("^$filler(?:reviens|retourne|repasse|remets)[- ]?(?:toi )?(?:a |sur |en )?(?:l')?ancien(?:ne)? (?:gemini|version|cerveau|voix)$tail$")
+    private val stay = Regex("^$filler(?:ne |n')?(?:raccroche pas|coupe pas(?: la (?:communication|conversation))?|reste (?:en ligne|avec moi|a l'ecoute|la)|continue d'ecouter)$tail$")
+    /** « Ne raccroche pas ». */
+    fun wantsStay(heard: String): Boolean = stay.matches(FrenchNlu.normalize(heard).trim())
+
     /** « Reviens à l'ancien Gemini ». */
     fun wantsOldModel(heard: String): Boolean = old.matches(FrenchNlu.normalize(heard).trim())
 

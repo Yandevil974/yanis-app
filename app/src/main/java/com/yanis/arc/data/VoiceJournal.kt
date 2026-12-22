@@ -33,6 +33,7 @@ object VoiceJournal {
         "open_app", "app_search", "web_site" -> "l'ouverture d'une appli"
         "send_sms", "call_now", "confirm_pending" -> "l'envoi ou l'appel"
         "screen_read", "screen_click", "screen_type", "screen_nav", "look_screen", "current_app" -> "la lecture de l'écran"
+        "think_hard" -> "la réflexion approfondie"
         "look_camera" -> "l'appareil photo"
         "morning_brief" -> "le briefing"
         "handisport_record", "handisport_query", "handisport_open", "handisport_undo" -> "l'appli Handisport"

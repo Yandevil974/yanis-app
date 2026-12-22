@@ -23,6 +23,7 @@ class AndroidGeminiToolHost(private val context: Context, private val bridge: To
         val outcome = dispatch(name, args)
         if (outcome.ok) habitLabel(name, args)?.let { runCatching { com.yanis.arc.data.HabitRoutines.record(context, it) } }
         // En arrière-plan, Android bloque les ouvertures directes sans lever d'erreur.
+        if (name == GeminiTools.SPORT_DO && outcome.ok) workoutAt = android.os.SystemClock.elapsedRealtime()
         if (outcome.later != null && !canOpenApps()) {
             if (name == GeminiTools.OPEN_APP) openByNotification(args.optString("app").trim())?.let { return it }
             return GeminiToolHost.Outcome(false,
@@ -176,6 +177,7 @@ GeminiTools.HANDISPORT_RECORD -> {
         GeminiTools.SEND_SMS -> prepareSend(args)
         GeminiTools.CALL_NOW -> prepareCall(args)
         GeminiTools.REPLY_NOTIFICATION -> prepareReply(args)
+        GeminiTools.THINK_HARD -> thinkHard(args.optString("question").trim(), args.optString("level"))
         GeminiTools.WHAT_HAPPENED -> whatHappened(args.optString("action"))
         GeminiTools.WATCH_ACCESS -> when (args.optString("action")) {
             "allow" -> com.yanis.arc.watch.WatchAccess.approve(context).let { GeminiToolHost.Outcome(it.first, it.second) }
@@ -424,6 +426,44 @@ GeminiTools.HANDISPORT_RECORD -> {
     }
 
 
+    @Volatile private var workoutAt = 0L
+    @Volatile private var textSink: ((String) -> Boolean)? = null
+    override fun attachTextSink(sink: (String) -> Boolean) { textSink = sink }
+    override fun busy(): Boolean = confirmation.summary() != null || com.yanis.arc.data.TaskQueue.runningCount() > 0
+    override fun idleLimitMs(): Long {
+        val sport = workoutAt != 0L && android.os.SystemClock.elapsedRealtime() - workoutAt < 5_400_000L
+        return if (sport || com.yanis.arc.data.MessageAlert.mode(context) == "car") IdleHangUp.HANDS_BUSY_MS else IdleHangUp.NORMAL_MS
+    }
+
+    /** « Réfléchis bien » : la voix reste libre, la conclusion est dite dès qu'elle arrive, même si la conversation a été coupée. */
+    private fun thinkHard(question: String, level: String): GeminiToolHost.Outcome {
+        if (question.length < 4) return GeminiToolHost.Outcome(false, "Il me faut la question complète.")
+        val key = GeminiRelayStore.loadApiKey(context) ?: return GeminiToolHost.Outcome(false, "Aucune clé Gemini lisible pour réfléchir.")
+        val about = "Nous sommes le ${java.time.ZonedDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm", java.util.Locale.FRANCE))}. " +
+            memoryNotes().joinToString(" ") { "- $it." } + " " + recentTalk()
+        val queue = com.yanis.arc.data.TaskQueue
+        val journal = com.yanis.arc.data.VoiceJournal
+        var answer = DeepThink.Answer(false, "")
+        val title = "Réflexion"
+        val said = queue.start(title, {
+            val at = android.os.SystemClock.elapsedRealtime()
+            answer = DeepThink.ask(key, question, about, DeepThink.level(level))
+            journal.note(if (answer.ok) journal.Kind.TOOL_OK else journal.Kind.TOOL_FAIL, GeminiTools.THINK_HARD, android.os.SystemClock.elapsedRealtime() - at)
+            answer.ok to answer.text
+        }) {
+            val text = DeepThink.announce(question, answer)
+            if (textSink?.invoke(text) != true) {
+                val m = com.yanis.arc.briefing.MorningBriefing
+                val plain = if (answer.ok) answer.text else "Ma réflexion n'a pas abouti. ${answer.text}"
+                m.postVoice(context, "yanis_tasks_voice", "Tâches de fond", 7431, 7432, "YANIS — réflexion terminée", plain, m.MARK_THOUGHT + plain)
+            }
+            queue.results(title)
+            notifyTasksDone()
+        }
+        return if (said.startsWith("C'est lancé")) GeminiToolHost.Outcome(true, "La réflexion est lancée. Dis seulement que tu y réfléchis ; la conclusion t'arrivera toute seule.")
+            else GeminiToolHost.Outcome(false, said)
+    }
+
     private fun whatHappened(action: String): GeminiToolHost.Outcome {
         val j = com.yanis.arc.data.VoiceJournal
         val zone = java.time.ZoneId.systemDefault()
@@ -450,6 +490,15 @@ GeminiTools.HANDISPORT_RECORD -> {
             change == null -> GeminiToolHost.Outcome(false, "Ce changement se fait seulement sur le téléphone.")
             else -> GeminiToolHost.Outcome(true, "Dis en une phrase que tu changes de cerveau vocal et que tu reviens dans quelques secondes.") { change(action == "new"); null }
         }
+    }
+
+    /** Une seule annonce, quand la dernière tâche se termine. */
+    private fun notifyTasksDone() {
+        val q = com.yanis.arc.data.TaskQueue
+        if (q.runningCount() != 0) return
+        val sentence = q.finishedSentence()
+        val m = com.yanis.arc.briefing.MorningBriefing
+        if (sentence.isNotEmpty()) m.postVoice(context, "yanis_tasks_voice", "Tâches de fond", 7411, 7412, "YANIS — tâches terminées", sentence, m.MARK_TASK + sentence)
     }
 
     /** Tâches de fond : seulement des outils de lecture, jamais d'envoi ni d'appel. */
@@ -480,11 +529,7 @@ GeminiTools.HANDISPORT_RECORD -> {
                             else dispatch(tool, inner)
                     r.ok to r.message
                 }) { _ ->
-                    if (q.runningCount() == 0) {
-                        val sentence = q.finishedSentence()
-                        if (sentence.isNotEmpty()) com.yanis.arc.briefing.MorningBriefing.postVoice(context, "yanis_tasks_voice", "Tâches de fond", 7411, 7412,
-                            "YANIS — tâches terminées", sentence, com.yanis.arc.briefing.MorningBriefing.MARK_TASK + sentence)
-                    }
+                    notifyTasksDone()
                 }
                 GeminiToolHost.Outcome(true, text)
             }

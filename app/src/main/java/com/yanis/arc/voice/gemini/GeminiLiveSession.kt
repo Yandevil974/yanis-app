@@ -23,7 +23,16 @@ class GeminiLiveSession(
     private val evidence = GeminiPlaybackEvidence()
     private var toolThread: java.util.concurrent.ExecutorService? = null
 
-    init { tools?.attachImageSink { jpeg -> connection?.sendImage(jpeg) == true } }
+    init {
+        tools?.attachImageSink { jpeg -> connection?.sendImage(jpeg) == true }
+        // Appelé hors du fil principal : attend de savoir si le texte est vraiment parti.
+        tools?.attachTextSink { text ->
+            val done = java.util.concurrent.CountDownLatch(1)
+            val sent = java.util.concurrent.atomic.AtomicBoolean(false)
+            main.post { deliverWhenQuiet(generation, text, 0) { ok -> sent.set(ok); done.countDown() } }
+            done.await(20, java.util.concurrent.TimeUnit.SECONDS) && sent.get()
+        }
+    }
     private val guard = GeminiToolGuard()
     private val cancelledCalls = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     /** Ouverture (application, brouillon) en attente de la fin de la réponse parlée. */
@@ -31,6 +40,7 @@ class GeminiLiveSession(
     private val heardSinceLaunch = StringBuilder()
     private var launchTimer: Runnable? = null
     private val stall = GeminiStallWatch()
+    private val idle = IdleHangUp()
     /** Gemini reste muet malgré une relance : phrase à dire avec la voix du téléphone, la session étant arrêtée. */
     var onStalled: ((String) -> Unit)? = null
 
@@ -91,6 +101,7 @@ class GeminiLiveSession(
         run {
             lastStart = StartParams(apiKey, model, voice, smoothPlayback, reduceFalseInterruptions, communicationAudio, noiseFilter)
             readyAt = 0L
+            idle.reset(android.os.SystemClock.elapsedRealtime())
             VoiceJournal.note(VoiceJournal.Kind.START, model)
             resumeHandle = null; extras = true; extrasRetried = false; reconnects = 0
             startInternal(apiKey, model, voice, true, smoothPlayback, reduceFalseInterruptions, communicationAudio, noiseFilter)
@@ -154,7 +165,10 @@ class GeminiLiveSession(
                 cancelledCalls.addAll(event.cancelledToolCalls)
                 val clock = android.os.SystemClock.elapsedRealtime()
                 if (event.interrupted) stall.interrupted()
-                if (event.inputText.isNotEmpty()) { tools?.heardUser(event.inputText); stall.heard(event.inputText, clock) }
+                if (event.inputText.isNotEmpty()) { tools?.heardUser(event.inputText); stall.heard(event.inputText, clock)
+                    idle.heard(clock)
+                    if (Addressed.likely(event.inputText) || Addressed.likely(stall.question)) idle.active(clock)
+                }
                 if (!event.interrupted && event.audio.isNotEmpty()) {
                     val waited = stall.waitedMs(clock)
                     if (waited >= 6_000L) VoiceJournal.note(VoiceJournal.Kind.ANSWER_SLOW, ms = waited)
@@ -168,6 +182,7 @@ class GeminiLiveSession(
                     fail("retour demandé à la voix", silent = true)
                     onModelRefused?.invoke(used, "Yanis a demandé de revenir à l'ancien"); return@post
                 }
+                if (event.inputText.isNotEmpty() && HangUp.wantsStay(heard.toString())) idle.stayOpen(clock)
                 if (event.inputText.isNotEmpty() && HangUp.matches(heard.toString())) {
                     // Court délai : la phrase peut continuer (« coupe la communication avec Paul »).
                     main.postDelayed({ if (generation == id && HangUp.matches(heard.toString())) hangUp() }, 700L)
@@ -311,6 +326,9 @@ class GeminiLiveSession(
     /** Chaque seconde : relance Gemini s'il se tait, puis rend la main avec la voix du téléphone. */
     private fun watchSilence(id: Long) {
         if (generation != id || state != State.LISTENING) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (stall.toolRunning || pendingLaunch != null || (audio?.queuedMilliseconds() ?: 0L) > 0L || tools?.busy() == true) idle.active(now)
+        else if (idle.due(now, tools?.idleLimitMs() ?: IdleHangUp.NORMAL_MS)) { hangUp("plus personne ne parlait"); return }
         when (stall.check(android.os.SystemClock.elapsedRealtime())) {
             GeminiStallWatch.Action.NONE -> Unit
             GeminiStallWatch.Action.NUDGE -> {
@@ -391,13 +409,24 @@ class GeminiLiveSession(
         if (sound.start()) {
             update(State.LISTENING, null)
             openingText?.let { text -> openingText = null; connection?.sendText(text) }
+            idle.active(android.os.SystemClock.elapsedRealtime())
             main.postDelayed({ watchSilence(id) }, 1_000L)
         }
     }
 
     /** Raccroché à la voix : tout s'arrête, une action qui attendait un « oui » est abandonnée, l'écran revient au repos. */
-    private fun hangUp() {
-        VoiceJournal.note(VoiceJournal.Kind.HANG_UP)
+    /** Résultat arrivé plus tard : dit dès que YANIS et Yanis se taisent, au plus tard après douze secondes. */
+    private fun deliverWhenQuiet(id: Long, text: String, attempt: Int, done: (Boolean) -> Unit) {
+        if (generation != id || state != State.LISTENING) { done(false); return }
+        idle.active(android.os.SystemClock.elapsedRealtime())
+        if (attempt < 40 && ((audio?.queuedMilliseconds() ?: 0L) > 0L || stall.toolRunning)) {
+            main.postDelayed({ deliverWhenQuiet(id, text, attempt + 1, done) }, 300L); return
+        }
+        done(connection?.sendText(text) == true)
+    }
+
+    private fun hangUp(why: String = "") {
+        VoiceJournal.note(VoiceJournal.Kind.HANG_UP, why)
         runCatching { tools?.execute(GeminiTools.CANCEL_PENDING, org.json.JSONObject()) }
         stop()
     }
