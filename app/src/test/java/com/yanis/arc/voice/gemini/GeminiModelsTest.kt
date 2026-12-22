@@ -15,6 +15,12 @@ class GeminiModelsTest {
         for (i in 0 until f.length()) assertEquals("BLOCKING", f.getJSONObject(i).getString("behavior"))
     }
 
+    @Test fun newModelBecomesTheDefault() {
+        assertEquals(GeminiModels.NEW, GeminiModels.afterUpdate(""))
+        assertEquals(GeminiModels.NEW, GeminiModels.afterUpdate(GeminiModels.CURRENT))
+        assertEquals("gemini-4-live", GeminiModels.afterUpdate("gemini-4-live"))
+    }
+
     @Test fun currentModelIsUnchanged() {
         val s = setup(GeminiModels.CURRENT)
         assertEquals(0, s.getJSONObject("generationConfig").getJSONObject("thinkingConfig").getInt("thinkingBudget"))

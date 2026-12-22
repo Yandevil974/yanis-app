@@ -1638,7 +1638,7 @@ private fun GeminiVoicePanel(assistant: YanisAssistant, onClose: () -> Unit) {
     val focusManager = LocalFocusManager.current
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val prefs = remember(context) { context.getSharedPreferences("yanis_gemini_ui", android.content.Context.MODE_PRIVATE) }
-    var model by remember { mutableStateOf(prefs.getString("model", "gemini-2.5-flash-native-audio-preview-12-2025") ?: "") }
+    var model by remember { mutableStateOf(com.yanis.arc.voice.gemini.GeminiModels.selected(ctx)) }
     val voice = "Charon"
     var secretInput by remember { mutableStateOf("") }
     var hasSecret by remember { mutableStateOf(com.yanis.arc.voice.gemini.GeminiRelayStore.loadApiKey(context) != null) }

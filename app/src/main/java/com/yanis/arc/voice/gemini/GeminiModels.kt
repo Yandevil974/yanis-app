@@ -14,7 +14,19 @@ object GeminiModels {
     fun isFour(model: String): Boolean = model.removePrefix("models/").startsWith("gemini-4-")
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("yanis_gemini_ui", Context.MODE_PRIVATE)
-    fun selected(ctx: Context): String = (prefs(ctx).getString("model", null) ?: CURRENT).trim().ifEmpty { CURRENT }
+    /** Demandé par Yanis le 22/12/2026 : le nouveau devient le modèle par défaut. Fait une seule fois, pour respecter ensuite « reviens à l'ancien ». */
+    fun selected(ctx: Context): String {
+        val p = prefs(ctx)
+        if (!p.getBoolean("four_default", false)) {
+            val saved = p.getString("model", null)?.trim().orEmpty()
+            p.edit().putBoolean("four_default", true).putString("model", afterUpdate(saved))
+                .apply { if (saved.isNotEmpty() && !isFour(saved)) putString("model_before", saved) }.apply()
+        }
+        return (p.getString("model", null) ?: NEW).trim().ifEmpty { NEW }
+    }
+
+    /** Un modèle 4 déjà choisi est gardé ; tout autre laisse la place au nouveau. */
+    fun afterUpdate(saved: String): String = if (isFour(saved)) saved else NEW
 
     fun useNew(ctx: Context) {
         val now = selected(ctx)
