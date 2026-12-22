@@ -13,9 +13,20 @@ class GeminiWatchTurnTest {
         )) assertFalse(name, name in GeminiWatchTurn.allowed)
     }
 
-    @Test fun allowedToolsAreRealDeclaredTools() {
-        val declared = GeminiTools.declarations().let { arr -> (0 until arr.length()).map { arr.getJSONObject(it).getString("name") } }
-        assertTrue(GeminiWatchTurn.allowed.all { it in declared })
+    private fun names(only: Set<String>?) = GeminiTools.declarations(only).let { arr -> (0 until arr.length()).map { arr.getJSONObject(it).getString("name") } }
+
+    @Test fun allowedToolsAreReachableFromDeclaredTools() {
+        val reachable = names(null).flatMap { GeminiTools.members(it) }.toSet()
+        assertTrue(GeminiWatchTurn.allowed.all { it in reachable })
+    }
+
+    @Test fun watchDoesNotEvenSeeForbiddenFamilies() {
+        val seen = names(GeminiWatchTurn.allowed)
+        for (n in listOf(GeminiTools.SCREEN_DO, GeminiTools.DRAFT_DO, GeminiTools.SEND_SMS, GeminiTools.CALL_NOW, GeminiTools.REPLY_NOTIFICATION,
+            GeminiTools.CONFIRM_PENDING, GeminiTools.OPEN_APP)) assertFalse(n, n in seen)
+        assertTrue(GeminiTools.AGENDA_DO in seen)
+        // Une famille partagée reste filtrée action par action : la montre lit la mémoire mais ne l'efface pas.
+        assertFalse(GeminiTools.resolve(GeminiTools.MEMORY_DO, org.json.JSONObject("""{"action":"forget","topic":"x"}""")).name in GeminiWatchTurn.allowed)
     }
 
     @Test fun wavHeaderIsValid() {

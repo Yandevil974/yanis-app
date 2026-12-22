@@ -194,16 +194,19 @@ class GeminiLiveSession(
 
     private fun runTool(id: Long, call: GeminiLiveProtocol.ToolCall) {
         val host = tools
-        if (host == null || !guard.allows(call.name)) {
+        // Famille d'outils -> outil précis, avant tout contrôle de sécurité.
+        val real = GeminiTools.resolve(call.name, call.args)
+        if (real.error != null) { reply(call, false, real.error); return }
+        if (host == null || !guard.allows(real.name)) {
             reply(call, false, "Action non lancée : demande à l'utilisateur de la redire dans une nouvelle phrase.")
             return
         }
-        guard.ran(call.name)
+        guard.ran(real.name)
         val thread = toolThread ?: java.util.concurrent.Executors.newSingleThreadExecutor().also { toolThread = it }
         thread.execute {
             if (call.id in cancelledCalls) return@execute
             val outcome = try {
-                host.execute(call.name, call.args)
+                host.execute(real.name, real.args)
             } catch (_: Exception) {
                 GeminiToolHost.Outcome(false, "L'action a échoué.")
             }
@@ -249,7 +252,7 @@ class GeminiLiveSession(
             if (com.yanis.arc.accessibility.YanisControlService.isConnected()) {
                 val id = generation
                 main.postDelayed({
-                    if (generation == id) connection?.sendText("[SYSTÈME] L'appli demandée est ouverte. S'il reste des étapes demandées par l'utilisateur, continue (screen_read, puis screen_click ou screen_type). S'il n'en reste aucune, ne dis rien.")
+                    if (generation == id) connection?.sendText("[SYSTÈME] L'appli demandée est ouverte. S'il reste des étapes demandées par l'utilisateur, continue (screen_do(read), puis screen_do(click) ou screen_do(type)). S'il n'en reste aucune, ne dis rien.")
                 }, 1800L)
             }
             return

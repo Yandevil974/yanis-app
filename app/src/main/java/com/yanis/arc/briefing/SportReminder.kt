@@ -35,12 +35,15 @@ object SportReminder {
     private const val NOTIF_EVENING = 7412
     private const val REQ_OPEN_EVENING = 7413
 
+    private const val REQ_FOLLOWUP = 7414 // et 7415 : un par passage
+
     const val EXTRA_KIND = "kind"
     const val KIND_SPORT = "sport"
     const val KIND_MEALS = "meals"
     const val KIND_RELANCE = "relance"
     const val KIND_QUIET = "quiet"
     const val KIND_EVENING = "evening"
+    const val KIND_FOLLOWUP = "followup"
 
     /** Heure fixe de la fiche de repas de la veille : 20 h 30. */
     const val MEALS_MINUTES = 20 * 60 + 30
@@ -74,6 +77,12 @@ object SportReminder {
         val evening = alarmIntent(app, REQ_EVENING, KIND_EVENING)
         am.cancel(evening)
         arm(am, nextTrigger(ZonedDateTime.now(), Evening.MINUTES).toInstant().toEpochMilli(), evening)
+        // Relances des promesses et messages en attente : indépendantes de l'appli de sport aussi.
+        Relance.WINDOWS.forEachIndexed { i, minutes ->
+            val pi = alarmIntent(app, REQ_FOLLOWUP + i, KIND_FOLLOWUP)
+            am.cancel(pi)
+            arm(am, nextTrigger(ZonedDateTime.now(), minutes).toInstant().toEpochMilli(), pi)
+        }
         val sport = alarmIntent(app, REQ_ALARM, KIND_SPORT)
         val meals = alarmIntent(app, REQ_MEALS, KIND_MEALS)
         am.cancel(sport); am.cancel(meals); am.cancel(alarmIntent(app, REQ_RELANCE, KIND_RELANCE))
@@ -207,6 +216,7 @@ class SportReminderReceiver : BroadcastReceiver() {
                     SportReminder.KIND_QUIET -> SportReminder.quiet(app)
                     SportReminder.KIND_RELANCE -> SportReminder.runRelance(app)
                     SportReminder.KIND_EVENING -> { SportReminder.schedule(app); SportReminder.runEvening(app) }
+                    SportReminder.KIND_FOLLOWUP -> { SportReminder.schedule(app); Relance.run(app) }
                     SportReminder.KIND_MEALS -> { SportReminder.schedule(app); SportReminder.runMeals(app) }
                     else -> { SportReminder.schedule(app); SportReminder.run(app) } // réarme le lendemain d'abord
                 }

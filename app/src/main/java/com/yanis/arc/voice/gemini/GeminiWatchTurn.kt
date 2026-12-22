@@ -66,8 +66,11 @@ class GeminiWatchTurn(private val host: GeminiToolHost) {
                 for (call in event.toolCalls) {
                     synchronized(lock) { pendingTools++ }
                     executor.execute {
-                        val outcome = if (call.name !in allowed) GeminiToolHost.Outcome(false, REFUSAL) else try {
-                            host.execute(call.name, call.args)
+                        val real = GeminiTools.resolve(call.name, call.args)
+                        val outcome = if (real.name !in allowed && real.error == null) GeminiToolHost.Outcome(false, REFUSAL)
+                        else if (real.error != null) GeminiToolHost.Outcome(false, real.error)
+                        else try {
+                            host.execute(real.name, real.args)
                         } catch (_: Exception) { GeminiToolHost.Outcome(false, "L'action a échoué.") }
                         connection.sendToolResponse(GeminiLiveProtocol.toolResponse(call.id, call.name, outcome.ok, outcome.message))
                         synchronized(lock) { pendingTools-- }
@@ -82,7 +85,7 @@ class GeminiWatchTurn(private val host: GeminiToolHost) {
         })
         try {
             connection.connectDirect(
-                apiKey, model, voice, false, GeminiTools.declarations(),
+                apiKey, model, voice, false, GeminiTools.declarations(allowed),
                 GeminiTools.instruction(java.time.ZonedDateTime.now(), host.memoryNotes()) + INSTRUCTION_SUFFIX,
                 false, null, true
             )

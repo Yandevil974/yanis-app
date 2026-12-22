@@ -394,6 +394,28 @@ object YanisTools {
             "Annule le dernier résultat enregistré via YANIS dans Yanis Handisport.",
             JSONObject()
         )
+        ,
+        ToolSpec("sport_status", "Où en est l'appli de sport Yanis Fitness : séance du jour, bilan, pesée. Lecture seule.", JSONObject()),
+        ToolSpec("sport_do", "Pilote l'appli de sport Yanis Fitness : start (lance la séance), open (ouvre page), say (transmet text, les mots exacts de l'utilisateur), quiet (plus de rappel sport aujourd'hui).",
+            JSONObject().put("action", enum(listOf("start", "open", "say", "quiet"), "Action."))
+                .put("page", str("Page à ouvrir, pour open.")).put("text", str("Phrase exacte, pour say.")), listOf("action")),
+        ToolSpec("meal_plan", "Fiche de repas prévue par l'appli de sport, avec les quantités.",
+            JSONObject().put("day", enum(listOf("today", "tomorrow"), "Jour."))),
+        ToolSpec("agenda_free", "Agenda d'un jour avec les créneaux libres.",
+            JSONObject().put("day_offset", int("0 aujourd'hui, 1 demain, jusqu'à 7."))),
+        ToolSpec("leave_by", "Heure de départ pour le prochain rendez-vous qui a un lieu. Estimation sans trafic, dis-le.",
+            JSONObject().put("query", str("Titre du rendez-vous, facultatif."))),
+        ToolSpec("mode_do", "Modes : work (travail), car (voiture), off (normal), here (l'utilisateur vient d'arriver : ce qui l'attend).",
+            JSONObject().put("action", enum(listOf("work", "car", "off", "here"), "Mode.")), listOf("action")),
+        ToolSpec("alert_do", "Messages reçus et promesses : read (lit le dernier message, seulement si l'utilisateur le demande), pending (ce qui attend une réponse, promesses), done (réglé, pour who), mute (coupe ; scope who, app, day ou relances), unmute (scope relances).",
+            JSONObject().put("action", enum(listOf("read", "pending", "done", "mute", "unmute"), "Action."))
+                .put("scope", enum(listOf("who", "app", "day", "relances"), "Avec mute ou unmute.")).put("who", str("Nom, avec done.")), listOf("action")),
+        ToolSpec("task_do", "Tâches de fond, lecture ou recherche seulement : start (title, what, query), status, result, cancel, clear.",
+            JSONObject().put("action", enum(listOf("start", "status", "result", "cancel", "clear"), "Action."))
+                .put("title", str("Nom court de la tâche."))
+                .put("what", enum(listOf("web_search", "agenda_free", "meal_plan", "leave_by", "sport_status", "morning_brief", "messages_pending", "next_events"), "Quoi lancer, avec start."))
+                .put("query", str("Recherche, avec web_search.")).put("day_offset", int("0 à 7, avec agenda_free.")), listOf("action")),
+        ToolSpec("morning_brief", "Briefing du jour : date, météo, agenda, rappels, batterie.", JSONObject())
     )
 
     fun schemaJson(): JSONArray {
@@ -464,6 +486,18 @@ object YanisTools {
                 "handisport_open", "handisport_undo"
             ))
         }
+
+        // Nouveautés partagées avec Gemini : quelques schémas courts, seulement si la phrase en parle (quota Groq).
+        if (Regex("\\b(sport|seance|entrainement|muscu|fitness|exercice|serie|repetitions|pesee|fatigue|programme sportif)\\b").containsMatchIn(norm))
+            names.addAll(listOf("sport_status", "sport_do"))
+        if (Regex("\\b(repas|manger|mange|recette|courses|diner|dejeuner|petit[- ]dejeuner|calories)\\b").containsMatchIn(norm)) names.add("meal_plan")
+        if (Regex("\\b(creneau|creneaux|dispo|disponible|libre|agenda|planning|emploi du temps|ce soir|et si)\\b").containsMatchIn(norm)) names.add("agenda_free")
+        if (Regex("\\b(partir|depart|je pars)\\b").containsMatchIn(norm)) names.add("leave_by")
+        if (Regex("\\b(mode|voiture|au travail|au boulot|je suis la|rentre|de retour)\\b").containsMatchIn(norm)) names.add("mode_do")
+        if (Regex("\\b(messages?|promis|promesses?|attend|attendent|relance|relances|relancer|avertis|previens|alertes?|c'est regle)\\b").containsMatchIn(norm))
+            names.addAll(listOf("alert_do", "reply_notification"))
+        if (Regex("\\b(taches?|arriere[- ]plan|en meme temps|pendant ce temps|ou en es)\\b").containsMatchIn(norm)) names.add("task_do")
+        if (Regex("\\b(briefing|quoi de neuf|ma journee)\\b").containsMatchIn(norm)) names.add("morning_brief")
 
         if (names.isEmpty()) return null
         val arr = JSONArray()

@@ -50,6 +50,12 @@ class YanisNotificationService : NotificationListenerService() {
     }
     override fun onNotificationRemoved(sbn: StatusBarNotification?) = refresh()
 
+    /** Touchée par l'utilisateur, ou retirée par l'appli elle-même (conversation lue) : plus de relance pour ce message. */
+    override fun onNotificationRemoved(sbn: StatusBarNotification?, rankingMap: RankingMap?, reason: Int) {
+        super.onNotificationRemoved(sbn, rankingMap, reason)
+        if (sbn != null && (reason == REASON_CLICK || reason == REASON_APP_CANCEL)) runCatching { MessageAlert.opened(applicationContext, sbn) }
+    }
+
     private fun refresh() {
         val pm = packageManager
         // v52 : les notifications PERSISTANTES sont désormais lues aussi.

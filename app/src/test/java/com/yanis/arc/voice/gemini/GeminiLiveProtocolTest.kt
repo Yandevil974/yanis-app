@@ -67,7 +67,7 @@ class GeminiLiveProtocolTest {
     @Test fun toolsAreDeclaredAndCallsAreRead() {
         val setup = JSONObject(GeminiLiveProtocol.setup("m", "v", tools = GeminiTools.declarations())).getJSONObject("setup")
         assertEquals(GeminiTools.declarations().length(), setup.getJSONArray("tools").getJSONObject(0).getJSONArray("functionDeclarations").length())
-        assertEquals(48, GeminiTools.declarations().length())
+        assertEquals(25, GeminiTools.declarations().length())
         val event = GeminiLiveProtocol.parse("""{"toolCall":{"functionCalls":[{"id":"a","name":"open_app","args":{"app":"Spotify"}}]}}""")
         assertEquals("Spotify", event.toolCalls.single().args.getString("app"))
         assertEquals(listOf("a"), GeminiLiveProtocol.parse("""{"toolCallCancellation":{"ids":["a"]}}""").cancelledToolCalls)

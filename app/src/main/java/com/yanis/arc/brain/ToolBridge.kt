@@ -68,7 +68,26 @@ class ToolBridge(
         return result
     }
 
+    /** Fonctions récentes, écrites pour Gemini et partagées avec le moteur de secours : une seule version du code. */
+    private val shared by lazy { com.yanis.arc.voice.gemini.AndroidGeminiToolHost(context, this) }
+
+    private fun sharedTool(name: String, args: JSONObject): ActionResult {
+        val out = shared.execute(name, args)
+        val spoken = SpokenClean.of(out.message)
+        val action = args.optString("action")
+        val info = when (name) {
+            "mode_do" -> action == "here"
+            "alert_do" -> action !in setOf("mute", "unmute", "done")
+            "task_do" -> action == "status" || action == "result"
+            else -> true
+        }
+        return if (out.ok) ActionResult.done(spoken, out.message, verified = true, isInfoOnly = info)
+        else ActionResult.failed(spoken, out.message)
+    }
+
     private fun dispatch(name: String, args: JSONObject): ActionResult = when (name) {
+
+        "agenda_free", "meal_plan", "leave_by", "mode_do", "alert_do", "task_do", "morning_brief" -> sharedTool(name, args)
 
         "open_app" -> controller.openApp(args.optString("app", ""))
         "list_apps" -> controller.listApps()

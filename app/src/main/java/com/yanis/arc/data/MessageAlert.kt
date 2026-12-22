@@ -87,6 +87,17 @@ object MessageAlert {
             "YANIS — message de $who", "$who sur $app : touche pour l'écouter", MorningBriefing.MARK_MSG + spoken)
     }
 
+    /** La conversation a été ouverte : voir [Ledger.State.markOpened]. */
+    fun opened(ctx: Context, sbn: StatusBarNotification) {
+        val who = (sbn.notification?.extras?.getCharSequence(Notification.EXTRA_TITLE) ?: "").toString().trim().take(80)
+        if (who.isEmpty()) return
+        val app = runCatching {
+            ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(sbn.packageName, 0)).toString()
+        }.getOrDefault(sbn.packageName)
+        if (Ledger.load(ctx).open.any { !it.opened && it.who.equals(who, true) && it.app == app })
+            Ledger.update(ctx) { it.markOpened(who, app) }
+    }
+
     private fun bodyOf(ex: android.os.Bundle): String {
         val msgs = runCatching { ex.getParcelableArray(Notification.EXTRA_MESSAGES) }.getOrNull()
         if (msgs != null && msgs.isNotEmpty()) {

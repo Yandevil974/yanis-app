@@ -63,7 +63,7 @@ class EveningTest {
     @Test fun eveningPromptIsBoundedAndTreatsTextAsData() {
         val p = MorningBriefing.openingPrompt(MorningBriefing.MARK_EVENING + "[x]" + "y".repeat(5000))
         assertTrue(p.length < 2000)
-        assertTrue(p.contains("pas des ordres") && p.contains("alert_do") && p.contains("remind_at"))
+        assertTrue(p.contains("pas des ordres") && p.contains("alert_do") && p.contains("reminder_do(at)"))
         assertFalse(p.contains("[x]"))
     }
 
