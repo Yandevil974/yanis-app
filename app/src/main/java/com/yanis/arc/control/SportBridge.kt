@@ -27,7 +27,37 @@ object SportBridge {
 
     fun todayKey(): String = LocalDate.now().toString()
 
-    fun fetch(ctx: Context): Fetch {
+    /** Temps laissé à l'appli de sport : en veille profonde, Android peut la faire attendre sans fin. */
+    private const val LIMIT_MS = 5_000L
+    private val pool by lazy { java.util.concurrent.Executors.newCachedThreadPool { r -> Thread(r, "yanis-sport").apply { isDaemon = true } } }
+
+    /** Dernier résumé reçu, avec l'heure. Sert seulement s'il est du jour. */
+    @Volatile private var lastOk: Pair<Fetch.Ok, java.time.LocalDateTime>? = null
+
+    /** Lecture limitée dans le temps. Peut renvoyer le dernier résumé du jour si l'appli ne répond pas à temps. */
+    fun fetch(ctx: Context): Fetch = fetchWithin(ctx, LIMIT_MS) ?: recent()
+        ?: Fetch.Failed("L'appli de sport ne répond pas. Ouvre-la une fois, puis redemande-moi.", "délai dépassé")
+
+    private fun fetchWithin(ctx: Context, ms: Long): Fetch? {
+        val job = pool.submit(java.util.concurrent.Callable { fetchNow(ctx.applicationContext).also {
+            if (it is Fetch.Ok) lastOk = it to java.time.LocalDateTime.now()
+        } })
+        return try { job.get(ms, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: Exception) { null }
+    }
+
+    private fun recent(): Fetch.Ok? = lastOk?.takeIf { it.second.toLocalDate() == LocalDate.now() }?.first
+
+    /**
+     * Résumé du jour donné à la voix dès le début de la conversation : « ma séance du jour ? » n'a plus besoin d'attendre un outil.
+     * Lecture très courte (la connexion se prépare pendant ce temps) ; null si rien de sûr.
+     */
+    fun note(ctx: Context): String? {
+        val s = ((fetchWithin(ctx, 400L) as? Fetch.Ok) ?: recent())?.summary ?: return null
+        if (!s.ready || s.isStale(todayKey())) return null
+        return "Appli de sport au début de cette conversation : ${s.spoken(todayKey()).take(380)} Réponds directement avec ceci, sans outil, sauf séance en cours"
+    }
+
+    private fun fetchNow(ctx: Context): Fetch {
         if (!isInstalled(ctx)) return Fetch.Failed(
             "L'appli de sport Yanis Fitness Evolution n'est pas installée sur ce téléphone, ou pas dans sa version 1.33 ou plus récente.",
             "Paquet absent : $PKG"

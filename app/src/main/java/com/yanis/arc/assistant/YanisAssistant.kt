@@ -211,6 +211,7 @@ class YanisAssistant(
                 host.onPendingChanged = { text -> activity.runOnUiThread { pendingConfirmation = text } }
             }
         ) { s, detail -> onGeminiState(s, detail) }.also { created ->
+            created.onStalled = { text -> speakFn(text) }
             created.onTurn = { user, reply -> addGeminiTurn(user, reply) }
             gemini = created
         }

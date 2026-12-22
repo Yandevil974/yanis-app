@@ -14,6 +14,8 @@ class GeminiLiveConnection(
     private val listener: Listener,
     private val client: OkHttpClient = OkHttpClient.Builder()
         .readTimeout(0, TimeUnit.MILLISECONDS)
+        // Sans ce contrôle, une connexion morte (changement Wi-Fi/5G) restait muette sans jamais être détectée.
+        .pingInterval(20, TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false)
         .build()
 ) {

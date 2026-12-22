@@ -29,6 +29,9 @@ class GeminiLiveSession(
     private var pendingLaunch: (() -> String?)? = null
     private val heardSinceLaunch = StringBuilder()
     private var launchTimer: Runnable? = null
+    private val stall = GeminiStallWatch()
+    /** Gemini reste muet malgré une relance : phrase à dire avec la voix du téléphone, la session étant arrêtée. */
+    var onStalled: ((String) -> Unit)? = null
 
     private data class StartParams(
         val secret: String, val model: String, val voice: String,
@@ -94,7 +97,12 @@ class GeminiLiveSession(
             }
             if (retryable && state == State.LISTENING) {
                 if (android.os.SystemClock.elapsedRealtime() - readyAt > 60_000L) reconnects = 0
-                if (reconnects < 3) { reconnects++; reconnect(p); return }
+                if (reconnects < 3) {
+                    // La demande en cours n'est pas perdue avec la connexion.
+                    if (stall.waiting && !resumeHandle.isNullOrBlank() && openingText == null)
+                        openingText = "[SYSTÈME] La connexion a été coupée avant ta réponse. Réponds maintenant à la dernière demande de l'utilisateur."
+                    reconnects++; reconnect(p); return
+                }
             }
         }
         fail(message)
@@ -126,7 +134,11 @@ class GeminiLiveSession(
                     if (event.interrupted) audio?.queuedMilliseconds() ?: 0L else 0L)
                 event.resumptionHandle?.let { resumeHandle = it }
                 cancelledCalls.addAll(event.cancelledToolCalls)
-                if (event.inputText.isNotEmpty()) tools?.heardUser(event.inputText)
+                val clock = android.os.SystemClock.elapsedRealtime()
+                if (event.interrupted) stall.interrupted()
+                if (event.inputText.isNotEmpty()) { tools?.heardUser(event.inputText); stall.heard(event.inputText, clock) }
+                if (!event.interrupted && event.audio.isNotEmpty()) stall.responded()
+                if (event.turnComplete) stall.turnEnded(clock)
                 heard.append(event.inputText)
                 if (pendingLaunch != null) heardSinceLaunch.append(' ').append(event.inputText)
                 said.append(event.outputText)
@@ -196,25 +208,42 @@ class GeminiLiveSession(
         val host = tools
         // Famille d'outils -> outil précis, avant tout contrôle de sécurité.
         val real = GeminiTools.resolve(call.name, call.args)
-        if (real.error != null) { reply(call, false, real.error); return }
+        stall.toolStarted()
+        if (real.error != null) { reply(call, false, real.error, real.name); return }
         if (host == null || !guard.allows(real.name)) {
-            reply(call, false, "Action non lancée : demande à l'utilisateur de la redire dans une nouvelle phrase.")
+            reply(call, false, "Action non lancée : demande à l'utilisateur de la redire dans une nouvelle phrase.", real.name)
             return
         }
         guard.ran(real.name)
         val thread = toolThread ?: java.util.concurrent.Executors.newSingleThreadExecutor().also { toolThread = it }
+        // Un outil bloqué ne bloque plus la conversation : on le dit, et le suivant passe sur un nouveau fil.
+        var answered = false
+        val limit = Runnable {
+            if (generation == id && !answered) {
+                answered = true
+                if (toolThread === thread) toolThread = null
+                thread.shutdownNow()
+                reply(call, false, if (GeminiTools.isAction(real.name) || real.name == GeminiTools.CONFIRM_PENDING)
+                    "Pas de réponse à temps : je ne sais pas si l'action est faite. Dis-le et demande de vérifier."
+                    else "Pas de réponse à temps. Dis-le simplement, sans rien inventer.", real.name)
+            }
+        }
+        main.postDelayed(limit, GeminiStallWatch.toolLimitMs(real.name))
         thread.execute {
-            if (call.id in cancelledCalls) return@execute
+            if (call.id in cancelledCalls) { post(id) { main.removeCallbacks(limit); answered = true; stall.toolAnswered(real.name, "", 0L, false) }; return@execute }
             val outcome = try {
                 host.execute(real.name, real.args)
             } catch (_: Exception) {
                 GeminiToolHost.Outcome(false, "L'action a échoué.")
             }
             post(id) {
-                if (call.id in cancelledCalls) return@post
+                main.removeCallbacks(limit)
+                if (answered) return@post
+                answered = true
+                if (call.id in cancelledCalls) { stall.toolAnswered(real.name, "", 0L, false); return@post }
                 val later = outcome.later
                 if (later != null && pendingLaunch != null) {
-                    reply(call, false, "Une seule ouverture à la fois : celle-ci n'est pas lancée.")
+                    reply(call, false, "Une seule ouverture à la fois : celle-ci n'est pas lancée.", real.name)
                     return@post
                 }
                 if (later != null) {
@@ -225,13 +254,36 @@ class GeminiLiveSession(
                     launchTimer = timer
                     main.postDelayed(timer, 12_000L)
                 }
-                reply(call, outcome.ok, outcome.message)
+                reply(call, outcome.ok, outcome.message, real.name, later == null)
             }
         }
     }
 
-    private fun reply(call: GeminiLiveProtocol.ToolCall, ok: Boolean, message: String) {
+    private fun reply(call: GeminiLiveProtocol.ToolCall, ok: Boolean, message: String, tool: String, expectsSpeech: Boolean = true) {
+        stall.toolAnswered(tool, message, android.os.SystemClock.elapsedRealtime(), expectsSpeech)
         connection?.sendToolResponse(GeminiLiveProtocol.toolResponse(call.id, call.name, ok, message))
+    }
+
+    /** Chaque seconde : relance Gemini s'il se tait, puis rend la main avec la voix du téléphone. */
+    private fun watchSilence(id: Long) {
+        if (generation != id || state != State.LISTENING) return
+        when (stall.check(android.os.SystemClock.elapsedRealtime())) {
+            GeminiStallWatch.Action.NONE -> Unit
+            GeminiStallWatch.Action.NUDGE -> {
+                // Le résultat a pu être un contenu extérieur : la relance ne débloque aucune action.
+                stall.tool?.let { guard.ran(it) }
+                connection?.sendText(if (stall.result != null)
+                    "[SYSTÈME] Le résultat de ton outil est arrivé. Dis-le maintenant à voix haute, en une ou deux phrases, sans lancer autre chose."
+                    else "[SYSTÈME] Tu n'as pas répondu. Réponds maintenant à la dernière demande de l'utilisateur.")
+            }
+            GeminiStallWatch.Action.GIVE_UP -> {
+                val speech = GeminiStallWatch.fallbackSpeech(stall.tool, stall.result)
+                stop()
+                onStalled?.invoke(speech)
+                return
+            }
+        }
+        main.postDelayed({ watchSilence(id) }, 1_000L)
     }
 
     private fun launchWhenQuiet(id: Long, attempt: Int) {
@@ -252,7 +304,7 @@ class GeminiLiveSession(
             if (com.yanis.arc.accessibility.YanisControlService.isConnected()) {
                 val id = generation
                 main.postDelayed({
-                    if (generation == id) connection?.sendText("[SYSTÈME] L'appli demandée est ouverte. S'il reste des étapes demandées par l'utilisateur, continue (screen_do(read), puis screen_do(click) ou screen_do(type)). S'il n'en reste aucune, ne dis rien.")
+                    if (generation == id) connection?.sendText("[SYSTÈME] L'appli demandée est ouverte. S'il reste des étapes demandées par l'utilisateur, continue (screen_do avec action read, puis screen_do avec action click ou screen_do avec action type). S'il n'en reste aucune, ne dis rien.")
                 }, 1800L)
             }
             return
@@ -287,6 +339,7 @@ class GeminiLiveSession(
         if (sound.start()) {
             update(State.LISTENING, null)
             openingText?.let { text -> openingText = null; connection?.sendText(text) }
+            main.postDelayed({ watchSilence(id) }, 1_000L)
         }
     }
 
@@ -308,6 +361,7 @@ class GeminiLiveSession(
         cancelLaunch()
         guard.turnEnded()
         cancelledCalls.clear()
+        stall.reset()
         toolThread?.shutdownNow()
         toolThread = null
         connectionTimeout?.let { main.removeCallbacks(it) }

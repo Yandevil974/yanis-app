@@ -1,0 +1,77 @@
+package com.yanis.arc.voice.gemini
+
+/**
+ * Surveille les silences de Gemini : une demande entendue, ou un résultat d'outil, doit être suivi d'une réponse.
+ * D'abord une relance discrète, puis l'abandon : l'utilisateur n'attend jamais sans fin. Pur : testable, l'heure est fournie.
+ */
+class GeminiStallWatch(private val nudgeMs: Long = 5_000L, private val giveUpMs: Long = 6_000L) {
+    enum class Action { NONE, NUDGE, GIVE_UP }
+
+    private var since = 0L          // 0 : rien n'est attendu
+    private var nudged = false
+    private var running = 0
+    private var words = 0
+    private var speaking = false
+    private var doneAt = -SETTLE_MS
+
+    /** Dernier outil resté sans réponse parlée, et son résultat. */
+    var tool: String? = null
+        private set
+    var result: String? = null
+        private set
+
+    val waiting: Boolean get() = running > 0 || (since != 0L && (result != null || words >= 2))
+
+    fun heard(text: String, now: Long) {
+        // La transcription arrive parfois après le début de la réponse : elle ne concerne alors plus une attente.
+        if (text.isBlank() || speaking || now - doneAt < SETTLE_MS) return
+        words += text.trim().split(Regex("\\s+")).size
+        since = now; nudged = false
+    }
+
+    fun toolStarted() { running++ }
+
+    /** [expectsSpeech] : faux quand l'outil ouvre une appli, la suite se passe alors ailleurs. */
+    fun toolAnswered(name: String, message: String, now: Long, expectsSpeech: Boolean = true) {
+        running = (running - 1).coerceAtLeast(0)
+        if (!expectsSpeech) { clear(); return }
+        tool = name; result = message; since = now; nudged = false; speaking = false
+    }
+
+    fun responded() { speaking = true; clear() }
+    fun turnEnded(now: Long) { if (speaking) { speaking = false; doneAt = now } }
+    fun interrupted() { speaking = false; doneAt = -SETTLE_MS }
+    fun reset() { clear(); running = 0; speaking = false; doneAt = -SETTLE_MS }
+
+    fun check(now: Long): Action {
+        if (running > 0 || !waiting) return Action.NONE
+        if (!nudged) {
+            if (now - since < nudgeMs) return Action.NONE
+            nudged = true; since = now
+            return Action.NUDGE
+        }
+        return if (now - since < giveUpMs) Action.NONE else Action.GIVE_UP
+    }
+
+    private fun clear() { since = 0L; nudged = false; words = 0; tool = null; result = null }
+
+    companion object {
+        private const val SETTLE_MS = 3_000L
+
+        /** Temps laissé à un outil avant de dire franchement qu'il n'a pas répondu. */
+        fun toolLimitMs(name: String): Long = when (name) {
+            GeminiTools.SPORT_STATUS, GeminiTools.MEAL_PLAN, GeminiTools.AGENDA_FREE, GeminiTools.NEXT_EVENTS,
+            GeminiTools.LIST_REMINDERS, GeminiTools.PHONE_STATUS -> 7_000L
+            GeminiTools.WEB_SEARCH, GeminiTools.MORNING_BRIEF, GeminiTools.CONFIRM_PENDING -> 25_000L
+            else -> 15_000L
+        }
+
+        /** Résultats qui peuvent être lus tels quels par la voix du téléphone si Gemini reste muet. */
+        private val readable = setOf(GeminiTools.SPORT_STATUS, GeminiTools.MEAL_PLAN, GeminiTools.AGENDA_FREE, GeminiTools.LEAVE_BY,
+            GeminiTools.NEXT_EVENTS, GeminiTools.LIST_REMINDERS, GeminiTools.PHONE_STATUS, GeminiTools.REMIND_AT, GeminiTools.REMIND_IN)
+
+        fun fallbackSpeech(tool: String?, result: String?): String =
+            if (tool in readable && !result.isNullOrBlank()) com.yanis.arc.brain.SpokenClean.of(result)
+            else "Gemini ne répond pas. Redemande-moi dans un instant."
+    }
+}

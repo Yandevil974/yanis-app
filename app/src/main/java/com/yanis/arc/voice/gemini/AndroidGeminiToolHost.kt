@@ -250,7 +250,7 @@ GeminiTools.HANDISPORT_RECORD -> {
             }
         }
         val r = YanisControlService.click(label)
-        return GeminiToolHost.Outcome(r.ok, r.message + if (r.ok) " Vérifie le résultat avec screen_do(read)." else "")
+        return GeminiToolHost.Outcome(r.ok, r.message + if (r.ok) " Vérifie le résultat avec screen_do avec action read." else "")
     }
 
     private fun screenType(text: String): GeminiToolHost.Outcome {
@@ -360,7 +360,7 @@ GeminiTools.HANDISPORT_RECORD -> {
         val (target, problem) = resolveTarget(args.optString("target"))
         if (target == null) return GeminiToolHost.Outcome(false, problem.orEmpty())
         if (!bridge.phone.hasSmsSendAccess()) return GeminiToolHost.Outcome(false,
-            "L'envoi direct de SMS n'est pas autorisé. Dis à l'utilisateur d'activer « SMS (envoi direct) » dans les réglages de YANIS, ou propose draft_do(sms).")
+            "L'envoi direct de SMS n'est pas autorisé. Dis à l'utilisateur d'activer « SMS (envoi direct) » dans les réglages de YANIS, ou propose draft_do avec action sms.")
         val label = if (target.name == target.number) target.number else "${target.name}, numéro se terminant par ${target.number.takeLast(2)}"
         return pend("SMS à $label : $text") {
             bridge.phone.sendSmsNow(target.number, text).let { if (it.ok) it.spoken + afterSent(target.name, text) else "ÉCHEC : ${it.spoken}" }
@@ -371,7 +371,7 @@ GeminiTools.HANDISPORT_RECORD -> {
         val (target, problem) = resolveTarget(args.optString("target"))
         if (target == null) return GeminiToolHost.Outcome(false, problem.orEmpty())
         if (!bridge.phone.hasCallAccess()) return GeminiToolHost.Outcome(false,
-            "L'appel direct n'est pas autorisé. Dis à l'utilisateur d'activer « Téléphone (appel direct) » dans les réglages de YANIS, ou propose draft_do(call).")
+            "L'appel direct n'est pas autorisé. Dis à l'utilisateur d'activer « Téléphone (appel direct) » dans les réglages de YANIS, ou propose draft_do avec action call.")
         val label = if (target.name == target.number) target.number else "${target.name}, numéro se terminant par ${target.number.takeLast(2)}"
         return pend("Appeler $label") {
             bridge.phone.callNow(target.number).let { if (it.ok) it.spoken else "ÉCHEC : ${it.spoken}" }
@@ -550,7 +550,7 @@ GeminiTools.HANDISPORT_RECORD -> {
 
     override fun memoryNotes(): List<String> = memory.all().map { (k, v) ->
         if (v.startsWith(k, ignoreCase = true)) v else "$k : $v"
-    } + styleNote() + runCatching { com.yanis.arc.data.HabitRoutines.dueNote(context) }.getOrDefault(emptyList())
+    } + listOfNotNull(runCatching { com.yanis.arc.control.SportBridge.note(context) }.getOrNull()) + styleNote() + runCatching { com.yanis.arc.data.HabitRoutines.dueNote(context) }.getOrDefault(emptyList())
 
     /** Quelques-uns de ses vrais messages, pour rédiger à sa manière. Restent sur le téléphone, servent de modèle. */
     private fun styleNote(): List<String> = runCatching {
@@ -578,7 +578,7 @@ GeminiTools.HANDISPORT_RECORD -> {
     }
 
     private fun listMemory(): GeminiToolHost.Outcome {
-        val notes = memoryNotes()
+        val notes = memoryNotes().filterNot { it.startsWith("Appli de sport au début") }
         return GeminiToolHost.Outcome(true, if (notes.isEmpty()) "La mémoire est vide." else notes.joinToString(" ; "))
     }
 
