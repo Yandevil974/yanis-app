@@ -448,7 +448,7 @@ GeminiTools.HANDISPORT_RECORD -> {
         val said = queue.start(title, {
             val at = android.os.SystemClock.elapsedRealtime()
             answer = DeepThink.ask(key, question, about, DeepThink.level(level))
-            journal.note(if (answer.ok) journal.Kind.TOOL_OK else journal.Kind.TOOL_FAIL, GeminiTools.THINK_HARD, android.os.SystemClock.elapsedRealtime() - at)
+            journal.note(if (answer.ok) com.yanis.arc.data.VoiceJournal.Kind.TOOL_OK else com.yanis.arc.data.VoiceJournal.Kind.TOOL_FAIL, GeminiTools.THINK_HARD, android.os.SystemClock.elapsedRealtime() - at)
             answer.ok to answer.text
         }) {
             val text = DeepThink.announce(question, answer)
