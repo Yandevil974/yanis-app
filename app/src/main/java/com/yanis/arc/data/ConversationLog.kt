@@ -29,7 +29,8 @@ object ConversationLog {
     fun add(list: List<Turn>, t: Turn, hideReply: Boolean = false): List<Turn> {
         val user = clean(t.user, 200)
         val reply = if (hideReply) HIDDEN else clean(t.reply, 260)
-        if (user.isEmpty() && (reply.isEmpty() || hideReply)) return list
+        // L'accueil et les briefings (YANIS parle seul) n'entrent pas : sinon la météo de l'accueil revient dans les réponses.
+        if (user.isEmpty()) return list
         if (GeminiTools.looksSecret(t.user) || GeminiTools.looksSecret(t.reply)) return list
         return (list.filter { t.at - it.at < 7 * DAY } + t.copy(user = user, reply = reply)).takeLast(KEEP)
     }
@@ -49,7 +50,7 @@ object ConversationLog {
 
     /** Derniers échanges (24 h) puis sujets plus anciens, pour la consigne. Vide s'il n'y a rien. */
     fun recap(list: List<Turn>, now: Long, zone: ZoneId, recentMax: Int = 10, olderMax: Int = 12): String {
-        val fresh = list.filter { now - it.at < 7 * DAY }
+        val fresh = list.filter { now - it.at < 7 * DAY && it.user.isNotEmpty() }
         val recent = fresh.filter { now - it.at < DAY }.takeLast(recentMax)
         val older = fresh.filter { it !in recent && it.user.isNotEmpty() }.takeLast(olderMax)
         val parts = ArrayList<String>()

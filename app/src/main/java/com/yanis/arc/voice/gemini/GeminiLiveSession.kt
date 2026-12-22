@@ -105,8 +105,8 @@ class GeminiLiveSession(
                 if (android.os.SystemClock.elapsedRealtime() - readyAt > 60_000L) reconnects = 0
                 if (reconnects < 3) {
                     // La demande en cours n'est pas perdue avec la connexion.
-                    if (stall.waiting && !resumeHandle.isNullOrBlank() && openingText == null)
-                        openingText = "[SYSTÈME] La connexion a été coupée avant ta réponse. Réponds maintenant à la dernière demande de l'utilisateur."
+                    if (stall.waiting && stall.question.isNotBlank() && openingText == null)
+                        openingText = GeminiStallWatch.nudge(stall.question, false)
                     reconnects++; reconnect(p); return
                 }
             }
@@ -279,9 +279,7 @@ class GeminiLiveSession(
             GeminiStallWatch.Action.NUDGE -> {
                 // Le résultat a pu être un contenu extérieur : la relance ne débloque aucune action.
                 stall.tool?.let { guard.ran(it) }
-                connection?.sendText(if (stall.result != null)
-                    "[SYSTÈME] Le résultat de ton outil est arrivé. Dis-le maintenant à voix haute, en une ou deux phrases, sans lancer autre chose."
-                    else "[SYSTÈME] Tu n'as pas répondu. Réponds maintenant à la dernière demande de l'utilisateur.")
+                connection?.sendText(GeminiStallWatch.nudge(stall.question, stall.result != null))
             }
             GeminiStallWatch.Action.GIVE_UP -> {
                 val speech = GeminiStallWatch.fallbackSpeech(stall.tool, stall.result)
@@ -311,7 +309,7 @@ class GeminiLiveSession(
             if (com.yanis.arc.accessibility.YanisControlService.isConnected()) {
                 val id = generation
                 main.postDelayed({
-                    if (generation == id) connection?.sendText("[SYSTÈME] L'appli demandée est ouverte. S'il reste des étapes demandées par l'utilisateur, continue (screen_do avec action read, puis screen_do avec action click ou screen_do avec action type). S'il n'en reste aucune, ne dis rien.")
+                    if (generation == id) connection?.sendText("[SYSTÈME] L'appli demandée est ouverte. S'il reste des étapes demandées par l'utilisateur, continue (screen_read, puis screen_click ou screen_type). S'il n'en reste aucune, ne dis rien.")
                 }, 1800L)
             }
             return

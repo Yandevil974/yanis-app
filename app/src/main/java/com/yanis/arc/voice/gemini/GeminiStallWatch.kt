@@ -4,7 +4,7 @@ package com.yanis.arc.voice.gemini
  * Surveille les silences de Gemini : une demande entendue, ou un résultat d'outil, doit être suivi d'une réponse.
  * D'abord une relance discrète, puis l'abandon : l'utilisateur n'attend jamais sans fin. Pur : testable, l'heure est fournie.
  */
-class GeminiStallWatch(private val nudgeMs: Long = 5_000L, private val giveUpMs: Long = 6_000L) {
+class GeminiStallWatch(private val nudgeMs: Long = 7_000L, private val giveUpMs: Long = 6_000L) {
     enum class Action { NONE, NUDGE, GIVE_UP }
 
     private var since = 0L          // 0 : rien n'est attendu
@@ -20,11 +20,16 @@ class GeminiStallWatch(private val nudgeMs: Long = 5_000L, private val giveUpMs:
     var result: String? = null
         private set
 
+    /** Les mots entendus depuis la dernière réponse. */
+    var question = ""
+        private set
+
     val waiting: Boolean get() = running > 0 || (since != 0L && (result != null || words >= 2))
 
     fun heard(text: String, now: Long) {
         // La transcription arrive parfois après le début de la réponse : elle ne concerne alors plus une attente.
         if (text.isBlank() || speaking || now - doneAt < SETTLE_MS) return
+        question = (question + text).takeLast(300)
         words += text.trim().split(Regex("\\s+")).size
         since = now; nudged = false
     }
@@ -53,9 +58,20 @@ class GeminiStallWatch(private val nudgeMs: Long = 5_000L, private val giveUpMs:
         return if (now - since < giveUpMs) Action.NONE else Action.GIVE_UP
     }
 
-    private fun clear() { since = 0L; nudged = false; words = 0; tool = null; result = null }
+    private fun clear() { since = 0L; nudged = false; words = 0; tool = null; result = null; question = "" }
 
     companion object {
+        /**
+         * Relance envoyée à Gemini. Elle cite la question : « réponds à la dernière demande » le renvoyait au dernier
+         * TEXTE reçu, la phrase d'accueil avec la météo, au lieu de ce que l'utilisateur venait de dire.
+         */
+        fun nudge(question: String, hasResult: Boolean): String {
+            val q = question.replace(Regex("[\\[\\]«»\\s]+"), " ").trim()
+            return "[SYSTÈME] " + (if (q.isEmpty()) "" else "Yanis vient de dire : « $q ». ") +
+                (if (hasResult) "Le résultat de ton outil est arrivé : dis-le maintenant à voix haute, sans lancer autre chose."
+                else "Réponds à cela maintenant.") + " Ne répète ni l'accueil ni la météo."
+        }
+
         private const val SETTLE_MS = 3_000L
 
         /** Temps laissé à un outil avant de dire franchement qu'il n'a pas répondu. */

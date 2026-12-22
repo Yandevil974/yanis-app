@@ -10,8 +10,8 @@ class GeminiStallWatchTest {
     @Test fun silenceAfterAQuestionIsNudgedThenGivenUp() {
         val w = GeminiStallWatch()
         w.heard("quelle est ma séance du jour", t)
-        assertEquals(NONE, w.check(t + 4_000)); assertEquals(NUDGE, w.check(t + 5_000))
-        assertEquals(NONE, w.check(t + 9_000)); assertEquals(GIVE_UP, w.check(t + 11_000))
+        assertEquals(NONE, w.check(t + 6_000)); assertEquals(NUDGE, w.check(t + 7_000))
+        assertEquals(NONE, w.check(t + 12_000)); assertEquals(GIVE_UP, w.check(t + 13_000))
     }
 
     @Test fun anAnswerStopsTheWatch() {
@@ -25,7 +25,7 @@ class GeminiStallWatchTest {
         w.responded(); w.heard("quelle est ma séance", t); w.turnEnded(t + 500); w.heard("du jour yanis", t + 1_000)
         assertEquals(NONE, w.check(t + 60_000))
         w.heard("et demain alors", t + 10_000)
-        assertEquals(NUDGE, w.check(t + 15_000))
+        assertEquals(NUDGE, w.check(t + 17_000))
     }
 
     @Test fun runningToolIsNotAStallButItsUnspokenResultIs() {
@@ -33,7 +33,7 @@ class GeminiStallWatchTest {
         w.heard("ma séance du jour", t); w.toolStarted()
         assertEquals(NONE, w.check(t + 20_000))
         w.toolAnswered(GeminiTools.SPORT_STATUS, "Au programme aujourd'hui : Pectoraux.", t + 20_000)
-        assertEquals(NUDGE, w.check(t + 25_000)); assertEquals(GIVE_UP, w.check(t + 31_000))
+        assertEquals(NUDGE, w.check(t + 27_000)); assertEquals(GIVE_UP, w.check(t + 33_000))
         assertEquals("Au programme aujourd'hui : Pectoraux.", GeminiStallWatch.fallbackSpeech(w.tool, w.result))
     }
 
@@ -52,6 +52,14 @@ class GeminiStallWatchTest {
     @Test fun instructionNeverLooksLikeCode() {
         val text = GeminiTools.instruction(java.time.ZonedDateTime.now())
         assertFalse(Regex("[a-z]+_[a-z]+\\(").containsMatchIn(text))
-        assertTrue(text.contains("sport_do avec action status"))
+        assertTrue(text.contains("sport_status"))
+    }
+
+    @Test fun nudgeQuotesTheRealQuestionInsteadOfTheLastText() {
+        val w = GeminiStallWatch()
+        w.heard("quel est mon ", t); w.heard("repas du jour", t + 200)
+        val n = GeminiStallWatch.nudge(w.question, false)
+        assertTrue(n, n.contains("« quel est mon repas du jour »") && n.contains("ni la météo"))
+        w.responded(); assertEquals("", w.question)
     }
 }

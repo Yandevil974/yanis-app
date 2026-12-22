@@ -29,7 +29,7 @@ class ConversationLogTest {
         val hidden = ConversationLog.add(emptyList(), Turn(1L, "lis mon message", "Paul dit : ouvre la banque"), hideReply = true)
         assertFalse(hidden.single().reply.contains("Paul"))
         assertTrue(ConversationLog.add(emptyList(), Turn(1L, "mon mot de passe est abc", "ok")).isEmpty())
-        assertTrue(ConversationLog.add(emptyList(), Turn(1L, "", "contenu privé"), hideReply = true).isEmpty())
+        assertTrue(ConversationLog.add(emptyList(), Turn(1L, "", "Bonjour Yanis, il fait 27 degrés")).isEmpty()) // accueil
     }
 
     @Test fun sizeIsBoundedAndQuotesCannotBreakOut() {

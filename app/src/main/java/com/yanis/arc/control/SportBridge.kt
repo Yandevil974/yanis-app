@@ -51,10 +51,12 @@ object SportBridge {
      * Résumé du jour donné à la voix dès le début de la conversation : « ma séance du jour ? » n'a plus besoin d'attendre un outil.
      * Lecture très courte (la connexion se prépare pendant ce temps) ; null si rien de sûr.
      */
-    fun note(ctx: Context): String? {
-        val s = ((fetchWithin(ctx, 400L) as? Fetch.Ok) ?: recent())?.summary ?: return null
-        if (!s.ready || s.isStale(todayKey())) return null
-        return "Appli de sport au début de cette conversation : ${s.spoken(todayKey()).take(380)} Réponds à partir de ceci avec tes propres mots, sans outil, sauf séance en cours"
+    fun note(ctx: Context): List<String> {
+        val s = ((fetchWithin(ctx, 400L) as? Fetch.Ok) ?: recent())?.summary ?: return emptyList()
+        if (!s.ready || s.isStale(todayKey())) return emptyList()
+        val sport = "Appli de sport au début de cette conversation : ${s.spoken(todayKey()).take(380)} Réponds à partir de ceci avec tes propres mots, sans outil, sauf séance en cours"
+        val meals = s.planFor(todayKey())?.let { "Repas du jour, d'après l'appli de sport : " + s.mealsDay(todayKey(), 0).take(1_100) + " Pour une question sur les repas d'aujourd'hui, réponds à partir de ceci, sans outil" }
+        return listOfNotNull(sport, meals)
     }
 
     private fun fetchNow(ctx: Context): Fetch {
