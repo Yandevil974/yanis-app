@@ -50,12 +50,17 @@ class GeminiStallWatch(private val nudgeMs: Long = 7_000L, private val giveUpMs:
 
     fun check(now: Long): Action {
         if (running > 0 || !waiting) return Action.NONE
+        // Sans outil en cause, un silence peut être voulu : bruit, télé, ou discussion avec quelqu'un d'autre.
+        if (result == null && !Addressed.likely(question)) { if (now - since >= nudgeMs) clear(); return Action.NONE }
         if (!nudged) {
             if (now - since < nudgeMs) return Action.NONE
             nudged = true; since = now
             return Action.NUDGE
         }
-        return if (now - since < giveUpMs) Action.NONE else Action.GIVE_UP
+        if (now - since < giveUpMs) return Action.NONE
+        // Deux silences sur une phrase où son nom n'est pas dit : elle n'était sans doute pas pour lui.
+        if (result == null && !Addressed.byName(question)) { clear(); return Action.NONE }
+        return Action.GIVE_UP
     }
 
     private fun clear() { since = 0L; nudged = false; words = 0; tool = null; result = null; question = "" }
@@ -69,7 +74,7 @@ class GeminiStallWatch(private val nudgeMs: Long = 7_000L, private val giveUpMs:
             val q = question.replace(Regex("[\\[\\]«»\\s]+"), " ").trim()
             return "[SYSTÈME] " + (if (q.isEmpty()) "" else "Yanis vient de dire : « $q ». ") +
                 (if (hasResult) "Le résultat de ton outil est arrivé : dis-le maintenant à voix haute, sans lancer autre chose."
-                else "Réponds à cela maintenant.") + " Ne répète ni l'accueil ni la météo."
+                else "Si cela s'adresse à toi, réponds maintenant ; sinon reste silencieux.") + " Ne répète ni l'accueil ni la météo."
         }
 
         private const val SETTLE_MS = 3_000L

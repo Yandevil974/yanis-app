@@ -146,6 +146,10 @@ class GeminiLiveSession(
                 if (!event.interrupted && event.audio.isNotEmpty()) stall.responded()
                 if (event.turnComplete) stall.turnEnded(clock)
                 heard.append(event.inputText)
+                if (event.inputText.isNotEmpty() && HangUp.matches(heard.toString())) {
+                    // Court délai : la phrase peut continuer (« coupe la communication avec Paul »).
+                    main.postDelayed({ if (generation == id && HangUp.matches(heard.toString())) hangUp() }, 700L)
+                }
                 if (pendingLaunch != null) heardSinceLaunch.append(' ').append(event.inputText)
                 said.append(event.outputText)
                 if (event.turnComplete || event.interrupted) flushTurn()
@@ -219,6 +223,10 @@ class GeminiLiveSession(
         if (host == null || !guard.allows(real.name)) {
             reply(call, false, "Action non lancée : demande à l'utilisateur de la redire dans une nouvelle phrase.", real.name)
             return
+        }
+        if (real.name == GeminiTools.END_CONVERSATION) {
+            stall.toolAnswered(real.name, "", 0L, false)
+            hangUp(); return
         }
         guard.ran(real.name)
         if (real.name in com.yanis.arc.data.ConversationLog.privateTools) privateTurns = 2
@@ -346,6 +354,12 @@ class GeminiLiveSession(
             openingText?.let { text -> openingText = null; connection?.sendText(text) }
             main.postDelayed({ watchSilence(id) }, 1_000L)
         }
+    }
+
+    /** Raccroché à la voix : tout s'arrête, une action qui attendait un « oui » est abandonnée, l'écran revient au repos. */
+    private fun hangUp() {
+        runCatching { tools?.execute(GeminiTools.CANCEL_PENDING, org.json.JSONObject()) }
+        stop()
     }
 
     /** Arrêt de la capture, de la lecture et du réseau, sans attendre un tour de parole. */

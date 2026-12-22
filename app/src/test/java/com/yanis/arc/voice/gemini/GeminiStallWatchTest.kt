@@ -9,7 +9,7 @@ class GeminiStallWatchTest {
 
     @Test fun silenceAfterAQuestionIsNudgedThenGivenUp() {
         val w = GeminiStallWatch()
-        w.heard("quelle est ma séance du jour", t)
+        w.heard("Yanis, quelle est ma séance du jour", t)
         assertEquals(NONE, w.check(t + 6_000)); assertEquals(NUDGE, w.check(t + 7_000))
         assertEquals(NONE, w.check(t + 12_000)); assertEquals(GIVE_UP, w.check(t + 13_000))
     }
@@ -24,7 +24,7 @@ class GeminiStallWatchTest {
         val w = GeminiStallWatch()
         w.responded(); w.heard("quelle est ma séance", t); w.turnEnded(t + 500); w.heard("du jour yanis", t + 1_000)
         assertEquals(NONE, w.check(t + 60_000))
-        w.heard("et demain alors", t + 10_000)
+        w.heard("quel temps demain", t + 10_000)
         assertEquals(NUDGE, w.check(t + 17_000))
     }
 
@@ -61,5 +61,16 @@ class GeminiStallWatchTest {
         val n = GeminiStallWatch.nudge(w.question, false)
         assertTrue(n, n.contains("« quel est mon repas du jour »") && n.contains("ni la météo"))
         w.responded(); assertEquals("", w.question)
+    }
+
+    @Test fun ambientTalkIsNeitherNudgedNorAnnounced() {
+        val w = GeminiStallWatch()
+        w.heard("elle est partie au marché avec sa sœur ce matin", t)
+        for (s in 1..30) assertEquals(NONE, w.check(t + s * 1_000L))
+        // Une question d'ambiance : une relance qui permet le silence, puis plus rien.
+        w.heard("tu peux me passer le sel", t + 60_000)
+        assertEquals(NUDGE, w.check(t + 67_000))
+        assertEquals(NONE, w.check(t + 74_000)); assertFalse(w.waiting)
+        assertTrue(GeminiStallWatch.nudge("x", false).contains("reste silencieux"))
     }
 }

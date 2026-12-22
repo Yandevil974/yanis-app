@@ -1,0 +1,37 @@
+package com.yanis.arc.voice.gemini
+
+import com.yanis.arc.brain.FrenchNlu
+
+/**
+ * « Coupe la communication » : reconnu par le téléphone lui-même, sans dépendre de Gemini.
+ * La phrase entière doit être un ordre de raccrocher : « dis à Paul de couper la communication » ne coupe rien. Pur : testable.
+ */
+object HangUp {
+    private const val TALK = "(communication|conversation|discussion|connexion|micro|appel|com)"
+    private val filler = "(?:(?:yanis|yannis|ok|bon|allez|euh|non|stop|merci|c'est bon|s'il te plait|tu peux|maintenant)[ ,.!]+)*"
+    private val tail = "(?:[ ,.!]+(?:yanis|yannis|merci|maintenant|s'il te plait|tout de suite))*[ .!?]*"
+    private val order = Regex("^$filler(?:" + listOf(
+        "(coupe|couper|coupez|arrete|arreter|termine|ferme|stoppe|stop|quitte|fin de|fin)(?: (?:la|le|cette|notre))? $TALK",
+        "raccroche[rz]?",
+        "(mets[- ]toi|remets[- ]toi|passe|repasse|retourne|reviens) en (veille|pause)",
+        "(arrete|arrete[- ]toi) d'ecouter|n'ecoute plus|arrete de m'ecouter",
+        "(retourne|reviens|retour) a l'ecran (d'accueil |de )?(video|veille|d'accueil)",
+        "au revoir|a plus tard|a plus yanis|bonne nuit yanis"
+    ).joinToString("|") + ")$tail$")
+
+    fun matches(heard: String): Boolean = order.matches(FrenchNlu.normalize(heard).trim())
+}
+
+/** Une demande sans réponse ne vaut une relance que si elle semble adressée à YANIS, pas une discussion ou un bruit. */
+object Addressed {
+    private val name = Regex("\\b(yanis|yannis)\\b")
+    private val request = Regex("^(?:yanis[ ,]+|dis[ ,]+|euh[ ,]+|et )?(quel|quelle|quels|quelles|c'est quoi|qu'est[- ]ce|combien|comment|ou en|ou est|quand|pourquoi|" +
+        "est[- ]ce|dis[- ]moi|donne|montre|ouvre|lance|mets|cherche|trouve|rappelle|lis|envoie|appelle|allume|eteins|regarde|resume|on parlait|tu peux|peux[- ]tu)\\b")
+
+    fun byName(text: String) = name.containsMatchIn(FrenchNlu.normalize(text))
+    /** Courte et formulée comme une demande, ou avec son nom. */
+    fun likely(text: String): Boolean {
+        val s = FrenchNlu.normalize(text).trim()
+        return byName(s) || (s.split(" ").size <= 14 && request.containsMatchIn(s))
+    }
+}

@@ -176,6 +176,7 @@ GeminiTools.HANDISPORT_RECORD -> {
         GeminiTools.SEND_SMS -> prepareSend(args)
         GeminiTools.CALL_NOW -> prepareCall(args)
         GeminiTools.REPLY_NOTIFICATION -> prepareReply(args)
+        GeminiTools.END_CONVERSATION -> GeminiToolHost.Outcome(true, "Conversation terminée.") // exécuté par la session
         GeminiTools.CONFIRM_PENDING -> confirmPending()
         GeminiTools.CANCEL_PENDING -> cancelPending()
         else -> GeminiToolHost.Outcome(false, "Action inconnue, rien n'a été fait.")
