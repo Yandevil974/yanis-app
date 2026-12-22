@@ -238,7 +238,7 @@ fun GearWgtInstallerPanel(
                     ?: throw IllegalStateException("Active le Wi-Fi ou le partage de connexion sur le Z Fold 5.")
                 val port = GearWatchPrefs.serverPort(ctx)
                 val shortDisp = "$foldIp:$port"
-                val url = "http://$foldIp:$port/"
+                val url = "http://$foldIp:$port/?token=${GearWatchPrefs.watchToken(ctx)}"
 
                 var resAttempt = GearSdbClient.openWebUiOnWatch(
                     ctx = ctx,

@@ -56,12 +56,15 @@ object GeminiTools {
     const val MODE_DO = "mode_do"
     const val TASK_DO = "task_do"
     const val END_CONVERSATION = "end_conversation"
+    const val WHAT_HAPPENED = "what_happened"
+    const val VOICE_MODEL = "voice_model"
+    const val WATCH_ACCESS = "watch_access"
     const val CONFIRM_PENDING = "confirm_pending"
     const val CANCEL_PENDING = "cancel_pending"
 
     /** Outils qui agissent ou écrivent : bloqués juste après la lecture d'un contenu extérieur non fiable. */
     private val actions = setOf(
-        OPEN_APP, REMIND_AT, REMIND_IN, PREPARE_EMAIL, REMEMBER, FORGET, FORGET_CHAT, CALL_CONTACT, PREPARE_SMS,
+        OPEN_APP, REMIND_AT, REMIND_IN, PREPARE_EMAIL, REMEMBER, FORGET, FORGET_CHAT, VOICE_MODEL, WATCH_ACCESS, CALL_CONTACT, PREPARE_SMS,
         NAVIGATE, PLAY_MUSIC, MEDIA_CONTROL, SET_VOLUME, FLASHLIGHT, SET_TIMER,
         SEND_SMS, CALL_NOW, REPLY_NOTIFICATION, CONFIRM_PENDING, MESSAGE_APP, APP_SEARCH, WEB_SITE,
         SCREEN_CLICK, SCREEN_TYPE, SCREEN_NAV, HANDISPORT_RECORD, HANDISPORT_UNDO, SPORT_DO
@@ -227,6 +230,12 @@ object GeminiTools {
             listOf(Param("action", "STRING", "back, home, recents, scroll_down, scroll_up", true))))
         .put(tool(LOOK_SCREEN, "Prend une capture de l'écran et te l'envoie pour que tu la décrives ou l'expliques. Refuse les applis protégées.", emptyList()))
         .put(tool(LOOK_CAMERA, "Prend une photo avec la caméra arrière et te l'envoie pour que tu décrives ce que l'utilisateur te montre. L'image n'est pas enregistrée.", emptyList()))
+        .put(tool(WHAT_HAPPENED, "Journal de panne du téléphone. action = explain (cause du dernier silence, bug ou arrêt : « qu'est-ce qui s'est passé ? », « pourquoi tu n'as pas répondu ? »), share (ouvre le partage du journal pour l'envoyer à la personne qui dépanne).",
+            listOf(Param("action", "STRING", "explain ou share", true))))
+        .put(tool(VOICE_MODEL, "Change le cerveau vocal de YANIS, seulement à la demande de l'utilisateur. action = new (« passe au nouveau Gemini »), old (« reviens à l'ancien Gemini »), which (lequel est utilisé).",
+            listOf(Param("action", "STRING", "new, old ou which", true))))
+        .put(tool(WATCH_ACCESS, "Accès de la montre à YANIS par le Wi-Fi. action = allow (« autorise la montre »), remove (« retire la montre »). Seulement à la demande de l'utilisateur.",
+            listOf(Param("action", "STRING", "allow ou remove", true))))
         .put(tool(END_CONVERSATION, "Coupe la conversation vocale et remet YANIS en veille, micro fermé. Seulement quand l'utilisateur demande de couper, raccrocher, arrêter d'écouter ou dit au revoir. « Stop » seul arrête seulement ce que tu lis.", emptyList()))
         .put(tool(CONFIRM_PENDING, "Exécute l'action en attente, seulement après que l'utilisateur a dit oui à voix haute. Le téléphone vérifie ce oui ; sans oui entendu, rien ne part.", emptyList()))
         .put(tool(CANCEL_PENDING, "Annule l'action en attente quand l'utilisateur dit non ou change d'avis.", emptyList()))
@@ -252,6 +261,7 @@ object GeminiTools {
         "MODES : « mode travail » = mode_do work ; « je prends la voiture / mode voiture » = mode_do car ; « je suis rentré / je suis là » = mode_do here, puis ajoute sport_status, agenda_free et list_reminders en une courte synthèse ; « mode normal » = mode_do off. En mode travail, propose le bilan de fin de journée quand il dit qu'il a fini. " +
         "TÂCHES DE FOND : quand l'utilisateur demande plusieurs choses à la suite (« fais-moi un résumé de mes messages, cherche un créneau de sport »), lance chacune avec task_do start, dis en une phrase que c'est lancé et laisse-le continuer. « Où en es-tu ? » = task_do status. Quand il veut les résultats = task_do result, lus tels quels, sans rien ajouter. « Annule » = task_do cancel, « efface tout » = task_do clear. Ne lance jamais en tâche un envoi, un appel ou une réponse : cela se fait seulement en direct, avec son accord à voix haute. " +
         "RACCROCHER : « coupe la communication », « raccroche », « mets-toi en veille », « au revoir » = end_conversation, tout de suite, sans rien dire avant ni demander confirmation. Ne dis jamais que tu ne peux pas couper. " +
+        "PANNE : pour « qu'est-ce qui s'est passé ? », « pourquoi tu ne répondais pas ? » ou « c'était quoi ce bug ? », appelle what_happened et dis la cause simplement ; n'invente jamais une cause. " +
         "BRUITS : ne réponds que si on te parle. Un bruit, la télévision, une musique ou des personnes qui parlent entre elles ne te concernent pas : reste totalement silencieux, sans commenter ni demander de répéter. " +
         "VARIÉTÉ : ne redis jamais une réponse avec les mêmes phrases. Garde les faits, chiffres et heures exacts, mais change l'ordre, la tournure et l'attaque à chaque fois. Si l'utilisateur repose une question à laquelle tu viens de répondre, ne récite pas : va au plus court, dis ce qui a changé, éclaire un autre angle, propose la suite utile, ou demande ce qui lui manque. Adapte longueur et ton à son humeur, à l'heure et à ce qui vient d'être dit. Évite les formules toutes faites en début et en fin de réponse. Exception : un récapitulatif à confirmer, un message reçu ou une fiche de repas se lisent exactement. " +
         "ADAPTATION : quand il corrige ta façon de répondre (plus court, tutoie-moi, moins formel, ne dis plus telle chose), applique-le aussitôt, même contre le style décrit plus haut, et garde-le avec remember et une étiquette précise (longueur, tutoiement, ton…). " +

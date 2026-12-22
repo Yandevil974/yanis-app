@@ -48,6 +48,9 @@ class GeminiStallWatch(private val nudgeMs: Long = 7_000L, private val giveUpMs:
     fun interrupted() { speaking = false; doneAt = -SETTLE_MS }
     fun reset() { clear(); running = 0; speaking = false; doneAt = -SETTLE_MS }
 
+    /** Attente écoulée depuis la demande ou le résultat ; 0 si rien n'est attendu. */
+    fun waitedMs(now: Long): Long = if (since == 0L || !waiting || running > 0) 0L else now - since + (if (nudged) nudgeMs else 0L)
+
     fun check(now: Long): Action {
         if (running > 0 || !waiting) return Action.NONE
         // Sans outil en cause, un silence peut être voulu : bruit, télé, ou discussion avec quelqu'un d'autre.

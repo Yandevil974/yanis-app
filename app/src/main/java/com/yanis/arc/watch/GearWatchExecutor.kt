@@ -145,7 +145,7 @@ object GearWatchExecutor {
     private fun viaGemini(appCtx: Context, bridge: ToolBridge, text: String): WatchReply2? {
         val key = com.yanis.arc.voice.gemini.GeminiRelayStore.loadApiKey(appCtx) ?: return null
         val ui = appCtx.getSharedPreferences("yanis_gemini_ui", Context.MODE_PRIVATE)
-        val model = (ui.getString("model", null) ?: "gemini-2.5-flash-native-audio-preview-12-2025").trim()
+        val model = com.yanis.arc.voice.gemini.GeminiModels.selected(appCtx)
         val host = com.yanis.arc.voice.gemini.AndroidGeminiToolHost(appCtx, bridge)
         val r = com.yanis.arc.voice.gemini.GeminiWatchTurn(host)
             .run(key, model, "Charon", text, ui.getBoolean("echo", true))

@@ -36,6 +36,7 @@ import java.net.URLDecoder
  * de dialoguer directement avec YANIS sur le Z Fold 5 lorsque les deux appareils
  * sont sur le même Wi-Fi ou sur le partage de connexion du Z Fold 5.
  *
+ * Accès : montre reconnue ([WatchAccess], accord à la voix) ou jeton. Le Wi-Fi seul ne suffit plus.
  * Authentification obligatoire par jeton à 6 chiffres (`?token=...` ou en-tête `X-Yanis-Token`)
  * généré dans `SecureStore`. Seul `/ping` répond sans jeton pour la détection réseau.
  */
@@ -143,6 +144,7 @@ object GearLocalServer {
 
                 var contentLength = 0
                 var headerToken = ""
+                var cookie = ""
                 while (true) {
                     val line = reader.readLine() ?: break
                     if (line.isEmpty()) break
@@ -152,6 +154,7 @@ object GearLocalServer {
                         val v = line.substring(idx + 1).trim()
                         if (k == "content-length") contentLength = v.toIntOrNull() ?: 0
                         if (k == "x-yanis-token") headerToken = v
+                        if (k == "cookie") cookie = v
                     }
                 }
 
@@ -201,23 +204,17 @@ object GearLocalServer {
                     return
                 }
 
-                // Sur le réseau local privé du Z Fold 5 (partage de connexion 10.x / Wi-Fi 192.168.x),
-                // l'accès est direct SANS saisie de code à 6 chiffres (impossible à coller sur montre).
-                val isPrivateLanClient = isPrivateOrLoopback(s.inetAddress)
-                val providedToken = headerToken.ifBlank { queryParams["token"].orEmpty() }.trim()
-                val expectedToken = GearWatchPrefs.watchToken(appCtx)
+                val now = System.currentTimeMillis()
+                val peer = s.inetAddress?.hostAddress.orEmpty()
                 val isWebUiRoute = method == "GET" &&
                     (path == "/" || path == "/hologramme" || path == "/app" || path == "/cadran")
-
-                if (!isPrivateLanClient && providedToken != expectedToken) {
-                    if (isWebUiRoute) {
-                        writeHtml(out, 200, buildTokenPromptHtml(path))
-                        return
-                    }
-                    val err = JSONObject()
-                        .put("ok", false)
-                        .put("error", "Jeton montre invalide.")
-                    writeJson(out, 401, err.toString())
+                val known = WatchAccess.same(WatchAccess.cookieValue(cookie), WatchAccess.secret(appCtx))
+                val given = headerToken.ifBlank { queryParams["token"].orEmpty() }.trim()
+                val allowed = known || WatchAccess.gate.tokenOk(given, GearWatchPrefs.watchToken(appCtx), now) ||
+                    (isWebUiRoute && WatchAccess.gate.takeApproval(peer, now))
+                if (!allowed) {
+                    if (isWebUiRoute) writeHtml(out, 200, WatchAccess.waitingHtml(WatchAccess.gate.ask(peer, now)))
+                    else writeJson(out, 401, JSONObject().put("ok", false).put("error", "Montre non autorisée. Dis à YANIS : autorise la montre.").toString())
                     return
                 }
 
@@ -226,7 +223,8 @@ object GearLocalServer {
                         lastWebUiHitMs = System.currentTimeMillis()
                         lastWebUiPeer = s.inetAddress?.hostAddress.orEmpty()
                         val wantCmdFirst = queryParams["mode"] == "cmd"
-                        writeHtml(out, 200, GearWgtPackages.renderWatchHologramHtml(appCtx, wantCmdFirst))
+                        writeHtml(out, 200, GearWgtPackages.renderWatchHologramHtml(appCtx, wantCmdFirst),
+                            if (known) null else WatchAccess.setCookie(appCtx))
                     }
 
                     method == "GET" && path == "/tts.wav" -> {
@@ -361,13 +359,14 @@ object GearLocalServer {
         out.flush()
     }
 
-    private fun writeHtml(out: OutputStream, status: Int, html: String) {
+    private fun writeHtml(out: OutputStream, status: Int, html: String, cookie: String? = null) {
         val statusText = if (status == 200) "OK" else "Error"
         val bytes = html.toByteArray(Charsets.UTF_8)
         val headers = buildString {
             append("HTTP/1.1 $status $statusText\r\n")
             append("Content-Type: text/html; charset=utf-8\r\n")
             append("Cache-Control: no-store\r\n")
+            if (cookie != null) append("Set-Cookie: $cookie\r\n")
             append("Connection: close\r\n")
             append("Content-Length: ${bytes.size}\r\n")
             append("\r\n")
@@ -390,18 +389,6 @@ object GearLocalServer {
         out.write(headers.toByteArray(Charsets.UTF_8))
         out.write(bytes)
         out.flush()
-    }
-
-    private fun isPrivateOrLoopback(addr: InetAddress?): Boolean {
-        if (addr == null) return false
-        if (addr.isLoopbackAddress || addr.isSiteLocalAddress) return true
-        if (addr is Inet4Address) {
-            val b = addr.address
-            val b0 = b[0].toInt() and 0xff
-            val b1 = b[1].toInt() and 0xff
-            return b0 == 10 || (b0 == 192 && b1 == 168) || (b0 == 172 && b1 in 16..31) || b0 == 127
-        }
-        return false
     }
 
     /** Le cœur du réacteur Mark VI (même photo que l'écran du téléphone), bords fondus, en PNG transparent. */
@@ -430,41 +417,4 @@ object GearLocalServer {
             bos.toByteArray().also { cachedHoloPng = it }
         }.getOrNull()
     }
-
-    private fun buildTokenPromptHtml(targetPath: String): String = """<!DOCTYPE html>
-<html lang="fr"><head><meta charset="utf-8"/>
-<meta name="viewport" content="width=360, height=360, user-scalable=no"/>
-<title>YANIS Code</title>
-<style>
-  *{box-sizing:border-box;margin:0;padding:0}
-  html,body{width:360px;height:360px;overflow:hidden;background:#040A14;color:#ECFCFF;font-family:sans-serif}
-  #w{width:360px;height:360px;border-radius:50%;border:3px solid #F5B841;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:18px}
-  #code{font-size:24px;letter-spacing:6px;color:#35D6FF;font-weight:800;min-height:30px}
-  .g{display:grid;grid-template-columns:repeat(3,64px);gap:6px}
-  button{height:38px;border-radius:19px;border:1.5px solid #35D6FF;background:#0C2338;color:#FFF;font-size:17px;font-weight:700}
-</style></head><body><div id="w">
-  <div style="font-size:12px;color:#F5B841;font-weight:700;letter-spacing:1.5px">CODE MONTRE YANIS (6 CHIFFRES)</div>
-  <div id="code">------</div>
-  <div class="g" id="pad"></div>
-</div>
-<script>
-(function(){
-  var saved=localStorage.getItem('yanis_watch_token')||'';
-  if(saved.length===6 && location.search.indexOf('token=')<0){
-    location.replace('${targetPath}?token='+encodeURIComponent(saved));
-    return;
-  }
-  var v='', el=document.getElementById('code'), pad=document.getElementById('pad');
-  ['1','2','3','4','5','6','7','8','9','⌫','0','OK'].forEach(function(k){
-    var b=document.createElement('button'); b.textContent=k;
-    b.onclick=function(){
-      if(k==='⌫') v=v.slice(0,-1);
-      else if(k==='OK'){ if(v.length===6){ localStorage.setItem('yanis_watch_token',v); location.href='${targetPath}?token='+encodeURIComponent(v); } }
-      else if(v.length<6){ v+=k; if(v.length===6){ localStorage.setItem('yanis_watch_token',v); location.href='${targetPath}?token='+encodeURIComponent(v); } }
-      el.textContent=(v+'------').slice(0,6);
-    };
-    pad.appendChild(b);
-  });
-})();
-</script></body></html>"""
 }

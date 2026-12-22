@@ -89,15 +89,22 @@ class GeminiLiveSession(
     fun startDirect(apiKey: String, model: String, voice: String, smoothPlayback: Boolean = false, reduceFalseInterruptions: Boolean = false, communicationAudio: Boolean = false, noiseFilter: Boolean = false) =
         run {
             lastStart = StartParams(apiKey, model, voice, smoothPlayback, reduceFalseInterruptions, communicationAudio, noiseFilter)
+            readyAt = 0L
+            journal.note(journal.Kind.START, model)
             resumeHandle = null; extras = true; extrasRetried = false; reconnects = 0
             startInternal(apiKey, model, voice, true, smoothPlayback, reduceFalseInterruptions, communicationAudio, noiseFilter)
         }
+
+    private val journal = com.yanis.arc.data.VoiceJournal
+    /** Le modèle choisi a refusé de démarrer : le téléphone revient au précédent et le dit. */
+    var onModelRefused: ((String, String) -> Unit)? = null
 
     /** Coupure Gemini : reconnexion automatique (3 essais max) ou, avant le départ, un essai en configuration simple. */
     private fun handleClose(message: String, retryable: Boolean) {
         val p = lastStart
         if (p != null) {
             if (state == State.CONNECTING && extras && !extrasRetried) {
+                journal.note(journal.Kind.RECONNECT, "configuration simple, après : $message")
                 extras = false; extrasRetried = true; resumeHandle = null
                 reconnect(p); return
             }
@@ -107,8 +114,13 @@ class GeminiLiveSession(
                     // La demande en cours n'est pas perdue avec la connexion.
                     if (stall.waiting && stall.question.isNotBlank() && openingText == null)
                         openingText = GeminiStallWatch.nudge(stall.question, false)
+                    journal.note(journal.Kind.CUT, message); journal.note(journal.Kind.RECONNECT, "essai ${reconnects + 1}")
                     reconnects++; reconnect(p); return
                 }
+            }
+            if (!retryable && state == State.CONNECTING && readyAt == 0L && GeminiModels.isFour(p.model)) {
+                fail(message, silent = true)
+                onModelRefused?.invoke(p.model, message); return
             }
         }
         fail(message)
@@ -143,9 +155,19 @@ class GeminiLiveSession(
                 val clock = android.os.SystemClock.elapsedRealtime()
                 if (event.interrupted) stall.interrupted()
                 if (event.inputText.isNotEmpty()) { tools?.heardUser(event.inputText); stall.heard(event.inputText, clock) }
-                if (!event.interrupted && event.audio.isNotEmpty()) stall.responded()
+                if (!event.interrupted && event.audio.isNotEmpty()) {
+                    val waited = stall.waitedMs(clock)
+                    if (waited >= 6_000L) journal.note(journal.Kind.ANSWER_SLOW, ms = waited)
+                    stall.responded()
+                }
                 if (event.turnComplete) stall.turnEnded(clock)
                 heard.append(event.inputText)
+                // Retour en arrière reconnu par le téléphone : marche même si le nouveau modèle comprend mal.
+                if (event.inputText.isNotEmpty() && HangUp.wantsOldModel(heard.toString()) && GeminiModels.isFour(lastStart?.model.orEmpty())) {
+                    val used = lastStart?.model.orEmpty()
+                    fail("retour demandé à la voix", silent = true)
+                    onModelRefused?.invoke(used, "Yanis a demandé de revenir à l'ancien"); return@post
+                }
                 if (event.inputText.isNotEmpty() && HangUp.matches(heard.toString())) {
                     // Court délai : la phrase peut continuer (« coupe la communication avec Paul »).
                     main.postDelayed({ if (generation == id && HangUp.matches(heard.toString())) hangUp() }, 700L)
@@ -196,6 +218,10 @@ class GeminiLiveSession(
         if (generation != id) return
         val timeout = Runnable {
             if (generation == id && state == State.CONNECTING) {
+                if (readyAt == 0L && GeminiModels.isFour(model)) {
+                    fail("démarrage trop long", silent = true)
+                    onModelRefused?.invoke(model, "il n'a pas démarré en vingt secondes"); return@Runnable
+                }
                 fail("Connexion Gemini trop longue. Vérifie le réseau, le modèle et l'accès à l'API, puis réessaie.")
             }
         }
@@ -236,6 +262,7 @@ class GeminiLiveSession(
         val limit = Runnable {
             if (generation == id && !answered) {
                 answered = true
+                journal.note(journal.Kind.TOOL_TIMEOUT, real.name, GeminiStallWatch.toolLimitMs(real.name))
                 if (toolThread === thread) toolThread = null
                 thread.shutdownNow()
                 reply(call, false, if (GeminiTools.isAction(real.name) || real.name == GeminiTools.CONFIRM_PENDING)
@@ -244,6 +271,7 @@ class GeminiLiveSession(
             }
         }
         main.postDelayed(limit, GeminiStallWatch.toolLimitMs(real.name))
+        val startedAt = android.os.SystemClock.elapsedRealtime()
         thread.execute {
             if (call.id in cancelledCalls) { post(id) { main.removeCallbacks(limit); answered = true; stall.toolAnswered(real.name, "", 0L, false) }; return@execute }
             val outcome = try {
@@ -256,6 +284,7 @@ class GeminiLiveSession(
                 if (answered) return@post
                 answered = true
                 if (call.id in cancelledCalls) { stall.toolAnswered(real.name, "", 0L, false); return@post }
+                journal.note(if (outcome.ok) journal.Kind.TOOL_OK else journal.Kind.TOOL_FAIL, real.name, android.os.SystemClock.elapsedRealtime() - startedAt)
                 val later = outcome.later
                 if (later != null && pendingLaunch != null) {
                     reply(call, false, "Une seule ouverture à la fois : celle-ci n'est pas lancée.", real.name)
@@ -285,11 +314,18 @@ class GeminiLiveSession(
         when (stall.check(android.os.SystemClock.elapsedRealtime())) {
             GeminiStallWatch.Action.NONE -> Unit
             GeminiStallWatch.Action.NUDGE -> {
+                journal.note(journal.Kind.NUDGE)
                 // Le résultat a pu être un contenu extérieur : la relance ne débloque aucune action.
                 stall.tool?.let { guard.ran(it) }
                 connection?.sendText(GeminiStallWatch.nudge(stall.question, stall.result != null))
             }
             GeminiStallWatch.Action.GIVE_UP -> {
+                journal.note(journal.Kind.GAVE_UP)
+                val used = lastStart?.model.orEmpty()
+                if (GeminiModels.isFour(used)) {
+                    fail("nouveau modèle muet", silent = true)
+                    onModelRefused?.invoke(used, "il est resté muet"); return
+                }
                 val speech = GeminiStallWatch.fallbackSpeech(stall.tool, stall.result)
                 stop()
                 onStalled?.invoke(speech)
@@ -311,7 +347,9 @@ class GeminiLiveSession(
     private fun launchNow() {
         val launch = pendingLaunch ?: return
         cancelLaunch()
+        val before = generation
         val failure = launch()
+        if (generation != before) return // la session a été relancée par l'action elle-même
         if (failure == null) {
             // Enchaînement : si le contrôle de l'écran est actif, la conversation continue dans l'appli ouverte.
             if (com.yanis.arc.accessibility.YanisControlService.isConnected()) {
@@ -349,6 +387,7 @@ class GeminiLiveSession(
         )
         audio = sound
         readyAt = android.os.SystemClock.elapsedRealtime()
+        journal.note(journal.Kind.READY)
         if (sound.start()) {
             update(State.LISTENING, null)
             openingText?.let { text -> openingText = null; connection?.sendText(text) }
@@ -358,6 +397,7 @@ class GeminiLiveSession(
 
     /** Raccroché à la voix : tout s'arrête, une action qui attendait un « oui » est abandonnée, l'écran revient au repos. */
     private fun hangUp() {
+        journal.note(journal.Kind.HANG_UP)
         runCatching { tools?.execute(GeminiTools.CANCEL_PENDING, org.json.JSONObject()) }
         stop()
     }
@@ -369,8 +409,10 @@ class GeminiLiveSession(
         update(State.IDLE, null)
     }
 
-    private fun fail(message: String) {
+    private fun fail(message: String, silent: Boolean = false) {
+        journal.note(journal.Kind.ERROR, message)
         closeResources()
+        if (silent) { state = State.IDLE; return }
         update(State.ERROR, message)
     }
 

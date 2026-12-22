@@ -19,6 +19,10 @@ object HangUp {
         "au revoir|a plus tard|a plus yanis|bonne nuit yanis"
     ).joinToString("|") + ")$tail$")
 
+    private val old = Regex("^$filler(?:reviens|retourne|repasse|remets)[- ]?(?:toi )?(?:a |sur |en )?(?:l')?ancien(?:ne)? (?:gemini|version|cerveau|voix)$tail$")
+    /** « Reviens à l'ancien Gemini ». */
+    fun wantsOldModel(heard: String): Boolean = old.matches(FrenchNlu.normalize(heard).trim())
+
     fun matches(heard: String): Boolean = order.matches(FrenchNlu.normalize(heard).trim())
 }
 

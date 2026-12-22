@@ -195,7 +195,7 @@ fun IronHologram(
         var videoReady by remember { mutableStateOf(false) }
         val holoBitmap = ImageBitmap.imageResource(id = R.drawable.edith_model)
         if (!videoReady) {
-            HologramGifFallback(holoBitmap, lifecycleOwner)
+            HologramStillFallback(holoBitmap)
         }
         AndroidView(
             factory = { ctx -> HologramVideoView(ctx, lifecycleOwner) { videoReady = it } },
@@ -309,49 +309,14 @@ fun IronHologram(
 }
 
 
-/** Ancien hologramme animé conservé en repli si la vidéo locale échoue. */
+/** Repli si la vidéo locale échoue : image fixe (l'ancien GIF animé pesait 26 Mo). */
 @Composable
-private fun HologramGifFallback(holoBitmap: ImageBitmap, lifecycleOwner: androidx.lifecycle.LifecycleOwner) {
-    val context = LocalContext.current
-    val animatedHologram = remember(context) {
-        runCatching {
-            ImageDecoder.decodeDrawable(
-                ImageDecoder.createSource(context.resources, R.raw.hologramme_essai)
-            ) as? AnimatedImageDrawable
-        }.getOrNull()
-    }
-    DisposableEffect(animatedHologram, lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, _ ->
-            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                animatedHologram?.start()
-            } else {
-                animatedHologram?.stop()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) animatedHologram?.start()
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            animatedHologram?.stop()
-        }
-    }
-    if (animatedHologram != null) {
-        AndroidView(
-            factory = { ctx -> ImageView(ctx).apply {
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                setImageDrawable(animatedHologram)
-                contentDescription = "YANIS"
-                isClickable = false
-            } },
-            modifier = Modifier.fillMaxSize()
-        )
-    } else {
-        Image(
-            bitmap = holoBitmap,
-            contentDescription = "YANIS",
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Fit,
-            filterQuality = FilterQuality.High
-        )
-    }
+private fun HologramStillFallback(holoBitmap: ImageBitmap) {
+    Image(
+        bitmap = holoBitmap,
+        contentDescription = "YANIS",
+        modifier = Modifier.fillMaxSize(),
+        contentScale = ContentScale.Fit,
+        filterQuality = FilterQuality.High
+    )
 }

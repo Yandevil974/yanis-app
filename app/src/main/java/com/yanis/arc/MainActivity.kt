@@ -180,6 +180,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        runCatching { com.yanis.arc.data.VoiceJournal.installCrashGuard(applicationContext) }
 
         // v23 — mode immersif : barres Android masquées (terminal futuriste)
         runCatching {

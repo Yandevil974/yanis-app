@@ -10,6 +10,8 @@ android {
     defaultConfig {
         applicationId = "com.yanis.arc"
         minSdk = 29
+        // Galaxy Z Fold 5 : arm64 seulement. Les trois autres architectures pesaient 44 Mo pour rien.
+        ndk { abiFilters += "arm64-v8a" }
         targetSdk = 34
         // v58+ — LE NUMÉRO DE VERSION MONTE À CHAQUE COMPILATION.
         // Sans ça, Android refuse la mise à jour et impose de désinstaller
@@ -57,7 +59,11 @@ android {
         buildConfig = true
     }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
-    packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
+    packaging {
+        resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+        // Code compressé dans l'APK : téléchargement plus court.
+        dex { useLegacyPackaging = true }
+    }
 }
 
 dependencies {

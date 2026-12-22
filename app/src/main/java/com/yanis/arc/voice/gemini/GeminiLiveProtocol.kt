@@ -40,6 +40,8 @@ object GeminiLiveProtocol {
         }
         // Texte de ce que dit YANIS : sert à écrire la réponse sur la carte de la montre.
         if (outputTranscript) setup.put("outputAudioTranscription", JSONObject())
+        // Gemini 4 lance les outils sans attendre par défaut : YANIS a besoin du résultat avant de parler.
+        if (tools != null && GeminiModels.isFour(modelName)) for (i in 0 until tools.length()) tools.getJSONObject(i).put("behavior", "BLOCKING")
         if (tools != null) setup.put("tools", JSONArray().put(JSONObject().put("functionDeclarations", tools)))
         // Détection de fin de parole plus rapide pour réduire l'attente avant la réponse (500 ms de silence).
         // La VAD automatique reste active : une parole détectée peut toujours interrompre.

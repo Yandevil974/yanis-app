@@ -176,6 +176,13 @@ GeminiTools.HANDISPORT_RECORD -> {
         GeminiTools.SEND_SMS -> prepareSend(args)
         GeminiTools.CALL_NOW -> prepareCall(args)
         GeminiTools.REPLY_NOTIFICATION -> prepareReply(args)
+        GeminiTools.WHAT_HAPPENED -> whatHappened(args.optString("action"))
+        GeminiTools.WATCH_ACCESS -> when (args.optString("action")) {
+            "allow" -> com.yanis.arc.watch.WatchAccess.approve(context).let { GeminiToolHost.Outcome(it.first, it.second) }
+            "remove" -> GeminiToolHost.Outcome(true, com.yanis.arc.watch.WatchAccess.revoke(context))
+            else -> GeminiToolHost.Outcome(false, "Action inconnue.")
+        }
+        GeminiTools.VOICE_MODEL -> voiceModel(args.optString("action"))
         GeminiTools.END_CONVERSATION -> GeminiToolHost.Outcome(true, "Conversation terminée.") // exécuté par la session
         GeminiTools.CONFIRM_PENDING -> confirmPending()
         GeminiTools.CANCEL_PENDING -> cancelPending()
@@ -416,6 +423,34 @@ GeminiTools.HANDISPORT_RECORD -> {
         return out
     }
 
+
+    private fun whatHappened(action: String): GeminiToolHost.Outcome {
+        val j = com.yanis.arc.data.VoiceJournal
+        val zone = java.time.ZoneId.systemDefault()
+        val events = j.load(context)
+        if (action != "share") return GeminiToolHost.Outcome(true, j.explain(events, System.currentTimeMillis(), zone))
+        return GeminiToolHost.Outcome(true, "Le partage du journal s'ouvre après ta phrase : l'utilisateur choisit où l'envoyer. Il ne contient ni paroles ni messages.") {
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, j.text(events, zone, com.yanis.arc.BuildConfig.VERSION_NAME))
+            runCatching { context.startActivity(Intent.createChooser(send, "Envoyer le journal").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                .fold({ null }, { "Le partage n'a pas pu s'ouvrir." })
+        }
+    }
+
+    /** Relance la conversation avec l'autre modèle, après la phrase en cours. Posé par l'assistant. */
+    var onVoiceModel: ((Boolean) -> Unit)? = null
+
+    private fun voiceModel(action: String): GeminiToolHost.Outcome {
+        val four = GeminiModels.isFour(GeminiModels.selected(context))
+        val change = onVoiceModel
+        return when {
+            action == "which" -> GeminiToolHost.Outcome(true, if (four) "J'utilise le nouveau Gemini, version 4." else "J'utilise l'ancien Gemini, version 2.5.")
+            action != "new" && action != "old" -> GeminiToolHost.Outcome(false, "Action inconnue.")
+            (action == "new") == four -> GeminiToolHost.Outcome(true, "C'est déjà celui que j'utilise.")
+            change == null -> GeminiToolHost.Outcome(false, "Ce changement se fait seulement sur le téléphone.")
+            else -> GeminiToolHost.Outcome(true, "Dis en une phrase que tu changes de cerveau vocal et que tu reviens dans quelques secondes.") { change(action == "new"); null }
+        }
+    }
 
     /** Tâches de fond : seulement des outils de lecture, jamais d'envoi ni d'appel. */
     private fun taskDo(args: JSONObject): GeminiToolHost.Outcome {

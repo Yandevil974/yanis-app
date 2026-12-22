@@ -193,7 +193,7 @@ class YanisAssistant(
         }
         val key = geminiKey() ?: return
         val ui = activity.getSharedPreferences("yanis_gemini_ui", android.content.Context.MODE_PRIVATE)
-        val model = (ui.getString("model", null) ?: "gemini-2.5-flash-native-audio-preview-12-2025").trim()
+        val model = com.yanis.arc.voice.gemini.GeminiModels.selected(activity)
         val voiceName = "Charon" // une seule voix, grave ; le caractère « Jarvis » vient de l'écho ajouté à la lecture
         val echoOn = ui.getBoolean("echo", true)
         // Conflit corrigé : la phrase d'accueil (voix du téléphone) continuait pendant la conversation Gemini.
@@ -209,9 +209,18 @@ class YanisAssistant(
             audioManager = activity.getSystemService(android.content.Context.AUDIO_SERVICE) as? android.media.AudioManager,
             tools = com.yanis.arc.voice.gemini.AndroidGeminiToolHost(activity, bridge).also { host ->
                 host.onPendingChanged = { text -> activity.runOnUiThread { pendingConfirmation = text } }
+                host.onVoiceModel = { useNew -> activity.runOnUiThread { changeVoiceModel(useNew) } }
             }
         ) { s, detail -> onGeminiState(s, detail) }.also { created ->
             created.onStalled = { text -> speakFn(text) }
+            created.onModelRefused = { _, why ->
+                // Jamais en silence : on revient au modèle précédent et on dit pourquoi.
+                com.yanis.arc.voice.gemini.GeminiModels.useOld(activity)
+                geminiActive = false; geminiLive = false
+                pendingOpening = "Dis à Yanis, en une ou deux phrases, que le nouveau Gemini n'a pas démarré et que tu es revenu à l'ancien. " +
+                    "Raison donnée par le téléphone, entre crochets : [${why.take(200)}]"
+                startGemini()
+            }
             created.onTurn = { user, reply, hidden ->
                 addGeminiTurn(user, reply)
                 runCatching { com.yanis.arc.data.ConversationLog.record(activity, user, reply, hidden, gemini = true) }
@@ -274,6 +283,15 @@ class YanisAssistant(
                 AudioGuard.resumeIfInterrupted(activity)
             }
         }
+    }
+
+    /** « Passe au nouveau Gemini » / « reviens à l'ancien » : la conversation reprend aussitôt avec l'autre modèle. */
+    private fun changeVoiceModel(useNew: Boolean) {
+        if (useNew) com.yanis.arc.voice.gemini.GeminiModels.useNew(activity) else com.yanis.arc.voice.gemini.GeminiModels.useOld(activity)
+        gemini?.stop()
+        pendingOpening = if (useNew) "Tu viens de passer au nouveau Gemini, version 4. Dis-le à Yanis en une phrase courte et demande-lui de te tester. S'il préfère avant, il dit « reviens à l'ancien Gemini »."
+            else "Tu es revenu à l'ancien Gemini. Dis-le à Yanis en une phrase courte."
+        startGemini()
     }
 
     private fun addGeminiTurn(user: String, reply: String) {

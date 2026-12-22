@@ -77,6 +77,7 @@ class ToolBridge(
         val action = args.optString("action")
         val info = when (name) {
             "mode_do" -> action == "here"
+            "watch_access" -> false
             "alert_do" -> action !in setOf("mute", "unmute", "done")
             "task_do" -> action == "status" || action == "result"
             else -> true
@@ -88,7 +89,7 @@ class ToolBridge(
     private fun dispatch(name: String, args: JSONObject): ActionResult = when (name) {
 
         "forget_chat" -> ActionResult.done(com.yanis.arc.data.ConversationLog.clear(context), "fil effacé", verified = true)
-        "agenda_free", "meal_plan", "leave_by", "mode_do", "alert_do", "task_do", "morning_brief" -> sharedTool(name, args)
+        "agenda_free", "meal_plan", "leave_by", "mode_do", "alert_do", "task_do", "morning_brief", "what_happened", "watch_access" -> sharedTool(name, args)
 
         "open_app" -> controller.openApp(args.optString("app", ""))
         "list_apps" -> controller.listApps()

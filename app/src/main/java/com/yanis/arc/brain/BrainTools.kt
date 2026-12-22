@@ -62,6 +62,10 @@ object QuickIntents {
         r("(donne|dis)[- ]moi (les|tes) resultats( des taches)?") to listOf(Cmd("task_do", mapOf("action" to "result"))),
         r("(ne )?me relance plus|arrete de me relancer") to listOf(Cmd("alert_do", mapOf("action" to "mute", "scope" to "relances"))),
         r("(oublie|efface) (toute )?(notre|nos|cette|la|les) conversations?") to listOf(Cmd("forget_chat", emptyMap())),
+        r("(autorise|accepte|connecte) (la|ma) montre") to listOf(Cmd("watch_access", mapOf("action" to "allow"))),
+        r("(retire|bloque|deconnecte) (la|ma) montre") to listOf(Cmd("watch_access", mapOf("action" to "remove"))),
+        r("(qu'est[- ]ce qui s'est|il s'est|que s'est[- ]il) passe( quoi)?|c'etait quoi (ce|le) (bug|probleme)|pourquoi (tu n'as pas|tu ne) repond(u|ais|s)( pas)?") to
+            listOf(Cmd("what_happened", mapOf("action" to "explain"))),
         r("tu peux me relancer|relance[- ]moi( a nouveau)?") to listOf(Cmd("alert_do", mapOf("action" to "unmute", "scope" to "relances"))),
         r("qui attend (ma|une) reponse|qu'est[- ]ce que j'ai promis|mes promesses") to listOf(Cmd("alert_do", mapOf("action" to "pending")))
     )
