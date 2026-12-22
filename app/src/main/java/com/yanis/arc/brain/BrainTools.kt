@@ -62,6 +62,8 @@ object QuickIntents {
         r("(donne|dis)[- ]moi (les|tes) resultats( des taches)?") to listOf(Cmd("task_do", mapOf("action" to "result"))),
         r("(ne )?me relance plus|arrete de me relancer") to listOf(Cmd("alert_do", mapOf("action" to "mute", "scope" to "relances"))),
         r("(oublie|efface) (toute )?(notre|nos|cette|la|les) conversations?") to listOf(Cmd("forget_chat", emptyMap())),
+        r("(tu utilises|tu es|c'est|t'es) (quel|quelle) (gemini|modele|cerveau|version|ia)( tu utilises)?( .{0,20})?|(quel|quelle) (gemini|modele|cerveau|ia) (est[- ]ce que )?(tu utilises|utilises[- ]tu|es[- ]tu)" +
+            "|(est[- ]ce que )?tu utilises (le nouveau |l'ancien )?gemini( 4)?") to listOf(Cmd("voice_engine", emptyMap())),
         r("(autorise|accepte|connecte) (la|ma) montre") to listOf(Cmd("watch_access", mapOf("action" to "allow"))),
         r("(retire|bloque|deconnecte) (la|ma) montre") to listOf(Cmd("watch_access", mapOf("action" to "remove"))),
         r("(qu'est[- ]ce qui s'est|il s'est|que s'est[- ]il) passe( quoi)?|c'etait quoi (ce|le) (bug|probleme)|pourquoi (tu n'as pas|tu ne) repond(u|ais|s)( pas)?") to

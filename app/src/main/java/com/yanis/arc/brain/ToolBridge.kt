@@ -88,6 +88,16 @@ class ToolBridge(
 
     private fun dispatch(name: String, args: JSONObject): ActionResult = when (name) {
 
+        "voice_engine" -> {
+            // Cette réponse passe par le moteur de secours : le dire, avec la raison, au lieu de laisser croire que c'est Gemini.
+            val store = com.yanis.arc.voice.gemini.GeminiRelayStore
+            val why = when {
+                store.loadApiKey(context) != null -> "Ta clé Gemini est bien là : touche YANIS et parle-moi pour avoir Gemini."
+                store.hasStoredKey(context) -> "Ta clé Gemini est illisible sur ce téléphone : ressaisis-la dans les réglages."
+                else -> "Aucune clé Gemini n'est enregistrée : ajoute-la dans les réglages."
+            }
+            ActionResult.done("Là, c'est le moteur de secours qui te répond, pas Gemini. $why", "moteur de secours", verified = true)
+        }
         "forget_chat" -> ActionResult.done(com.yanis.arc.data.ConversationLog.clear(context), "fil effacé", verified = true)
         "agenda_free", "meal_plan", "leave_by", "mode_do", "alert_do", "task_do", "morning_brief", "what_happened", "watch_access" -> sharedTool(name, args)
 

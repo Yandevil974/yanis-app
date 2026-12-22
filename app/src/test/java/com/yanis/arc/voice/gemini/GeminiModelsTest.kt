@@ -15,6 +15,15 @@ class GeminiModelsTest {
         for (i in 0 until f.length()) assertEquals("BLOCKING", f.getJSONObject(i).getString("behavior"))
     }
 
+    @Test fun yanisKnowsWhichBrainItUses() {
+        val text = GeminiTools.instruction(java.time.ZonedDateTime.now(), engine = GeminiModels.label(GeminiModels.NEW))
+        assertTrue(text.contains("Gemini 4 Live") && text.contains("Ton nom est YANIS"))
+        assertTrue(GeminiModels.label(GeminiModels.CURRENT).contains("2.5"))
+        for (s in listOf("Quel Gemini tu utilises ?", "tu utilises quel Gemini", "Yanis, est-ce que tu utilises Gemini ?", "quel modèle utilises-tu", "tu utilises Gemini"))
+            assertEquals(s, "voice_engine", com.yanis.arc.brain.QuickIntents.match(s)?.single()?.tool)
+        assertNull(com.yanis.arc.brain.QuickIntents.match("quel modèle de voiture est le mieux"))
+    }
+
     @Test fun newModelBecomesTheDefault() {
         assertEquals(GeminiModels.NEW, GeminiModels.afterUpdate(""))
         assertEquals(GeminiModels.NEW, GeminiModels.afterUpdate(GeminiModels.CURRENT))

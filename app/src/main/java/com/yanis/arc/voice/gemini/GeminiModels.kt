@@ -25,6 +25,10 @@ object GeminiModels {
         return (p.getString("model", null) ?: NEW).trim().ifEmpty { NEW }
     }
 
+    /** Nom à dire à voix haute. */
+    fun label(model: String): String = if (isFour(model)) "Gemini 4 Live, le nouveau"
+        else if (model.removePrefix("models/").startsWith("gemini-2.5-")) "Gemini 2.5, l'ancien" else model.removePrefix("models/")
+
     /** Un modèle 4 déjà choisi est gardé ; tout autre laisse la place au nouveau. */
     fun afterUpdate(saved: String): String = if (isFour(saved)) saved else NEW
 

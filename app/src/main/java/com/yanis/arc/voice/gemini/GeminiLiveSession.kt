@@ -231,7 +231,7 @@ class GeminiLiveSession(
             if (direct) transport.connectDirect(
                 secret, model, voice, reduceFalseInterruptions,
                 tools?.let { GeminiTools.declarations() },
-                tools?.let { GeminiTools.instruction(java.time.ZonedDateTime.now(), it.memoryNotes(), it.recentTalk()) },
+                tools?.let { GeminiTools.instruction(java.time.ZonedDateTime.now(), it.memoryNotes(), it.recentTalk(), GeminiModels.label(model)) },
                 extras, resumeHandle, outputTranscript = extras
             )
             else transport.connect(secret, model, voice)
