@@ -40,7 +40,10 @@ class GeminiLiveSession(
     /** Texte du téléphone que Gemini dit à voix haute dès l'ouverture (briefing du matin) ; envoyé une seule fois. */
     var openingText: String? = null
     /** Fin d'un tour : ce que l'utilisateur a dit et ce que YANIS a répondu (affichage de la conversation). */
-    var onTurn: ((String, String) -> Unit)? = null
+    /** Le troisième paramètre est vrai si la réponse contient un message reçu ou un écran lu : à ne pas garder. */
+    var onTurn: ((String, String, Boolean) -> Unit)? = null
+    /** Tours restants à considérer comme privés : celui de la lecture et le suivant (« répète »). */
+    private var privateTurns = 0
     private val heard = StringBuilder()
     private val said = StringBuilder()
 
@@ -48,7 +51,10 @@ class GeminiLiveSession(
         val user = heard.toString().trim()
         val reply = said.toString().trim()
         heard.setLength(0); said.setLength(0)
-        if (user.isNotEmpty() || reply.isNotEmpty()) onTurn?.invoke(user, reply)
+        if (user.isNotEmpty() || reply.isNotEmpty()) {
+            onTurn?.invoke(user, reply, privateTurns > 0)
+            if (reply.isNotEmpty() && privateTurns > 0) privateTurns--
+        }
     }
     private var lastStart: StartParams? = null
     private var resumeHandle: String? = null
@@ -195,7 +201,7 @@ class GeminiLiveSession(
             if (direct) transport.connectDirect(
                 secret, model, voice, reduceFalseInterruptions,
                 tools?.let { GeminiTools.declarations() },
-                tools?.let { GeminiTools.instruction(java.time.ZonedDateTime.now(), it.memoryNotes()) },
+                tools?.let { GeminiTools.instruction(java.time.ZonedDateTime.now(), it.memoryNotes(), it.recentTalk()) },
                 extras, resumeHandle, outputTranscript = extras
             )
             else transport.connect(secret, model, voice)
@@ -215,6 +221,7 @@ class GeminiLiveSession(
             return
         }
         guard.ran(real.name)
+        if (real.name in com.yanis.arc.data.ConversationLog.privateTools) privateTurns = 2
         val thread = toolThread ?: java.util.concurrent.Executors.newSingleThreadExecutor().also { toolThread = it }
         // Un outil bloqué ne bloque plus la conversation : on le dit, et le suivant passe sur un nouveau fil.
         var answered = false

@@ -87,6 +87,7 @@ class ToolBridge(
 
     private fun dispatch(name: String, args: JSONObject): ActionResult = when (name) {
 
+        "forget_chat" -> ActionResult.done(com.yanis.arc.data.ConversationLog.clear(context), "fil effacé", verified = true)
         "agenda_free", "meal_plan", "leave_by", "mode_do", "alert_do", "task_do", "morning_brief" -> sharedTool(name, args)
 
         "open_app" -> controller.openApp(args.optString("app", ""))

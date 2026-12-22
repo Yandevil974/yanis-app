@@ -86,7 +86,7 @@ class GeminiWatchTurn(private val host: GeminiToolHost) {
         try {
             connection.connectDirect(
                 apiKey, model, voice, false, GeminiTools.declarations(allowed),
-                GeminiTools.instruction(java.time.ZonedDateTime.now(), host.memoryNotes()) + INSTRUCTION_SUFFIX,
+                GeminiTools.instruction(java.time.ZonedDateTime.now(), host.memoryNotes(), host.recentTalk()) + INSTRUCTION_SUFFIX,
                 false, null, true
             )
             done.await(timeoutMs, TimeUnit.MILLISECONDS)

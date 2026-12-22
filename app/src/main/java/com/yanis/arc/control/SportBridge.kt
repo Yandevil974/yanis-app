@@ -54,7 +54,7 @@ object SportBridge {
     fun note(ctx: Context): String? {
         val s = ((fetchWithin(ctx, 400L) as? Fetch.Ok) ?: recent())?.summary ?: return null
         if (!s.ready || s.isStale(todayKey())) return null
-        return "Appli de sport au début de cette conversation : ${s.spoken(todayKey()).take(380)} Réponds directement avec ceci, sans outil, sauf séance en cours"
+        return "Appli de sport au début de cette conversation : ${s.spoken(todayKey()).take(380)} Réponds à partir de ceci avec tes propres mots, sans outil, sauf séance en cours"
     }
 
     private fun fetchNow(ctx: Context): Fetch {

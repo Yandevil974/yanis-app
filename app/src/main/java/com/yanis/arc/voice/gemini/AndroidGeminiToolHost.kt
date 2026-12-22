@@ -94,6 +94,7 @@ class AndroidGeminiToolHost(private val context: Context, private val bridge: To
             pend("Oublier ce que YANIS retient à propos de « $topic »") { forget(topic).message }
         }
         GeminiTools.LIST_MEMORY -> listMemory()
+        GeminiTools.FORGET_CHAT -> GeminiToolHost.Outcome(true, com.yanis.arc.data.ConversationLog.clear(context))
         GeminiTools.CALL_CONTACT -> launching("dial", JSONObject().put("target", args.optString("target")), "Composeur")
         GeminiTools.PREPARE_SMS -> launching("compose_sms",
             JSONObject().put("target", args.optString("target")).put("text", args.optString("text").take(1_000)), "SMS")
@@ -547,6 +548,8 @@ GeminiTools.HANDISPORT_RECORD -> {
     }
 
     private val memory by lazy { MemoryStore(context) }
+
+    override fun recentTalk(): String = runCatching { com.yanis.arc.data.ConversationLog.recap(context) }.getOrDefault("")
 
     override fun memoryNotes(): List<String> = memory.all().map { (k, v) ->
         if (v.startsWith(k, ignoreCase = true)) v else "$k : $v"
