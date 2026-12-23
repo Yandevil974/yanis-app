@@ -405,8 +405,8 @@ object YanisTools {
             JSONObject().put("day_offset", int("0 aujourd'hui, 1 demain, jusqu'à 7."))),
         ToolSpec("leave_by", "Heure de départ pour le prochain rendez-vous qui a un lieu. Estimation sans trafic, dis-le.",
             JSONObject().put("query", str("Titre du rendez-vous, facultatif."))),
-        ToolSpec("mode_do", "Modes : work (travail), car (voiture), off (normal), here (l'utilisateur vient d'arriver : ce qui l'attend).",
-            JSONObject().put("action", enum(listOf("work", "car", "off", "here"), "Mode.")), listOf("action")),
+        ToolSpec("mode_do", "Modes : work (travail), car (voiture), quiet (discret : plus rien à voix haute de soi-même), off (normal), here (l'utilisateur vient d'arriver : ce qui l'attend).",
+            JSONObject().put("action", enum(listOf("work", "car", "quiet", "off", "here"), "Mode.")), listOf("action")),
         ToolSpec("alert_do", "Messages reçus et promesses : read (lit le dernier message, seulement si l'utilisateur le demande), pending (ce qui attend une réponse, promesses), done (réglé, pour who), mute (coupe ; scope who, app, day ou relances), unmute (scope relances).",
             JSONObject().put("action", enum(listOf("read", "pending", "done", "mute", "unmute"), "Action."))
                 .put("scope", enum(listOf("who", "app", "day", "relances"), "Avec mute ou unmute.")).put("who", str("Nom, avec done.")), listOf("action")),
@@ -499,7 +499,7 @@ object YanisTools {
         if (Regex("\\b(repas|manger|mange|recette|courses|diner|dejeuner|petit[- ]dejeuner|calories)\\b").containsMatchIn(norm)) names.add("meal_plan")
         if (Regex("\\b(creneau|creneaux|dispo|disponible|libre|agenda|planning|emploi du temps|ce soir|et si)\\b").containsMatchIn(norm)) names.add("agenda_free")
         if (Regex("\\b(partir|depart|je pars)\\b").containsMatchIn(norm)) names.add("leave_by")
-        if (Regex("\\b(mode|voiture|au travail|au boulot|je suis la|rentre|de retour)\\b").containsMatchIn(norm)) names.add("mode_do")
+        if (Regex("\\b(mode|voiture|discret|du monde|au travail|au boulot|je suis la|rentre|de retour)\\b").containsMatchIn(norm)) names.add("mode_do")
         if (Regex("\\b(messages?|promis|promesses?|attend|attendent|relance|relances|relancer|avertis|previens|alertes?|c'est regle)\\b").containsMatchIn(norm))
             names.addAll(listOf("alert_do", "reply_notification"))
         if (Regex("\\b(claude|termux)\\b").containsMatchIn(norm)) names.add("ask_claude")

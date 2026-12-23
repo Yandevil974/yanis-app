@@ -12,13 +12,13 @@ import java.time.format.DateTimeFormatter
  * Jamais de paroles, de messages, de noms ni de clés : seulement des étapes, des durées et des causes. Reste sur le téléphone.
  */
 object VoiceJournal {
-    enum class Kind { START, READY, TOOL_OK, TOOL_FAIL, TOOL_TIMEOUT, NUDGE, GAVE_UP, CUT, RECONNECT, ERROR, HANG_UP, STOPPED, CRASH, ANSWER_SLOW }
+    enum class Kind { START, READY, TOOL_OK, TOOL_FAIL, TOOL_TIMEOUT, NUDGE, GAVE_UP, CUT, RECONNECT, ERROR, HANG_UP, STOPPED, CRASH, ANSWER_SLOW, AUDIO_GAP }
 
     data class Event(val at: Long, val kind: Kind, val detail: String = "", val ms: Long = 0L)
 
     private const val KEEP = 150
     private const val DAY = 86_400_000L
-    private val problems = setOf(Kind.TOOL_FAIL, Kind.TOOL_TIMEOUT, Kind.GAVE_UP, Kind.CUT, Kind.ERROR, Kind.CRASH, Kind.NUDGE, Kind.ANSWER_SLOW)
+    private val problems = setOf(Kind.TOOL_FAIL, Kind.TOOL_TIMEOUT, Kind.GAVE_UP, Kind.CUT, Kind.ERROR, Kind.CRASH, Kind.NUDGE, Kind.ANSWER_SLOW, Kind.AUDIO_GAP)
 
     @Volatile private var app: Context? = null
     fun init(ctx: Context) { app = ctx.applicationContext }
@@ -52,6 +52,7 @@ object VoiceJournal {
         Kind.ERROR -> "Gemini s'est arrêté : ${e.detail}"
         Kind.CRASH -> "l'appli s'est fermée toute seule : ${e.detail}"
         Kind.ANSWER_SLOW -> "Gemini a mis ${e.ms / 1000} secondes à répondre"
+        Kind.AUDIO_GAP -> "ma voix a été hachée, à cause de ${e.detail.ifEmpty { "la connexion" }}"
         else -> ""
     }
 

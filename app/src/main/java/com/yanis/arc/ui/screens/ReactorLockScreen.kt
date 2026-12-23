@@ -251,7 +251,8 @@ fun ReactorLockScreen(
         return
     }
 
-    val reactorBg: ImageBitmap = ImageBitmap.imageResource(id = R.drawable.reactor_mark6_bg)
+    val res = androidx.compose.ui.platform.LocalContext.current.resources
+    val reactorBg: ImageBitmap = remember { com.yanis.arc.ui.hud.ReactorPhoto.get(res) }
 
     BoxWithConstraints(
         Modifier

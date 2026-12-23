@@ -157,7 +157,9 @@ GeminiTools.HANDISPORT_RECORD -> {
             "unmute" -> GeminiToolHost.Outcome(true, com.yanis.arc.briefing.Relance.setOn(context, true))
             "pending" -> GeminiToolHost.Outcome(true, com.yanis.arc.data.MessageAlert.pendingText(context))
             "done" -> GeminiToolHost.Outcome(true, com.yanis.arc.data.MessageAlert.markDone(context, args.optString("who").take(80)))
-            else -> GeminiToolHost.Outcome(true, com.yanis.arc.data.MessageAlert.readLast())
+            else -> if (com.yanis.arc.data.MessageAlert.mode(context) == "quiet") GeminiToolHost.Outcome(false,
+                "Mode discret : ne lis aucun message à voix haute. Dis-lui de regarder ses notifications, ou de dire « mode normal » pour l'entendre.")
+                else GeminiToolHost.Outcome(true, com.yanis.arc.data.MessageAlert.readLast())
         }
         GeminiTools.SPORT_STATUS -> direct("sport_status", JSONObject())
         GeminiTools.SPORT_DO -> launching("sport_do", JSONObject()
@@ -500,7 +502,11 @@ GeminiTools.HANDISPORT_RECORD -> {
 
     @Volatile private var workoutAt = 0L
     @Volatile private var textSink: ((String) -> Boolean)? = null
-    override fun attachTextSink(sink: (String) -> Boolean) { textSink = sink; com.yanis.arc.data.Atelier.liveSink = sink }
+    override fun attachTextSink(sink: (String) -> Boolean) {
+        // Mode discret : rien n'est dit de soi-même, même conversation ouverte ; la notification prend le relais.
+        val discreet: (String) -> Boolean = { text -> com.yanis.arc.data.MessageAlert.mode(context) != "quiet" && sink(text) }
+        textSink = discreet; com.yanis.arc.data.Atelier.liveSink = discreet
+    }
     override fun busy(): Boolean = confirmation.summary() != null || com.yanis.arc.data.TaskQueue.tasks.value.any {
         it.state == com.yanis.arc.data.TaskQueue.State.RUNNING && it.title != com.yanis.arc.control.ClaudeTermux.TITLE } // Claude peut prendre dix minutes : la conversation peut se fermer, la réponse viendra en notification
     override fun idleLimitMs(): Long {
@@ -529,7 +535,8 @@ GeminiTools.HANDISPORT_RECORD -> {
             if (textSink?.invoke(text) == true) queue.heard(title) else {
                 val m = com.yanis.arc.briefing.MorningBriefing
                 val plain = if (answer.ok) answer.text else "Ma réflexion n'a pas abouti. ${answer.text}"
-                m.postVoice(context, "yanis_tasks_voice", "Tâches de fond", 7431, 7432, "YANIS — réflexion terminée", plain, m.MARK_THOUGHT + plain)
+                if (!com.yanis.arc.briefing.SpeakNow.offer(context, m.MARK_THOUGHT + plain))
+                    m.postVoice(context, "yanis_tasks_voice", "Tâches de fond", 7431, 7432, "YANIS — réflexion terminée", plain, m.MARK_THOUGHT + plain, wake = false)
             }
             notifyTasksDone()
         }
@@ -656,7 +663,7 @@ GeminiTools.HANDISPORT_RECORD -> {
         if (q.runningCount() != 0) return
         val sentence = q.finishedSentence(setOf(com.yanis.arc.control.ClaudeTermux.TITLE, THOUGHT))
         val m = com.yanis.arc.briefing.MorningBriefing
-        if (sentence.isNotEmpty()) m.postVoice(context, "yanis_tasks_voice", "Tâches de fond", 7411, 7412, "YANIS — tâches terminées", sentence, m.MARK_TASK + sentence)
+        if (sentence.isNotEmpty()) m.postVoice(context, "yanis_tasks_voice", "Tâches de fond", 7411, 7412, "YANIS — tâches terminées", sentence, m.MARK_TASK + sentence, wake = false)
     }
 
     /** Tâches de fond : seulement des outils de lecture, jamais d'envoi ni d'appel. */

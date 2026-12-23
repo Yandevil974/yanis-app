@@ -52,7 +52,8 @@ fun ReactorVoiceHologram(
     onTap: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val photo: ImageBitmap = ImageBitmap.imageResource(id = R.drawable.reactor_mark6_bg)
+    val res = androidx.compose.ui.platform.LocalContext.current.resources
+    val photo: ImageBitmap = remember { ReactorPhoto.get(res) }
     val grow by animateFloatAsState(1f, tween(1300, easing = FastOutSlowInEasing), label = "reactorGrow")
     val liveLevel by rememberUpdatedState(level.coerceIn(0f, 1f))
     val liveSpeaking by rememberUpdatedState(speaking)

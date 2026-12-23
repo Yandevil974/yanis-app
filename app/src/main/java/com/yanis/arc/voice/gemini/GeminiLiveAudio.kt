@@ -198,7 +198,8 @@ class GeminiLiveAudio(
         catch (_: SecurityException) { /* Certains appareils peuvent refuser cette priorité. */ }
         while (running.get()) {
             val next = synchronized(outputLock) {
-                if (pacer.ready(output.bytes, android.os.SystemClock.elapsedRealtime())) {
+                val drained = output.bytes > 0 || accounting.pendingMs(0, track?.playbackHeadPosition ?: 0) <= 20L
+                if (pacer.ready(output.bytes, android.os.SystemClock.elapsedRealtime(), drained)) {
                     output.poll()?.let { accounting.beginChunk(it.size); generation to it }
                 } else {
                     try { outputLock.wait(10) } catch (_: InterruptedException) { return }
@@ -236,10 +237,17 @@ class GeminiLiveAudio(
             val pieces = GeminiAudioChunks.split(shaped) ?: return EnqueueResult.INVALID_AUDIO
             if (!running.get()) return EnqueueResult.STOPPED
             if (!output.offer(pieces)) return EnqueueResult.QUEUE_FULL
+            pacer.arrived()
             outputLock.notifyAll()
             return EnqueueResult.OK
         }
     }
+
+    /** Fin d'arrivée du son, ou outil appelé : ce qui reste est joué sans attendre de réserve. */
+    fun answerComplete() = synchronized(outputLock) { pacer.answerComplete(); outputLock.notifyAll() }
+
+    /** Trous de lecture en pleine réponse depuis le dernier appel. */
+    fun takeDips(): Int = synchronized(outputLock) { pacer.takeDips() }
 
     /** Estimation locale, comprend le morceau en écriture et le tampon AudioTrack Android. */
     fun queuedMilliseconds(): Long = synchronized(outputLock) {

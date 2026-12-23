@@ -101,7 +101,7 @@ object Relance {
         }
         val said = text ?: return null
         MorningBriefing.postVoice(app, CHANNEL, "Relances (lues à voix haute)", NOTIF_ID, REQ_OPEN,
-            "YANIS — à ne pas oublier", said, MorningBriefing.MARK_RELANCE + said)
+            "YANIS — à ne pas oublier", said, MorningBriefing.MARK_RELANCE + said, wake = false)
         return said
     }
 }

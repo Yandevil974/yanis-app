@@ -13,9 +13,9 @@ class GeminiLiveSession(
     enum class State { IDLE, CONNECTING, LISTENING, ERROR }
 
     private val main = Handler(Looper.getMainLooper())
-    private var generation = 0L
+    @Volatile private var generation = 0L
     @Volatile private var connection: GeminiLiveConnection? = null
-    private var audio: GeminiLiveAudio? = null
+    @Volatile private var audio: GeminiLiveAudio? = null
     private var state = State.IDLE
     private var connectionTimeout: Runnable? = null
     private var interruptions = 0
@@ -76,7 +76,7 @@ class GeminiLiveSession(
 
     /** YANIS a déjà parlé dans ce tour ; [muted] : le reste du tour répète une annonce déjà faite. */
     private var spoke = false
-    private var muted = false
+    @Volatile private var muted = false
     private var singleLaunch = false
     /** Une demande a vraiment été traitée par l'atelier depuis la dernière phrase ; et une seule correction par minute. */
     private var projectActed = false
@@ -163,12 +163,16 @@ class GeminiLiveSession(
         evidence.reset()
         val transport = GeminiLiveConnection(object : GeminiLiveConnection.Listener {
             override fun onReady() = post(id) { startAudio(id, smoothPlayback, communicationAudio, noiseFilter) }
-            override fun onEvent(event: GeminiLiveProtocol.Event) = post(id) {
-                streamStats.event(event.audio.isNotEmpty(), event.turnComplete, event.interrupted, android.os.SystemClock.elapsedRealtime())
+            // La voix ne passe plus par le fil de l'affichage : un écran occupé (ouverture, image) ne la hache plus.
+            override fun onEvent(event: GeminiLiveProtocol.Event) {
+                val (hush, queuedMs) = playNow(id, event)
+                post(id) { handle(id, event, hush, queuedMs) }
+            }
+            private fun handle(id: Long, event: GeminiLiveProtocol.Event, hush: Boolean, queuedMs: Long) {
                 evidence.sample(audio?.platformUnderruns() ?: 0)
                 // Mesurer avant flush : une lecture à 0 après flush ne dit pas si la file était vide.
                 evidence.event(event.audio.isNotEmpty(), event.turnComplete, event.interrupted,
-                    if (event.interrupted) audio?.queuedMilliseconds() ?: 0L else 0L)
+                    queuedMs)
                 event.resumptionHandle?.let { resumeHandle = it }
                 cancelledCalls.addAll(event.cancelledToolCalls)
                 val clock = android.os.SystemClock.elapsedRealtime()
@@ -183,15 +187,18 @@ class GeminiLiveSession(
                     stall.responded()
                 }
                 if (event.turnComplete) stall.turnEnded(clock)
-                val hush = muted
                 if (event.audio.isNotEmpty() && !hush) spoke = true
-                if (event.turnComplete || event.interrupted) { spoke = false; muted = false }
+                if (event.turnComplete || event.interrupted) spoke = false
+                if (event.turnComplete) audio?.takeDips()?.takeIf { it >= 2 }?.let {
+                    val gap = streamStats.lastTurnGapMs
+                    VoiceJournal.note(VoiceJournal.Kind.AUDIO_GAP, if (gap >= 400L) "la connexion" else "le téléphone", gap)
+                }
                 heard.append(event.inputText)
                 // Retour en arrière reconnu par le téléphone : marche même si le nouveau modèle comprend mal.
                 if (event.inputText.isNotEmpty() && HangUp.wantsOldModel(heard.toString()) && GeminiModels.isFour(lastStart?.model.orEmpty())) {
                     val used = lastStart?.model.orEmpty()
                     fail("retour demandé à la voix", silent = true)
-                    onModelRefused?.invoke(used, "Yanis a demandé de revenir à l'ancien"); return@post
+                    onModelRefused?.invoke(used, "Yanis a demandé de revenir à l'ancien"); return
                 }
                 if (event.inputText.isNotEmpty() && HangUp.wantsStay(heard.toString())) idle.stayOpen(clock)
                 if (event.inputText.isNotEmpty() && HangUp.matches(heard.toString())) {
@@ -206,7 +213,6 @@ class GeminiLiveSession(
                     connection?.sendText(SayOnce.NOT_SENT)
                 }
                 if (event.turnComplete || event.interrupted) { if (heard.isNotBlank()) projectActed = false; flushTurn() }
-                if (event.toolCalls.isNotEmpty()) muted = false // une autre étape : elle a droit à sa réponse
                 for (call in event.toolCalls) runTool(id, call)
                 if (event.turnComplete) {
                     guard.turnEnded()
@@ -223,23 +229,6 @@ class GeminiLiveSession(
                         else main.postDelayed({ if (generation == id) launchNow() }, 400L)
                     }
                     interruptions++
-                    // Une interruption vide la lecture : ne pas rejouer un éventuel ancien morceau.
-                    audio?.interruptPlayback()
-                } else if (!hush) {
-                    for (chunk in event.audio) {
-                        when (audio?.enqueue(chunk)) {
-                            GeminiLiveAudio.EnqueueResult.OK -> Unit
-                            GeminiLiveAudio.EnqueueResult.INVALID_AUDIO -> {
-                                fail("Audio Gemini non reconnu ou trop volumineux."); break
-                            }
-                            GeminiLiveAudio.EnqueueResult.QUEUE_FULL -> {
-                                fail("Le son Gemini arrive trop vite pour la lecture. Réessaie."); break
-                            }
-                            GeminiLiveAudio.EnqueueResult.STOPPED, null -> {
-                                fail("Le micro ou le lecteur audio s'est arrêté avant la réponse Gemini."); break
-                            }
-                        }
-                    }
                 }
             }
             override fun onClosed(message: String) = post(id) { handleClose(message, false) }
@@ -270,6 +259,33 @@ class GeminiLiveSession(
         } catch (_: Exception) {
             fail("Impossible de préparer la connexion Gemini.")
         }
+    }
+
+    /**
+     * Fil du réseau : lecture et interruption immédiates, dans l'ordre d'arrivée.
+     * Renvoie si ce morceau est tu (annonce déjà faite) et ce qui restait à lire au moment d'une interruption.
+     */
+    private fun playNow(id: Long, event: GeminiLiveProtocol.Event): Pair<Boolean, Long> {
+        if (generation != id) return true to 0L
+        streamStats.event(event.audio.isNotEmpty(), event.turnComplete, event.interrupted, android.os.SystemClock.elapsedRealtime())
+        val hush = muted
+        // Fin du tour, ou autre étape : la suite a droit à sa réponse.
+        if (event.turnComplete || event.interrupted || event.toolCalls.isNotEmpty()) muted = false
+        val sound = audio ?: return hush to 0L
+        val queued = if (event.interrupted) sound.queuedMilliseconds() else 0L
+        if (event.interrupted) sound.interruptPlayback()
+        else if (!hush) for (chunk in event.audio) {
+            val problem = when (sound.enqueue(chunk)) {
+                GeminiLiveAudio.EnqueueResult.OK -> null
+                GeminiLiveAudio.EnqueueResult.INVALID_AUDIO -> "Audio Gemini non reconnu ou trop volumineux."
+                GeminiLiveAudio.EnqueueResult.QUEUE_FULL -> "Le son Gemini arrive trop vite pour la lecture. Réessaie."
+                GeminiLiveAudio.EnqueueResult.STOPPED -> "Le micro ou le lecteur audio s'est arrêté avant la réponse Gemini."
+            } ?: continue
+            post(id) { fail(problem) }
+            break
+        }
+        if (event.generationComplete || event.turnComplete || event.toolCalls.isNotEmpty()) sound.answerComplete()
+        return hush to queued
     }
 
     private fun runTool(id: Long, call: GeminiLiveProtocol.ToolCall) {

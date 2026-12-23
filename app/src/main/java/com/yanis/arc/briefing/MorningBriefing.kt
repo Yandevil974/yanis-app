@@ -227,7 +227,7 @@ object MorningBriefing {
      */
     fun postVoice(
         ctx: Context, channel: String, channelName: String, notifId: Int, reqOpen: Int,
-        title: String, shown: String, spoken: String,
+        title: String, shown: String, spoken: String, wake: Boolean = true,
         extra: (NotificationCompat.Builder) -> Unit = {}
     ) {
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
@@ -245,11 +245,13 @@ object MorningBriefing {
             .setContentText(shown)
             .setStyle(NotificationCompat.BigTextStyle().bigText(shown))
             .setContentIntent(pi)
-            .setFullScreenIntent(pi, true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .addAction(0, "ÉCOUTER", pi)
             .setAutoCancel(true)
+        // [wake] : peut s'ouvrir et parler écran éteint (rappels programmés). En mode discret : ni son, ni ouverture.
+        if (com.yanis.arc.data.MessageAlert.mode(ctx) == "quiet") b.setSilent(true)
+        else if (wake) b.setFullScreenIntent(pi, true)
         extra(b)
         runCatching { nm.notify(notifId, b.build()) }
     }

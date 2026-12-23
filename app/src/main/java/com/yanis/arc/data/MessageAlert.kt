@@ -84,7 +84,7 @@ object MessageAlert {
         val who = if (sender.isEmpty()) "quelqu'un" else sender
         val spoken = "$app|$who" + if (mode == "car") "|car" else ""
         MorningBriefing.postVoice(ctx, CHANNEL, CHANNEL_NAME, NOTIF_ID, REQ_OPEN,
-            "YANIS — message de $who", "$who sur $app : touche pour l'écouter", MorningBriefing.MARK_MSG + spoken)
+            "YANIS — message de $who", "$who sur $app : touche pour l'écouter", MorningBriefing.MARK_MSG + spoken, wake = mode == "car")
     }
 
     /** La conversation a été ouverte : voir [Ledger.State.markOpened]. */
@@ -152,6 +152,9 @@ object MessageAlert {
                 "Mode travail jusqu'à ce soir : seuls tes contacts prioritaires te préviennent, le reste attend et je te le dirai au bilan.")
             "car" -> Triple("car", now.plusHours(4).toInstant().toEpochMilli(),
                 "Mode voiture pour quatre heures : je lis les messages importants directement et on répond à la voix.")
+            // Sans fin prévue : seul « mode normal » le lève, pour ne jamais reparler devant du monde par surprise.
+            "quiet" -> Triple("quiet", now.plusYears(1).toInstant().toEpochMilli(),
+                "Mode discret : je ne dis plus rien de moi-même, tout arrive en notification silencieuse. Dis « mode normal » pour revenir.")
             else -> Triple("", 0L, "Mode normal rétabli.")
         }
         p(ctx).edit().putString("mode", m).putLong("mode_until", until).apply()

@@ -115,7 +115,8 @@ object GeminiLiveProtocol {
             cancelledToolCalls = cancelled,
             resumptionHandle = handle,
             inputText = heardText,
-            outputText = saidText
+            outputText = saidText,
+            generationComplete = content?.optBoolean("generationComplete", false) == true
         )
     }
 
@@ -129,7 +130,9 @@ object GeminiLiveProtocol {
         val cancelledToolCalls: List<String> = emptyList(),
         val resumptionHandle: String? = null,
         val inputText: String = "",
-        val outputText: String = ""
+        val outputText: String = "",
+        /** Tout le son de la réponse est arrivé (la lecture, elle, continue). */
+        val generationComplete: Boolean = false
     )
 
     data class ToolCall(val id: String, val name: String, val args: JSONObject)

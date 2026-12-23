@@ -233,6 +233,7 @@ class MainActivity : ComponentActivity() {
         YanisBootReceiver.restoreAllSchedules(applicationContext)
 
         registerScreenReceiver()
+        com.yanis.arc.ui.hud.ReactorPhoto.preload(resources)
 
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
@@ -710,6 +711,13 @@ fun YanisApp(
         speak("Retour à l'hologramme.")
     }
 
+    // Une réponse demandée (Claude, atelier, réflexion) est dite sans toucher de notification tant que cet écran est ouvert.
+    DisposableEffect(phase) {
+        val say: (String) -> Unit = { text -> scope.launch { assistant.speakBriefing(text) } }
+        if (phase == Phase.HOLO) com.yanis.arc.briefing.SpeakNow.sink = say
+        onDispose { if (com.yanis.arc.briefing.SpeakNow.sink === say) com.yanis.arc.briefing.SpeakNow.sink = null }
+    }
+
     // Écran d'entrée : rendez-vous, séance et atelier, relus chaque minute tant que cet écran est visible.
     var idleLines by remember { mutableStateOf(emptyList<com.yanis.arc.data.IdleLines.Line>()) }
     val workshop by com.yanis.arc.data.Atelier.project.collectAsState()
@@ -743,6 +751,7 @@ fun YanisApp(
                     (if (comms.isNotEmpty()) "${comms.size} communication${if (comms.size > 1) "s" else ""} en attente. " else "") +
                     "Tous les systèmes sont en ligne."
             if (YanisQuickAccess.skipGreeting) YanisQuickAccess.skipGreeting = false
+            else if (com.yanis.arc.data.MessageAlert.mode(ctx) == "quiet") Unit // mode discret : aucun accueil parlé
             else assistant.speakGreeting(greeting) // voix Gemini si possible, sinon voix du téléphone
             opening = false // la conversation a pris le relais, ou Gemini n'est pas disponible : écran habituel
         } else {

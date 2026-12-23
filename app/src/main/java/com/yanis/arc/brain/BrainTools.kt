@@ -55,7 +55,8 @@ object QuickIntents {
             listOf(Cmd("driving_mode", mapOf("on" to true)), Cmd("mode_do", mapOf("action" to "car"))),
         r("(arrete|quitte|coupe|fin du|stop) ?(le )?mode voiture") to
             listOf(Cmd("driving_mode", mapOf("on" to false)), Cmd("mode_do", mapOf("action" to "off"))),
-        r("(repasse en |remets le )?mode normal|(arrete|quitte|coupe|fin du|stop) ?(le )?mode (travail|boulot)") to listOf(Cmd("mode_do", mapOf("action" to "off"))),
+        r("(passe en |active le |mets[- ]toi en )?mode discret|(attention )?(il y a|y a) du monde") to listOf(Cmd("mode_do", mapOf("action" to "quiet"))),
+        r("(repasse en |remets le )?mode normal|(arrete|quitte|coupe|fin du|stop) ?(le )?mode (travail|boulot|discret)") to listOf(Cmd("mode_do", mapOf("action" to "off"))),
         r("je suis (la|rentre|de retour|a la maison)") to listOf(Cmd("mode_do", mapOf("action" to "here"))),
         r("(ou|tu) en es[- ]tu|(tu en es|t'en es) ou|ou en sont (les|mes|tes) taches") to listOf(Cmd("task_do", mapOf("action" to "status"))),
         r("ou en est (mon|le) projet|(mon|le) projet en est ou|qu'est[- ]ce qui bloque") to listOf(Cmd("project_do", mapOf("action" to "status"))),

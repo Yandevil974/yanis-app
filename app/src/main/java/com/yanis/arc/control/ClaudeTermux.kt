@@ -239,8 +239,8 @@ object ClaudeTermux {
         parse(raw).takeIf { it.ok }?.let { notify(ctx, finish(ctx, "", it, work == Work.PAGE.name)) }
     }
 
-    fun notify(ctx: Context, a: Answer) = MorningBriefing.postVoice(ctx, "yanis_tasks_voice", "Tâches de fond", 7451, 7452,
-        if (a.ok) "YANIS — Claude a répondu" else "YANIS — Claude", a.say, MorningBriefing.MARK_CLAUDE + a.say)
+    fun notify(ctx: Context, a: Answer) = if (com.yanis.arc.briefing.SpeakNow.offer(ctx, MorningBriefing.MARK_CLAUDE + a.say)) Unit else MorningBriefing.postVoice(ctx, "yanis_tasks_voice", "Tâches de fond", 7451, 7452,
+        if (a.ok) "YANIS — Claude a répondu" else "YANIS — Claude", a.say, MorningBriefing.MARK_CLAUDE + a.say, wake = false)
 }
 
 class ClaudeTermuxReceiver : BroadcastReceiver() {
