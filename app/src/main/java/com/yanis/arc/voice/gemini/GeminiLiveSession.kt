@@ -81,6 +81,8 @@ class GeminiLiveSession(
     /** YANIS a déjà parlé dans ce tour ; [muted] : le reste du tour répète une annonce déjà faite. */
     private var spoke = false
     @Volatile private var muted = false
+    /** Micro et haut-parleur prêts : avant, un son reçu est ignoré au lieu de couper la session. */
+    @Volatile private var soundReady = false
     private var singleLaunch = false
     /** Une demande a vraiment été traitée par l'atelier depuis la dernière phrase ; et une seule correction par minute. */
     private var projectActed = false
@@ -275,7 +277,7 @@ class GeminiLiveSession(
         val hush = muted
         // Fin du tour, ou autre étape : la suite a droit à sa réponse.
         if (event.turnComplete || event.interrupted || event.toolCalls.isNotEmpty()) muted = false
-        val sound = audio ?: return hush to 0L
+        val sound = audio?.takeIf { soundReady } ?: return hush to 0L
         val queued = if (event.interrupted) sound.queuedMilliseconds() else 0L
         if (event.interrupted) sound.interruptPlayback()
         else if (!hush) for (chunk in event.audio) {
@@ -456,6 +458,7 @@ class GeminiLiveSession(
         readyAt = android.os.SystemClock.elapsedRealtime()
         VoiceJournal.note(VoiceJournal.Kind.READY)
         if (sound.start()) {
+            soundReady = true
             update(State.LISTENING, null)
             openingText?.let { text -> openingText = null; connection?.sendText(text) }
             idle.active(android.os.SystemClock.elapsedRealtime())
@@ -506,6 +509,7 @@ class GeminiLiveSession(
         toolThread = null
         connectionTimeout?.let { main.removeCallbacks(it) }
         connectionTimeout = null
+        soundReady = false
         audio?.stop()
         audio = null
         connection?.stop()

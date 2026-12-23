@@ -53,7 +53,8 @@ class GeminiPlaybackPacerTest {
         val p = GeminiPlaybackPacer(smooth = true)
         assertTrue(p.ready(19_200, 0, false))
         assertFalse(p.ready(0, 100, false)); assertTrue(p.ready(960, 110, false)) // le haut-parleur a encore du son : aucun arrêt
-        assertFalse(p.ready(0, 600, true))
+        assertFalse(p.ready(0, 600, true)); assertEquals(0, p.takeDips())
+        p.arrived()
         assertFalse(p.ready(19_200, 610, true)) // réserve plus grande après un vrai trou
         assertTrue(p.ready(28_800, 620, true))
         assertEquals(1, p.takeDips()); assertEquals(0, p.takeDips())
@@ -64,6 +65,6 @@ class GeminiPlaybackPacerTest {
         p.answerComplete()
         assertTrue(p.ready(960, 5, true))
         assertFalse(p.ready(0, 400, true)); assertEquals(0, p.takeDips())
-        p.arrived(); assertFalse(p.ready(960, 500, true))
+        p.arrived(); assertFalse(p.ready(960, 500, true)); assertEquals(0, p.takeDips())
     }
 }

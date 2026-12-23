@@ -19,17 +19,24 @@ class GeminiPlaybackPacer(private val smooth: Boolean = false) {
     private var emptySince: Long? = null
     private var started = false
     private var complete = false
+    private var emptied = false
     private var extra = 0
     private var answerDips = 0
     private var dips = 0
 
     /** Un morceau de voix arrive : la réponse n'est pas finie. */
-    fun arrived() { complete = false }
+    fun arrived() {
+        // Le haut-parleur s'était tu et la réponse continue : c'était bien un trou, pas la fin.
+        if (emptied && !complete && smooth) { dips++; answerDips++; extra = (extra + STEP_BYTES).coerceAtMost(MAX_EXTRA_BYTES) }
+        emptied = false
+        complete = false
+    }
 
     /** Tout le son de la réponse est arrivé : plus rien à attendre, et la fin n'est pas un trou. */
     fun answerComplete() {
         if (!complete && answerDips == 0) extra = (extra - STEP_BYTES / 2).coerceAtLeast(0)
         answerDips = 0
+        emptied = false
         complete = true
     }
 
@@ -44,8 +51,7 @@ class GeminiPlaybackPacer(private val smooth: Boolean = false) {
         if (queuedBytes <= 0) {
             if (drained != null) {
                 if (drained && started) {
-                    started = false; waitingSince = null
-                    if (smooth && !complete) { dips++; answerDips++; extra = (extra + STEP_BYTES).coerceAtMost(MAX_EXTRA_BYTES) }
+                    started = false; waitingSince = null; emptied = !complete
                 }
                 return false
             }
@@ -66,5 +72,5 @@ class GeminiPlaybackPacer(private val smooth: Boolean = false) {
         }
         return false
     }
-    fun reset() { waitingSince = null; emptySince = null; started = false; complete = false; answerDips = 0 }
+    fun reset() { waitingSince = null; emptySince = null; started = false; complete = false; emptied = false; answerDips = 0 }
 }
