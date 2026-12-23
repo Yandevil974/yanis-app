@@ -26,6 +26,11 @@ class ClaudeTermuxTest {
         assertTrue(ClaudeTermux.split("mot ".repeat(600)).first.length <= 901)
     }
 
+    @Test fun saysWhoTakesOver() {
+        assertTrue(ClaudeTermux.handover(" demande à Claude de chercher").contains("comme demandé"))
+        assertTrue(ClaudeTermux.handover("compare les assurances").contains("pas de ton ressort"))
+    }
+
     @Test fun errorsAreNeverAnswers() {
         fun say(r: Raw) = ClaudeTermux.parse(r).also { assertFalse(it.ok) }.say
         assertTrue(say(Raw(1, """{"is_error":true,"result":"Not logged in · Please run /login"}""", "", "")).contains("/login"))

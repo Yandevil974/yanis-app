@@ -46,6 +46,11 @@ object ClaudeTermux {
         return (listOf("-c", "mkdir -p \"\$HOME/yanis\" && cd \"\$HOME/yanis\" && exec $BIN/claude \"\$@\"", "yanis") + claude).toTypedArray()
     }
 
+    /** L'utilisateur veut toujours savoir qui travaille : s'il n'a pas nommé Claude, YANIS annonce qu'il lui passe la main. Pur : testable. */
+    fun handover(heard: String): String =
+        if (Regex("\\b(claude|claud|clode|claudes)\\b", RegexOption.IGNORE_CASE).containsMatchIn(heard)) "La demande est confiée à Claude, comme demandé. Dis seulement que Claude s'en occupe"
+        else "La demande est confiée à Claude. Dis d'abord, avec tes mots, que ce n'est pas de ton ressort et que tu te réfères à Claude"
+
     /** « À DIRE » et « DÉTAIL ». Sans ces lignes, le début du texte est dit et tout est gardé. */
     fun split(text: String): Pair<String, String> {
         val m = Regex("(?is)^\\W*À DIRE\\W*:\\s*(.+?)\\s*(?:\\n\\W*DÉTAIL\\W*:\\s*(.*))?$").find(text.trim())
