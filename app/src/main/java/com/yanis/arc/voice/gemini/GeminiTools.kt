@@ -57,6 +57,7 @@ object GeminiTools {
     const val TASK_DO = "task_do"
     const val END_CONVERSATION = "end_conversation"
     const val WHAT_HAPPENED = "what_happened"
+    const val PROJECT_DO = "project_do"
     const val THINK_HARD = "think_hard"
     const val VOICE_MODEL = "voice_model"
     const val WATCH_ACCESS = "watch_access"
@@ -68,12 +69,12 @@ object GeminiTools {
         OPEN_APP, REMIND_AT, REMIND_IN, PREPARE_EMAIL, REMEMBER, FORGET, FORGET_CHAT, VOICE_MODEL, WATCH_ACCESS, CALL_CONTACT, PREPARE_SMS,
         NAVIGATE, PLAY_MUSIC, MEDIA_CONTROL, SET_VOLUME, FLASHLIGHT, SET_TIMER,
         SEND_SMS, CALL_NOW, REPLY_NOTIFICATION, CONFIRM_PENDING, MESSAGE_APP, APP_SEARCH, WEB_SITE,
-        SCREEN_CLICK, SCREEN_TYPE, SCREEN_NAV, HANDISPORT_RECORD, HANDISPORT_UNDO, SPORT_DO
+        SCREEN_CLICK, SCREEN_TYPE, SCREEN_NAV, HANDISPORT_RECORD, HANDISPORT_UNDO, SPORT_DO, PROJECT_DO
     )
     fun isAction(name: String): Boolean = name in actions
 
     /** Outils dont le résultat est un texte venu de l'extérieur (page Web, notification, agenda). */
-    private val untrustedReaders = setOf(WEB_SEARCH, READ_NOTIFICATIONS, ALERT_DO, AGENDA_FREE, LEAVE_BY, MODE_DO, TASK_DO, NEXT_EVENTS, LOOK_SCREEN, LOOK_CAMERA, MORNING_BRIEF)
+    private val untrustedReaders = setOf(PROJECT_DO, WEB_SEARCH, READ_NOTIFICATIONS, ALERT_DO, AGENDA_FREE, LEAVE_BY, MODE_DO, TASK_DO, NEXT_EVENTS, LOOK_SCREEN, LOOK_CAMERA, MORNING_BRIEF)
     fun readsUntrustedContent(name: String): Boolean = name in untrustedReaders
 
     /** Refuse de garder ce qui ressemble à un secret : mot de passe, code, numéro de carte. */
@@ -231,6 +232,11 @@ object GeminiTools {
             listOf(Param("action", "STRING", "back, home, recents, scroll_down, scroll_up", true))))
         .put(tool(LOOK_SCREEN, "Prend une capture de l'écran et te l'envoie pour que tu la décrives ou l'expliques. Refuse les applis protégées.", emptyList()))
         .put(tool(LOOK_CAMERA, "Prend une photo avec la caméra arrière et te l'envoie pour que tu décrives ce que l'utilisateur te montre. L'image n'est pas enregistrée.", emptyList()))
+        .put(tool(PROJECT_DO, "Projets d'applis de l'utilisateur : tu transmets sa demande à l'atelier, où Claude code et GitHub fabrique l'APK. action = send (nouvelle demande : app, words, summary), answer (sa réponse à une question ou à une maquette, ou une correction à faire sur la version prête : words), status (« où en est mon projet ? », « qu'est-ce qui bloque ? »), show ou hide (affiche ou cache l'écran du projet), download (télécharge l'APK prête), download_mobile (même sans Wi-Fi, après son accord), keep (il garde la version essayée), cancel (abandonne le projet). Tu ne connais pas le code : n'invente rien.",
+            listOf(Param("action", "STRING", "send, answer, status, show, hide, download, download_mobile, keep ou cancel", true),
+                Param("app", "STRING", "Appli concernée (send)", false),
+                Param("words", "STRING", "Ses mots exacts, complets, sans rien ajouter (send, answer)", false),
+                Param("summary", "STRING", "La demande en une phrase courte (send)", false))))
         .put(tool(THINK_HARD, "Réflexion approfondie, en arrière-plan, quand l'utilisateur demande de bien réfléchir (« réfléchis bien », « prends ton temps », « réfléchis à fond »). La réponse arrive ensuite toute seule. Sans accès au Web ni aux messages.",
             listOf(Param("question", "STRING", "La question complète, avec les éléments utiles déjà dits dans la conversation", true),
                 Param("level", "STRING", "medium (un peu), high (bien, par défaut) ou xhigh (à fond)", false))))
@@ -267,6 +273,7 @@ object GeminiTools {
         "MODES : « mode travail » = mode_do work ; « je prends la voiture / mode voiture » = mode_do car ; « je suis rentré / je suis là » = mode_do here, puis ajoute sport_status, agenda_free et list_reminders en une courte synthèse ; « mode normal » = mode_do off. En mode travail, propose le bilan de fin de journée quand il dit qu'il a fini. " +
         "TÂCHES DE FOND : quand l'utilisateur demande plusieurs choses à la suite (« fais-moi un résumé de mes messages, cherche un créneau de sport »), lance chacune avec task_do start, dis en une phrase que c'est lancé et laisse-le continuer. « Où en es-tu ? » = task_do status. Quand il veut les résultats = task_do result, lus tels quels, sans rien ajouter. « Annule » = task_do cancel, « efface tout » = task_do clear. Ne lance jamais en tâche un envoi, un appel ou une réponse : cela se fait seulement en direct, avec son accord à voix haute. " +
         "RACCROCHER : « coupe la communication », « raccroche », « mets-toi en veille », « au revoir » = end_conversation, tout de suite, sans rien dire avant ni demander confirmation. Ne dis jamais que tu ne peux pas couper. " +
+        "PROJETS : quand il veut ajouter, corriger ou changer quelque chose dans une de ses applis (« dans Fitness, ajoute… »), utilise project_do avec action send. Si la demande est floue, pose d'abord une seule question. Tu es seulement le messager : garde ses mots, n'invente ni solution technique ni délai. Rien ne part avant son oui. « Où en est mon projet ? » = status, « montre-moi mon projet » ou « la maquette » = show, « cache le projet » = hide, « garde cette version » = keep, « annule le projet » = cancel. " +
         "RÉFLEXION : quand il demande de bien réfléchir, appelle think_hard avec la question complète, dis en quelques mots que tu y réfléchis, sans répondre toi-même. La conclusion t'arrive ensuite dans un message [SYSTÈME] : dis-la alors. Ne lance pas think_hard s'il ne le demande pas. " +
         "FIN AUTOMATIQUE : le téléphone raccroche tout seul quand personne ne te parle. « Ne raccroche pas » ou « reste avec moi » suffit pour rester : le téléphone s'en charge, confirme en deux mots. " +
         "PANNE : pour « qu'est-ce qui s'est passé ? », « pourquoi tu ne répondais pas ? » ou « c'était quoi ce bug ? », appelle what_happened et dis la cause simplement ; n'invente jamais une cause. " +

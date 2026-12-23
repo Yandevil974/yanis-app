@@ -305,6 +305,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         WakeWordService.activityVisible = true
+        Thread { runCatching { com.yanis.arc.data.Atelier.refresh(applicationContext); com.yanis.arc.data.Atelier.watch(applicationContext) } }.start()
     }
 
     override fun onStop() {
@@ -987,6 +988,7 @@ private fun EdithHoloScreen(
         // nœud YANIS et la barre du haut — et on masque le reste, qui reste
         // accessible depuis le centre de commande.
         val compact = maxHeight > maxWidth * 1.6f
+        val projectTop = maxHeight * 0.48f
         // v35 — paysage : barres du haut et du bas MASQUÉES par défaut ;
         // un tap ailleurs sur l'écran les révèle, elles s'effacent seules après 5 s.
         // (portrait : toujours visibles, rien ne change)
@@ -1084,6 +1086,7 @@ private fun EdithHoloScreen(
 
         // Conversation vocale en cours : la vidéo s'arrête (elle quitte la composition), fond noir et hologramme 3D.
         val live = assistant?.geminiLive == true
+        val atelier by com.yanis.arc.data.Atelier.project.collectAsState()
         if (!live) Box(
             Modifier
                 .fillMaxWidth(if (compact) 0.94f else 0.55f)
@@ -1098,13 +1101,28 @@ private fun EdithHoloScreen(
             )
         }
         if (live && assistant != null) {
-            com.yanis.arc.ui.hud.ReactorVoiceHologram(
+            // Projet affiché : le cœur (ou la maquette) laisse la place à la tâche en cours ; sinon, écran habituel.
+            val shownProject = atelier?.takeIf { it.shown }
+            val heartArea = when {
+                shownProject == null -> Modifier.fillMaxSize()
+                landscape -> Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(0.5f)
+                else -> Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(0.46f)
+            }
+            if (shownProject != null) Box(Modifier.fillMaxSize().background(Color.Black))
+            if (shownProject != null && shownProject.mock && shownProject.waiting) com.yanis.arc.ui.hud.ProjectMock(shownProject, heartArea)
+            else com.yanis.arc.ui.hud.ReactorVoiceHologram(
                 speaking = assistant.state == com.yanis.arc.assistant.AssistantState.SPEAKING,
                 level = assistant.level,
                 onTap = { assistant.onMicTap() },
-                modifier = Modifier.fillMaxSize()
+                modifier = heartArea
             )
-            com.yanis.arc.ui.hud.TaskPills(Modifier.align(Alignment.Center))
+            if (shownProject == null) com.yanis.arc.ui.hud.TaskPills(Modifier.align(Alignment.Center))
+            else com.yanis.arc.ui.hud.ProjectPanel(shownProject,
+                if (landscape) Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.5f)
+                else Modifier.align(Alignment.TopCenter).padding(top = projectTop))
+        }
+        atelier?.takeIf { (it.running || it.waiting || it.step == com.yanis.arc.data.Atelier.Step.READY) && !(live && it.shown) }?.let {
+            com.yanis.arc.ui.hud.ProjectPill(it, Modifier.align(Alignment.TopCenter).padding(top = 52.dp))
         }
 
         // Panneau MÉTÉO en bas à gauche

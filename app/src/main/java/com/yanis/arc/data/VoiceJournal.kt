@@ -33,6 +33,7 @@ object VoiceJournal {
         "open_app", "app_search", "web_site" -> "l'ouverture d'une appli"
         "send_sms", "call_now", "confirm_pending" -> "l'envoi ou l'appel"
         "screen_read", "screen_click", "screen_type", "screen_nav", "look_screen", "current_app" -> "la lecture de l'écran"
+        "project_do" -> "l'atelier des projets"
         "think_hard" -> "la réflexion approfondie"
         "look_camera" -> "l'appareil photo"
         "morning_brief" -> "le briefing"
@@ -86,7 +87,7 @@ object VoiceJournal {
     /** Une clé ou une adresse avec clé ne doit jamais entrer ici, même par une erreur inattendue. */
     fun safe(detail: String): String = detail
         .replace(Regex("(?i)(key|token|access_token)=[^&\\s]+"), "$1=…")
-        .replace(Regex("\\b(AIza|gsk_|sk-)[0-9A-Za-z_-]{8,}"), "…")
+        .replace(Regex("\\b(AIza|gsk_|sk-|github_pat_|ghp_)[0-9A-Za-z_-]{8,}"), "…")
         .replace(Regex("\\s+"), " ").trim().take(160)
 
     // ---- téléphone

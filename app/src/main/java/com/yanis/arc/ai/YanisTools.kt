@@ -410,6 +410,8 @@ object YanisTools {
         ToolSpec("alert_do", "Messages reçus et promesses : read (lit le dernier message, seulement si l'utilisateur le demande), pending (ce qui attend une réponse, promesses), done (réglé, pour who), mute (coupe ; scope who, app, day ou relances), unmute (scope relances).",
             JSONObject().put("action", enum(listOf("read", "pending", "done", "mute", "unmute"), "Action."))
                 .put("scope", enum(listOf("who", "app", "day", "relances"), "Avec mute ou unmute.")).put("who", str("Nom, avec done.")), listOf("action")),
+        ToolSpec("project_do", "Projet d'appli en cours à l'atelier : status (où il en est), show, hide (écran du projet).",
+            JSONObject().put("action", enum(listOf("status", "show", "hide"), "Action.")), listOf("action")),
         ToolSpec("task_do", "Tâches de fond, lecture ou recherche seulement : start (title, what, query), status, result, cancel, clear.",
             JSONObject().put("action", enum(listOf("start", "status", "result", "cancel", "clear"), "Action."))
                 .put("title", str("Nom court de la tâche."))
@@ -496,6 +498,7 @@ object YanisTools {
         if (Regex("\\b(mode|voiture|au travail|au boulot|je suis la|rentre|de retour)\\b").containsMatchIn(norm)) names.add("mode_do")
         if (Regex("\\b(messages?|promis|promesses?|attend|attendent|relance|relances|relancer|avertis|previens|alertes?|c'est regle)\\b").containsMatchIn(norm))
             names.addAll(listOf("alert_do", "reply_notification"))
+        if (Regex("\\b(projets?|atelier)\\b").containsMatchIn(norm)) names.add("project_do")
         if (Regex("\\b(taches?|arriere[- ]plan|en meme temps|pendant ce temps|ou en es)\\b").containsMatchIn(norm)) names.add("task_do")
         if (Regex("\\b(briefing|quoi de neuf|ma journee)\\b").containsMatchIn(norm)) names.add("morning_brief")
 

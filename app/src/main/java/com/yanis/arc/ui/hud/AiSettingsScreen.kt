@@ -107,6 +107,8 @@ fun YanisSettingsScreen(
 
     var openRouterKey by remember { mutableStateOf("") }
     var groqKey by remember { mutableStateOf("") }
+    var githubKey by remember { mutableStateOf("") }
+    var githubPreview by remember { mutableStateOf(SecureStore.fingerprint(SecureStore.load(ctx, com.yanis.arc.data.Atelier.KEY_NAME))) }
     var customKey by remember { mutableStateOf("") }
 
     var hasOpenRouter by remember { mutableStateOf(initial.hasOpenRouterKey) }
@@ -800,6 +802,34 @@ fun YanisSettingsScreen(
                     },
                     onSave = { saveKeyNow(AiProvider.GROQ.id) }
                 )
+                KeyField(
+                    label = "GitHub, atelier des projets  (github_pat_…)",
+                    value = githubKey,
+                    onValueChange = { githubKey = it },
+                    saved = githubPreview.isNotEmpty(),
+                    preview = githubPreview,
+                    colors = fieldColors,
+                    onErase = {
+                        SecureStore.clear(ctx, com.yanis.arc.data.Atelier.KEY_NAME)
+                        githubPreview = ""
+                        githubKey = ""
+                        status = "Clé GitHub effacée du téléphone."
+                    },
+                    onSave = {
+                        val clean = SecureStore.sanitize(githubKey)
+                        if (clean.isEmpty()) {
+                            // rien à ranger
+                        } else if (!clean.startsWith("github_pat_")) {
+                            keyMessage = "Une clé GitHub limitée à l'atelier commence par github_pat_. Celle-ci n'est pas rangée."
+                            keyMessageOk = false
+                        } else {
+                            val ok = SecureStore.save(ctx, com.yanis.arc.data.Atelier.KEY_NAME, clean)
+                            if (ok) { githubPreview = SecureStore.fingerprint(clean); githubKey = "" }
+                            keyMessage = if (ok) "✓ Clé GitHub rangée." else "La clé GitHub n'a pas pu être rangée."
+                            keyMessageOk = ok
+                        }
+                    }
+                )
                 if (provider == AiProvider.CUSTOM.id) {
                     KeyField(
                         label = "Jeton du relais YANIS",
@@ -1405,7 +1435,7 @@ fun YanisSettingsScreen(
 /** Les 8 cartes de la page d'accueil des réglages (maquette validée le 22/12/2026). */
 private enum class SettingsPage(val title: String, val note: String) {
     VOICE("Voix", "Gemini, mot « Yanis », réponses parlées"),
-    KEYS("Clés et modèles", "Gemini, Groq, OpenRouter"),
+    KEYS("Clés et modèles", "Gemini, Groq, OpenRouter, GitHub"),
     ALERTS("Messages et alertes", "Annonces, briefing, contacts, routines, rappels"),
     SPORT("Sport, repas, Handisport", "Rappels et liaison avec tes applis"),
     WATCH("Montre", "Liaison, accès, installation"),

@@ -232,6 +232,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".data.AtelierReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".YanisBootReceiver"
             android:exported="true"
             android:enabled="true">
