@@ -190,34 +190,17 @@ fun ReactorLockScreen(
         }
     }
 
+    /** Un seul appui sur le cœur ouvre YANIS, sans parler : son accueil suit aussitôt. */
     fun triggerCentralCore() {
         if (unlocking) return
-        when (state) {
-            LockState.SLEEP -> {
-                state = LockState.AWAKE
-                scope.launch { wake.animateTo(1f, tween(900, easing = FastOutSlowInEasing)) }
-                onSay(
-                    if (notifCount > 0) {
-                        "Réacteur Mark 6 activé. $notifCount communications en attente. " +
-                            "Touchez à nouveau le cœur central pour ouvrir."
-                    } else {
-                        "Réacteur Mark 6 activé. Tous les systèmes sont stables. " +
-                            "Touchez à nouveau le cœur central pour ouvrir."
-                    }
-                )
-            }
-            LockState.AWAKE -> {
-                unlocking = true
-                onSay("Déverrouillage.")
-                scope.launch {
-                    spinBoost.animateTo(1080f, tween(980, easing = FastOutSlowInEasing))
-                }
-                scope.launch {
-                    delay(460)
-                    flash.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
-                    onUnlock()
-                }
-            }
+        unlocking = true
+        state = LockState.AWAKE
+        scope.launch { wake.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) }
+        scope.launch { spinBoost.animateTo(1080f, tween(980, easing = FastOutSlowInEasing)) }
+        scope.launch {
+            delay(300)
+            flash.animateTo(1f, tween(320, easing = FastOutSlowInEasing))
+            onUnlock()
         }
     }
 
@@ -710,7 +693,7 @@ fun ReactorLockScreen(
                 BasicText("Hum : $hum %", style = lockMono(DIMC, (8.2f * fontScale).coerceIn(7f, 11f).sp), maxLines = 1)
                 BasicText("Vent: $wind km/h", style = lockMono(DIMC, (8.2f * fontScale).coerceIn(7f, 11f).sp), maxLines = 1)
 
-                val fc = weather?.forecast?.drop(1)?.take(2).orEmpty()
+                val fc = weather?.forecast?.take(2).orEmpty()
                 if (fc.isNotEmpty()) {
                     Spacer(Modifier.height(((phPx * 0.12f) / den).dp))
                     fc.forEach { f ->
@@ -836,9 +819,9 @@ private fun TopCockpitBand(
                     if (lastNotif != null) {
                         Spacer(Modifier.height(2.dp))
                         BasicText(
-                            "DERNIÈRE : ${lastNotif.appLabel.uppercase()} — ${lastNotif.title.take(36)}",
+                            "DERNIÈRE : ${lastNotif.appLabel.uppercase()} — ${lastNotif.title}",
                             style = lockMono(DIMC, 9.5.sp),
-                            maxLines = 1
+                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
                     }
                 }

@@ -76,8 +76,10 @@ fun rememberWeather(): State<WeatherNow> {
 
     LaunchedEffect(Unit) {
         while (true) {
-            val (lat, lon, name) = resolveLocation(ctx)
-            val w = withContext(Dispatchers.IO) { runCatching { fetchWeather(lat, lon, name) }.getOrNull() }
+            val w = withContext(Dispatchers.IO) {
+                val (lat, lon, name) = resolveLocation(ctx)
+                runCatching { fetchWeather(lat, lon, name) }.getOrNull()
+            }
             if (w != null) state.value = w
             delay(15 * 60 * 1000L)
         }
@@ -99,10 +101,31 @@ private fun resolveLocation(ctx: Context): Triple<Double, Double, String> {
             if (fine) candidates += LocationManager.GPS_PROVIDER
             candidates.firstNotNullOfOrNull { p -> lm.getLastKnownLocation(p) }
         }.getOrNull()
-        if (loc != null) return Triple(loc.latitude, loc.longitude, "POSITION")
+        if (loc != null) return Triple(loc.latitude, loc.longitude, cityName(ctx, loc.latitude, loc.longitude))
     }
     // repli : Le Tampon, La Réunion
     return Triple(-21.2783, 55.5153, "LE TAMPON")
+}
+
+/** Nom de la commune ; sinon la dernière connue si elle est proche ; sinon une mention honnête. Bloquant. */
+private fun cityName(ctx: Context, lat: Double, lon: Double): String {
+    val p = ctx.getSharedPreferences("yanis_city", Context.MODE_PRIVATE)
+    @Suppress("DEPRECATION")
+    val found = runCatching {
+        android.location.Geocoder(ctx, java.util.Locale.FRANCE).getFromLocation(lat, lon, 1)?.firstOrNull()?.let { it.locality ?: it.subAdminArea }
+    }.getOrNull()?.trim().orEmpty()
+    if (found.isNotEmpty()) {
+        p.edit().putString("name", found).putFloat("lat", lat.toFloat()).putFloat("lon", lon.toFloat()).apply()
+        return found.uppercase(java.util.Locale.FRANCE)
+    }
+    return knownCity(p.getString("name", "").orEmpty(), p.getFloat("lat", 0f).toDouble(), p.getFloat("lon", 0f).toDouble(), lat, lon)
+}
+
+/** La dernière commune n'est reprise qu'à moins de 15 km environ. Pur : testable. */
+internal fun knownCity(name: String, lat0: Double, lon0: Double, lat: Double, lon: Double): String {
+    val dy = (lat - lat0) * 111.0
+    val dx = (lon - lon0) * 111.0 * kotlin.math.cos(Math.toRadians(lat))
+    return if (name.isNotBlank() && dx * dx + dy * dy <= 225.0) name.uppercase(java.util.Locale.FRANCE) else "TA POSITION"
 }
 
 private fun fetchWeather(lat: Double, lon: Double, name: String): WeatherNow {

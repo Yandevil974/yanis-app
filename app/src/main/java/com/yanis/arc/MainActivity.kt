@@ -413,6 +413,9 @@ fun YanisApp(
     val music by musicState
     val clock by rememberClock()
     val notifs by YanisNotificationService.Repo.stream.collectAsState()
+    val comms by YanisNotificationService.Repo.comms.collectAsState()
+    // Entre l'appui sur le cœur et le début de la conversation : on montre déjà YANIS, pas la vidéo.
+    var opening by remember { mutableStateOf(false) }
 
     // Mode dashboard SHIELD plein écran (ouvert par la ceinture)
     var shieldDashboard by remember { mutableStateOf(false) }
@@ -707,7 +710,7 @@ fun YanisApp(
 
     LaunchedEffect(phase) {
         if (phase == Phase.HOLO) {
-            delay(500)
+            delay(if (opening) 250 else 500)
             // v82 : salut + heure et date en français naturel AVANT la température/météo
             val nowCal = java.util.Calendar.getInstance()
             val hour = nowCal.get(java.util.Calendar.HOUR_OF_DAY)
@@ -719,10 +722,11 @@ fun YanisApp(
             val monthName = java.text.SimpleDateFormat("MMMM", java.util.Locale.FRENCH).format(nowCal.time)
             val greeting = "Bonjour Yanis. Il est $timeSpoken, nous sommes le $dayName $daySpoken $monthName. " +
                     "${weather.tempC} degrés à ${weather.city}, ${weather.condition}. " +
-                    (if (notifs.isNotEmpty()) "${notifs.size} communications en attente. " else "") +
+                    (if (comms.isNotEmpty()) "${comms.size} communication${if (comms.size > 1) "s" else ""} en attente. " else "") +
                     "Tous les systèmes sont en ligne."
             if (YanisQuickAccess.skipGreeting) YanisQuickAccess.skipGreeting = false
             else assistant.speakGreeting(greeting) // voix Gemini si possible, sinon voix du téléphone
+            opening = false // la conversation a pris le relais, ou Gemini n'est pas disponible : écran habituel
         } else {
             closeMenu()
         }
@@ -755,7 +759,7 @@ fun YanisApp(
                     Phase.LOCK -> key(reactorLockEpoch) {
                         ReactorLockScreen(
                             sys = sys, clock = clock,
-                            notifCount = notifs.size, lastNotif = notifs.firstOrNull(),
+                            notifCount = comms.size, lastNotif = comms.firstOrNull(),
                             weather = weather,
                             onSay = ::speak,
                             onRingAction = { actionId ->
@@ -811,6 +815,7 @@ fun YanisApp(
                                 if (PinLockStore.isEnabled(ctx) && PinLockStore.lockReactor(ctx)) {
                                     reactorPinPrompt = true
                                 } else {
+                                    opening = true
                                     phase = Phase.HOLO
                                 }
                             }
@@ -844,7 +849,8 @@ fun YanisApp(
                             speak("Ouverture de ${a.label}.")
                         },
                         musicBridge = musicBridge,
-                        assistant = assistant
+                        assistant = assistant,
+                        opening = opening
                     )
                 }
             }
@@ -865,6 +871,7 @@ fun YanisApp(
                     subtitle = "Saisis ton code à 4 chiffres pour ouvrir l'interface YANIS.",
                     onUnlocked = {
                         reactorPinPrompt = false
+                        opening = true
                         phase = Phase.HOLO
                     },
                     onCancel = {
@@ -955,7 +962,8 @@ private fun EdithHoloScreen(
     onRestart: () -> Unit,
     onSay: (String) -> Unit,
     musicBridge: MusicBridge,
-    assistant: YanisAssistant? = null
+    assistant: YanisAssistant? = null,
+    opening: Boolean = false
 ) {
     val y = LocalYanis.current
     val scan by rememberScan()
@@ -1085,7 +1093,7 @@ private fun EdithHoloScreen(
         ) { BigDial(sys = sys, music = music, weather = weather, notifCount = notifs.size) }
 
         // Conversation vocale en cours : la vidéo s'arrête (elle quitte la composition), fond noir et hologramme 3D.
-        val live = assistant?.geminiLive == true
+        val live = assistant?.geminiLive == true || (opening && assistant != null)
         val atelier by com.yanis.arc.data.Atelier.project.collectAsState()
         if (!live) Box(
             Modifier

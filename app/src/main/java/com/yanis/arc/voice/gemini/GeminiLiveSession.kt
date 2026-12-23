@@ -74,6 +74,11 @@ class GeminiLiveSession(
     private var reconnects = 0
     private var readyAt = 0L
 
+    /** YANIS a déjà parlé dans ce tour ; [muted] : le reste du tour répète une annonce déjà faite. */
+    private var spoke = false
+    private var muted = false
+    private var singleLaunch = false
+
     data class Diagnostics(
         val interruptions: Int, val queuedMs: Long, val maxAudioGapMs: Long,
         val androidUnderruns: Int, val underrunsDuringGeneration: Int,
@@ -150,7 +155,7 @@ class GeminiLiveSession(
         requireMain()
         check(state == State.IDLE || state == State.ERROR)
         val id = ++generation
-        interruptions = 0
+        interruptions = 0; spoke = false; muted = false
         streamStats.reset()
         evidence.reset()
         val transport = GeminiLiveConnection(object : GeminiLiveConnection.Listener {
@@ -175,6 +180,9 @@ class GeminiLiveSession(
                     stall.responded()
                 }
                 if (event.turnComplete) stall.turnEnded(clock)
+                val hush = muted
+                if (event.audio.isNotEmpty() && !hush) spoke = true
+                if (event.turnComplete || event.interrupted) { spoke = false; muted = false }
                 heard.append(event.inputText)
                 // Retour en arrière reconnu par le téléphone : marche même si le nouveau modèle comprend mal.
                 if (event.inputText.isNotEmpty() && HangUp.wantsOldModel(heard.toString()) && GeminiModels.isFour(lastStart?.model.orEmpty())) {
@@ -188,8 +196,9 @@ class GeminiLiveSession(
                     main.postDelayed({ if (generation == id && HangUp.matches(heard.toString())) hangUp() }, 700L)
                 }
                 if (pendingLaunch != null) heardSinceLaunch.append(' ').append(event.inputText)
-                said.append(event.outputText)
+                if (!hush) said.append(event.outputText)
                 if (event.turnComplete || event.interrupted) flushTurn()
+                if (event.toolCalls.isNotEmpty()) muted = false // une autre étape : elle a droit à sa réponse
                 for (call in event.toolCalls) runTool(id, call)
                 if (event.turnComplete) {
                     guard.turnEnded()
@@ -208,7 +217,7 @@ class GeminiLiveSession(
                     interruptions++
                     // Une interruption vide la lecture : ne pas rejouer un éventuel ancien morceau.
                     audio?.interruptPlayback()
-                } else {
+                } else if (!hush) {
                     for (chunk in event.audio) {
                         when (audio?.enqueue(chunk)) {
                             GeminiLiveAudio.EnqueueResult.OK -> Unit
@@ -313,7 +322,11 @@ class GeminiLiveSession(
                     launchTimer = timer
                     main.postDelayed(timer, 12_000L)
                 }
-                reply(call, outcome.ok, outcome.message, real.name, later == null)
+                val announced = outcome.ok && spoke && real.name in SayOnce.simple
+                val quiet = SayOnce.mute(real.name, outcome.ok, spoke, heard.toString())
+                if (quiet) muted = true
+                if (later != null) singleLaunch = SayOnce.single(heard.toString())
+                reply(call, outcome.ok, outcome.message + (if (announced) SayOnce.ALREADY else ""), real.name, later == null && !quiet)
             }
         }
     }
@@ -370,7 +383,8 @@ class GeminiLiveSession(
         if (generation != before) return // la session a été relancée par l'action elle-même
         if (failure == null) {
             // Enchaînement : si le contrôle de l'écran est actif, la conversation continue dans l'appli ouverte.
-            if (com.yanis.arc.accessibility.YanisControlService.isConnected()) {
+            // Rien à enchaîner sur une demande simple : ce message le faisait reparler.
+            if (!singleLaunch && com.yanis.arc.accessibility.YanisControlService.isConnected()) {
                 val id = generation
                 main.postDelayed({
                     if (generation == id) connection?.sendText("[SYSTÈME] L'appli demandée est ouverte. S'il reste des étapes demandées par l'utilisateur, continue (screen_read, puis screen_click ou screen_type). S'il n'en reste aucune, ne dis rien.")

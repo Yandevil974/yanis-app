@@ -23,7 +23,8 @@ data class YanisNotif(
     val postedAt: Long,
     val persistent: Boolean = false,
     val category: String = "",
-    val importance: Int = 0
+    val importance: Int = 0,
+    val summary: Boolean = false
 )
 
 /**
@@ -81,17 +82,21 @@ class YanisNotificationService : NotificationListenerService() {
                 YanisNotif(
                     sbn.key, sbn.packageName, label.uppercase(), title, text, sbn.postTime,
                     persistent = !sbn.isClearable,
-                    category = sbn.notification?.category.orEmpty(), importance = imp
+                    category = sbn.notification?.category.orEmpty(), importance = imp,
+                    summary = ((sbn.notification?.flags ?: 0) and Notification.FLAG_GROUP_SUMMARY) != 0
                 )
             }
             .sortedByDescending { it.postedAt }
-            .take(12)
-        Repo.notifications.value = list
+        Repo.comms.value = list.filter { Comms.isReal(it.pkg, it.category, it.persistent, it.summary) }
+        Repo.notifications.value = list.take(12)
     }
 
     object Repo {
         val notifications = MutableStateFlow<List<YanisNotif>>(emptyList())
         val stream: StateFlow<List<YanisNotif>> = notifications
+
+        /** Seulement les messages, mails et appels, pour l'écran d'entrée et l'accueil. */
+        val comms = MutableStateFlow<List<YanisNotif>>(emptyList())
 
         /**
          * Liste filtrée : si l'utilisateur a limité la surveillance à certaines
