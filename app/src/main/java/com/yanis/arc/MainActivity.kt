@@ -564,6 +564,8 @@ fun YanisApp(
     assistant.onClosePanels = {
         val wasOpen = commsOpen || appDrawer || shieldDashboard || zone != null ||
                 assistant.conversationOpen
+        val hadPage = com.yanis.arc.data.Pages.open.value != null
+        com.yanis.arc.data.Pages.open.value = null
         commsOpen = false
         appDrawer = false
         shieldDashboard = false
@@ -572,7 +574,7 @@ fun YanisApp(
         if (wasOpen) {
             // Recomposition naturelle : l'état Compose suffit.
         }
-        wasOpen
+        wasOpen || hadPage
     }
 
     DisposableEffect(Unit) { onDispose { assistant.dispose() } }
@@ -751,6 +753,7 @@ fun YanisApp(
     // Back : d'abord COMMS, puis le drawer, puis le dashboard SHIELD, puis le menu
     BackHandler(enabled = phase == Phase.HOLO) {
         when {
+            com.yanis.arc.data.Pages.open.value != null -> com.yanis.arc.data.Pages.open.value = null
             commsOpen -> commsOpen = false
             appDrawer -> appDrawer = false
             shieldDashboard -> closeShield()
@@ -870,6 +873,14 @@ fun YanisApp(
                         opening = opening
                     )
                 }
+            }
+
+            // Page comparative gardée sur le téléphone : au-dessus du réacteur, sous la console vocale.
+            val page by com.yanis.arc.data.Pages.open.collectAsState()
+            val pages by com.yanis.arc.data.Pages.all.collectAsState()
+            if (phase == Phase.HOLO) page?.let { shown ->
+                com.yanis.arc.ui.hud.PagePanel(shown, pages, onLink = { url -> com.yanis.arc.data.Pages.openUrl(ctx, url)?.let { speak(it) } },
+                    onPick = { com.yanis.arc.data.Pages.open.value = it }, modifier = Modifier.fillMaxSize())
             }
 
             // v17 — PANNEAU COMMS : vraies notifications du téléphone

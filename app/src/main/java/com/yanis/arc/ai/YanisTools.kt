@@ -410,8 +410,10 @@ object YanisTools {
         ToolSpec("alert_do", "Messages reçus et promesses : read (lit le dernier message, seulement si l'utilisateur le demande), pending (ce qui attend une réponse, promesses), done (réglé, pour who), mute (coupe ; scope who, app, day ou relances), unmute (scope relances).",
             JSONObject().put("action", enum(listOf("read", "pending", "done", "mute", "unmute"), "Action."))
                 .put("scope", enum(listOf("who", "app", "day", "relances"), "Avec mute ou unmute.")).put("who", str("Nom, avec done.")), listOf("action")),
-        ToolSpec("ask_claude", "Confie à Claude (dans Termux) une recherche longue ou une rédaction (ask), ou une question sur le code de YANIS, en lecture seule (code) ; la réponse arrive plus tard. follow (suite), detail, save, check.",
-            JSONObject().put("action", enum(listOf("ask", "code", "follow", "detail", "save", "check"), "Action.")).put("question", str("La demande complète, pour ask, code et follow.")), listOf("action")),
+        ToolSpec("ask_claude", "Confie à Claude (dans Termux) une recherche longue ou une rédaction (ask), ou une question sur le code de YANIS, en lecture seule (code) ; la réponse arrive plus tard. page : comparatif en tableau gardé sur le téléphone. follow (suite), detail, save, check.",
+            JSONObject().put("action", enum(listOf("ask", "page", "code", "follow", "detail", "save", "check"), "Action.")).put("question", str("La demande complète, pour ask, page, code et follow.")), listOf("action")),
+        ToolSpec("page_do", "Pages comparatives gardées sur le téléphone : open (which : sujet, vide pour la dernière), next, previous, list, read, prices et book (which : choix ; ouvre le site, ne réserve rien), close.",
+            JSONObject().put("action", enum(listOf("open", "next", "previous", "list", "read", "prices", "book", "close"), "Action.")).put("which", str("Page ou choix cité.")), listOf("action")),
         ToolSpec("project_do", "Projet d'appli en cours à l'atelier : status (où il en est), show, hide (écran du projet).",
             JSONObject().put("action", enum(listOf("status", "show", "hide"), "Action.")), listOf("action")),
         ToolSpec("task_do", "Tâches de fond, lecture ou recherche seulement : start (title, what, query), status, result, cancel, clear.",
@@ -501,6 +503,7 @@ object YanisTools {
         if (Regex("\\b(messages?|promis|promesses?|attend|attendent|relance|relances|relancer|avertis|previens|alertes?|c'est regle)\\b").containsMatchIn(norm))
             names.addAll(listOf("alert_do", "reply_notification"))
         if (Regex("\\b(claude|termux)\\b").containsMatchIn(norm)) names.add("ask_claude")
+        if (Regex("\\bpages?\\b").containsMatchIn(norm)) names.addAll(listOf("page_do", "ask_claude"))
         if (Regex("\\b(projets?|atelier)\\b").containsMatchIn(norm)) names.add("project_do")
         if (Regex("\\b(taches?|arriere[- ]plan|en meme temps|pendant ce temps|ou en es)\\b").containsMatchIn(norm)) names.add("task_do")
         if (Regex("\\b(briefing|quoi de neuf|ma journee)\\b").containsMatchIn(norm)) names.add("morning_brief")

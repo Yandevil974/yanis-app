@@ -26,6 +26,14 @@ class ClaudeTermuxTest {
         assertTrue(ClaudeTermux.parse(Raw(41, "", "curl: (22) 404", "")).say.contains("téléchargé"))
     }
 
+    @Test fun aPageComesBackAsATableAndASentence() {
+        val a = ClaudeTermux.arguments(false, page = true).toList()
+        assertEquals("WebSearch,WebFetch", a[a.indexOf("--tools") + 1]); assertTrue(a[a.indexOf("--append-system-prompt") + 1].contains("colonnes"))
+        val (say, detail) = ClaudeTermux.split("À DIRE : Marrakech est la moins chère.\n\nDÉTAIL :\n```json\n{\"colonnes\":[\"Lisbonne\",\"Marrakech\"],\"lignes\":[{\"nom\":\"Prix\",\"valeurs\":[\"9 €\",\"8 €\"]}]}\n```")
+        assertEquals("Marrakech est la moins chère.", say)
+        assertEquals(listOf("Lisbonne", "Marrakech"), com.yanis.arc.data.Pages.parse(detail, 1L)!!.columns)
+    }
+
     @Test fun readsTheAnswer() {
         val json = """{"type":"result","is_error":false,"result":"À DIRE : Le train est moins cher.\n\nDÉTAIL :\nTrain **40 €**, voir https://exemple.fr"}"""
         val r = ClaudeTermux.parse(Raw(0, "note\n$json\n", "", ""))

@@ -59,6 +59,7 @@ object GeminiTools {
     const val WHAT_HAPPENED = "what_happened"
     const val PROJECT_DO = "project_do"
     const val ASK_CLAUDE = "ask_claude"
+    const val PAGE_DO = "page_do"
     const val THINK_HARD = "think_hard"
     const val VOICE_MODEL = "voice_model"
     const val WATCH_ACCESS = "watch_access"
@@ -70,12 +71,12 @@ object GeminiTools {
         OPEN_APP, REMIND_AT, REMIND_IN, PREPARE_EMAIL, REMEMBER, FORGET, FORGET_CHAT, VOICE_MODEL, WATCH_ACCESS, CALL_CONTACT, PREPARE_SMS,
         NAVIGATE, PLAY_MUSIC, MEDIA_CONTROL, SET_VOLUME, FLASHLIGHT, SET_TIMER,
         SEND_SMS, CALL_NOW, REPLY_NOTIFICATION, CONFIRM_PENDING, MESSAGE_APP, APP_SEARCH, WEB_SITE,
-        SCREEN_CLICK, SCREEN_TYPE, SCREEN_NAV, HANDISPORT_RECORD, HANDISPORT_UNDO, SPORT_DO, PROJECT_DO, ASK_CLAUDE
+        SCREEN_CLICK, SCREEN_TYPE, SCREEN_NAV, HANDISPORT_RECORD, HANDISPORT_UNDO, SPORT_DO, PROJECT_DO, ASK_CLAUDE, PAGE_DO
     )
     fun isAction(name: String): Boolean = name in actions
 
     /** Outils dont le résultat est un texte venu de l'extérieur (page Web, notification, agenda). */
-    private val untrustedReaders = setOf(PROJECT_DO, ASK_CLAUDE, WEB_SEARCH, READ_NOTIFICATIONS, ALERT_DO, AGENDA_FREE, LEAVE_BY, MODE_DO, TASK_DO, NEXT_EVENTS, LOOK_SCREEN, LOOK_CAMERA, MORNING_BRIEF)
+    private val untrustedReaders = setOf(PROJECT_DO, ASK_CLAUDE, PAGE_DO, WEB_SEARCH, READ_NOTIFICATIONS, ALERT_DO, AGENDA_FREE, LEAVE_BY, MODE_DO, TASK_DO, NEXT_EVENTS, LOOK_SCREEN, LOOK_CAMERA, MORNING_BRIEF)
     fun readsUntrustedContent(name: String): Boolean = name in untrustedReaders
 
     /** Refuse de garder ce qui ressemble à un secret : mot de passe, code, numéro de carte. */
@@ -238,9 +239,12 @@ object GeminiTools {
                 Param("app", "STRING", "Appli concernée (send)", false),
                 Param("words", "STRING", "Ses mots exacts, complets, sans rien ajouter (send, answer)", false),
                 Param("summary", "STRING", "La demande en une phrase courte (send)", false))))
-        .put(tool(ASK_CLAUDE, "Confie un travail à Claude, installé dans Termux sur ce téléphone : recherche longue sur le Web, comparaison, rédaction, plan. Il travaille en arrière-plan, une à plusieurs minutes, puis sa réponse arrive toute seule. action = ask (nouvelle demande : question), code (il lit le code de YANIS pour répondre à une question précise sur toi : pourquoi tu fais ça, batterie, ajouter un connecteur : question), audit (analyse complète de YANIS, à confirmer car elle consomme beaucoup de quota : question), follow (suite de la dernière réponse : question), detail (relit la dernière réponse complète), save (l'enregistre dans Téléchargements), check (« Claude est bien relié ? »). Il ne voit ni les messages, ni les fichiers personnels, ni l'agenda.",
-            listOf(Param("action", "STRING", "ask, code, audit, follow, detail, save ou check", true),
-                Param("question", "STRING", "La demande complète de l'utilisateur, avec les éléments utiles déjà dits (ask, code, audit, follow)", false))))
+        .put(tool(ASK_CLAUDE, "Confie un travail à Claude, installé dans Termux sur ce téléphone : recherche longue sur le Web, comparaison, rédaction, plan. Il travaille en arrière-plan, une à plusieurs minutes, puis sa réponse arrive toute seule. action = ask (nouvelle demande : question), page (« fais-moi une page » : comparatif de voyages, hôtels, forfaits ou produits, en tableau gardé sur le téléphone et lisible sans Internet : question avec dates, budget et ville de départ s'il les a dits), code (il lit le code de YANIS pour répondre à une question précise sur toi : pourquoi tu fais ça, batterie, ajouter un connecteur : question), audit (analyse complète de YANIS, à confirmer car elle consomme beaucoup de quota : question), follow (suite de la dernière réponse : question), detail (relit la dernière réponse complète), save (l'enregistre dans Téléchargements), check (« Claude est bien relié ? »). Il ne voit ni les messages, ni les fichiers personnels, ni l'agenda.",
+            listOf(Param("action", "STRING", "ask, page, code, audit, follow, detail, save ou check", true),
+                Param("question", "STRING", "La demande complète de l'utilisateur, avec les éléments utiles déjà dits (ask, page, code, audit, follow)", false))))
+        .put(tool(PAGE_DO, "Pages comparatives gardées sur le téléphone, faites par Claude. action = open (ouvre ; which : sujet ou titre, vide pour la dernière), next, previous (page suivante, précédente), list (quelles pages), read (contenu, pour répondre à une question), prices (ouvre le site pour vérifier les prix d'un choix), book (ouvre le site de réservation d'un choix ; rien n'est réservé ni payé), close (« stop », « ferme la page »), delete (efface, après son oui). Pour en créer une : ask_claude avec page.",
+            listOf(Param("action", "STRING", "open, next, previous, list, read, prices, book, close ou delete", true),
+                Param("which", "STRING", "Page (open, read, delete) ou choix cité, par exemple Lisbonne (prices, book)", false))))
         .put(tool(THINK_HARD, "Réflexion approfondie, en arrière-plan, quand l'utilisateur demande de bien réfléchir (« réfléchis bien », « prends ton temps », « réfléchis à fond »). La réponse arrive ensuite toute seule. Sans accès au Web ni aux messages.",
             listOf(Param("question", "STRING", "La question complète, avec les éléments utiles déjà dits dans la conversation", true),
                 Param("level", "STRING", "medium (un peu), high (bien, par défaut) ou xhigh (à fond)", false))))
@@ -278,6 +282,8 @@ object GeminiTools {
         "TÂCHES DE FOND : quand l'utilisateur demande plusieurs choses à la suite (« fais-moi un résumé de mes messages, cherche un créneau de sport »), lance chacune avec task_do start, dis en une phrase que c'est lancé et laisse-le continuer. « Où en es-tu ? » = task_do status. Quand il veut les résultats = task_do result, lus tels quels, sans rien ajouter. « Annule » = task_do cancel, « efface tout » = task_do clear. Ne lance jamais en tâche un envoi, un appel ou une réponse : cela se fait seulement en direct, avec son accord à voix haute. " +
         "RACCROCHER : « coupe la communication », « raccroche », « mets-toi en veille », « au revoir » = end_conversation, tout de suite, sans rien dire avant ni demander confirmation. Ne dis jamais que tu ne peux pas couper. " +
         "PROJETS : quand il veut ajouter, corriger ou changer quelque chose dans une de ses applis (« dans Fitness, ajoute… », « change ton écran » pour YANIS lui-même) ou créer une appli (« crée-moi une appli pour… », app = nouvelle appli), utilise project_do avec action send. Si la demande est floue, pose d'abord une seule question. Tu es seulement le messager : garde ses mots, n'invente ni solution technique ni délai. Rien ne part avant son oui. « Où en est mon projet ? » = status, « montre-moi mon projet » ou « la maquette » = show, « cache le projet » = hide, « garde cette version » = keep, « annule le projet » = cancel. " +
+        "« Demande à l'atelier… » ou « nouvelle demande » = send, jamais status. Pour project_do et tout envoi, appelle l'outil d'abord, sans parler : lis ensuite le récapitulatif une seule fois, demande « Tu confirmes ? », puis tais-toi. Après son oui, dis seulement que c'est transmis. Son accord à une maquette = project_do avec answer : ne dis jamais « transmis » sans le résultat de l'outil. " +
+        "PAGES : « fais-moi une page » = ask_claude avec page, pour comparer des voyages ou autre chose ; demande en une seule question les dates, le budget ou la ville de départ s'ils manquent et comptent vraiment. « Ouvre les pages de voyage » = page_do open. Tu ouvres des sites, tu ne réserves ni ne paies jamais. " +
         "RÉFLEXION : quand il demande de bien réfléchir sans nommer Claude, appelle think_hard avec la question complète, dis en quelques mots que tu y réfléchis, sans répondre toi-même. La conclusion t'arrive ensuite dans un message [SYSTÈME] : dis-la alors. Ne lance pas think_hard s'il ne le demande pas. " +
         "FIN AUTOMATIQUE : le téléphone raccroche tout seul quand personne ne te parle. « Ne raccroche pas » ou « reste avec moi » suffit pour rester : le téléphone s'en charge, confirme en deux mots. " +
         "PANNE : pour « qu'est-ce qui s'est passé ? », « pourquoi tu ne répondais pas ? » ou « c'était quoi ce bug ? », appelle what_happened et dis la cause simplement ; n'invente jamais une cause. " +
@@ -351,7 +357,7 @@ class GeminiToolGuard {
  * [Outcome.later] est lancé sur le thread principal après la réponse parlée.
  */
 interface GeminiToolHost {
-    data class Outcome(val ok: Boolean, val message: String, val later: (() -> String?)? = null)
+    data class Outcome(val ok: Boolean, val message: String, val recap: String? = null, val later: (() -> String?)? = null)
     fun execute(name: String, args: JSONObject): Outcome
     /** Informations que l'utilisateur a demandé de retenir, ajoutées à la consigne au début de la session. */
     fun memoryNotes(): List<String> = emptyList()
@@ -363,6 +369,10 @@ interface GeminiToolHost {
     fun attachTextSink(sink: (String) -> Boolean) {}
     /** Une action attend un « oui », ou un travail est en cours : ne pas raccrocher. */
     fun busy(): Boolean = false
+    /** Un récapitulatif attend le « oui » de l'utilisateur. */
+    fun waitingForYes(): Boolean = false
+    /** Le téléphone vient d'exécuter une action confirmée. */
+    fun actedRecently(): Boolean = false
     /** Silence accepté avant de raccrocher tout seul. */
     fun idleLimitMs(): Long = IdleHangUp.NORMAL_MS
     /** Ce que l'utilisateur vient de dire (transcription). Sert à vérifier un « oui » côté téléphone. */

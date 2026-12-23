@@ -73,7 +73,9 @@ class ToolBridge(
 
     private fun sharedTool(name: String, args: JSONObject): ActionResult {
         val out = shared.execute(name, args)
-        val spoken = SpokenClean.of(out.message)
+        // Le moteur de secours lit le résultat tel quel : les consignes destinées à Gemini n'en font pas partie.
+        val spoken = SpokenClean.of(if (name == "page_do" || name == "project_do") out.message.replace(Regex(" (Dis-le|S'il demandait).*"), "") else out.message)
+        if (name == "page_do" && out.ok) out.later?.let { open -> android.os.Handler(android.os.Looper.getMainLooper()).post { open() } }
         val action = args.optString("action")
         val info = when (name) {
             "mode_do" -> action == "here"
@@ -101,7 +103,7 @@ class ToolBridge(
         "forget_chat" -> ActionResult.done(com.yanis.arc.data.ConversationLog.clear(context), "fil effacé", verified = true)
         "project_do" -> if (args.optString("action") in setOf("status", "show", "hide")) sharedTool(name, args)
             else ActionResult.failed("Avec le moteur de secours, je peux seulement dire où en est ton projet. Pour envoyer une demande, parle-moi avec Gemini.", "project_do")
-        "ask_claude", "agenda_free", "meal_plan", "leave_by", "mode_do", "alert_do", "task_do", "morning_brief", "what_happened", "watch_access" -> sharedTool(name, args)
+        "ask_claude", "page_do", "agenda_free", "meal_plan", "leave_by", "mode_do", "alert_do", "task_do", "morning_brief", "what_happened", "watch_access" -> sharedTool(name, args)
 
         "open_app" -> controller.openApp(args.optString("app", ""))
         "list_apps" -> controller.listApps()

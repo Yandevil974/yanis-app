@@ -78,6 +78,9 @@ class GeminiLiveSession(
     private var spoke = false
     private var muted = false
     private var singleLaunch = false
+    /** Une demande a vraiment été traitée par l'atelier depuis la dernière phrase ; et une seule correction par minute. */
+    private var projectActed = false
+    private var correctedAt = -60_000L
 
     data class Diagnostics(
         val interruptions: Int, val queuedMs: Long, val maxAudioGapMs: Long,
@@ -197,7 +200,12 @@ class GeminiLiveSession(
                 }
                 if (pendingLaunch != null) heardSinceLaunch.append(' ').append(event.inputText)
                 if (!hush) said.append(event.outputText)
-                if (event.turnComplete || event.interrupted) flushTurn()
+                if (event.turnComplete && tools != null && !projectActed && !stall.toolRunning && SayOnce.claimsSent(said.toString()) &&
+                    tools?.actedRecently() != true && clock - correctedAt > 60_000L) {
+                    correctedAt = clock
+                    connection?.sendText(SayOnce.NOT_SENT)
+                }
+                if (event.turnComplete || event.interrupted) { if (heard.isNotBlank()) projectActed = false; flushTurn() }
                 if (event.toolCalls.isNotEmpty()) muted = false // une autre étape : elle a droit à sa réponse
                 for (call in event.toolCalls) runTool(id, call)
                 if (event.turnComplete) {
@@ -270,6 +278,11 @@ class GeminiLiveSession(
         val real = GeminiTools.resolve(call.name, call.args)
         stall.toolStarted()
         if (real.error != null) { reply(call, false, real.error, real.name); return }
+        if (host != null && !guard.allows(real.name) && host.waitingForYes()) {
+            // Rappel du même outil dans le même tour : le récapitulatif est déjà lu, il attend le « oui ».
+            reply(call, true, "Une demande attend déjà son oui. Ne relis rien, n'ajoute rien, attends sa réponse.", real.name, false)
+            return
+        }
         if (host == null || !guard.allows(real.name)) {
             reply(call, false, "Action non lancée : demande à l'utilisateur de la redire dans une nouvelle phrase.", real.name)
             return
@@ -326,6 +339,8 @@ class GeminiLiveSession(
                 val quiet = SayOnce.mute(real.name, outcome.ok, spoke, heard.toString())
                 if (quiet) muted = true
                 if (later != null) singleLaunch = SayOnce.single(heard.toString())
+                if (outcome.ok && (real.name == GeminiTools.PROJECT_DO || real.name == GeminiTools.CONFIRM_PENDING)) projectActed = true
+                if (outcome.recap != null && SayOnce.covers(said.toString(), outcome.recap)) { reply(call, true, SayOnce.ASK_ONLY, real.name); return@post }
                 reply(call, outcome.ok, outcome.message + (if (announced) SayOnce.ALREADY else ""), real.name, later == null && !quiet)
             }
         }

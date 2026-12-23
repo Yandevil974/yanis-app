@@ -14,7 +14,7 @@ class BrainToolGuard {
 
     companion object {
         val readers = setOf("read_notifications", "live_web_answer", "calendar_next", "alert_do", "agenda_free",
-            "leave_by", "mode_do", "task_do", "project_do", "ask_claude", "morning_brief")
+            "leave_by", "mode_do", "task_do", "project_do", "ask_claude", "page_do", "morning_brief")
         val harmless = setOf("get_weather", "device_status", "sport_status", "meal_plan", "list_reminders", "list_notes",
             "list_routines", "routine_status", "timer_status", "stopwatch_status", "journal_today", "recall_preferences",
             "handisport_query", "list_apps", "recent_apps", "explain_limitation")
@@ -61,6 +61,10 @@ object QuickIntents {
         r("ou en est (mon|le) projet|(mon|le) projet en est ou|qu'est[- ]ce qui bloque") to listOf(Cmd("project_do", mapOf("action" to "status"))),
         r("(montre|affiche)([- ]moi)? (mon|le) projet") to listOf(Cmd("project_do", mapOf("action" to "show"))),
         r("cache (mon|le) projet") to listOf(Cmd("project_do", mapOf("action" to "hide"))),
+        r("(ouvre|montre|affiche)([- ]moi)? (la|les|ma|mes) (derniere )?pages?( de voyages?)?") to listOf(Cmd("page_do", mapOf("action" to "open"))),
+        r("page suivante") to listOf(Cmd("page_do", mapOf("action" to "next"))),
+        r("page precedente") to listOf(Cmd("page_do", mapOf("action" to "previous"))),
+        r("(ferme|cache|quitte) (la|les|cette) pages?") to listOf(Cmd("page_do", mapOf("action" to "close"))),
         r("efface tout|efface (toutes )?(les|mes|tes) taches") to listOf(Cmd("task_do", mapOf("action" to "clear"))),
         r("(donne|dis)[- ]moi (les|tes) resultats( des taches)?") to listOf(Cmd("task_do", mapOf("action" to "result"))),
         r("(ne )?me relance plus|arrete de me relancer") to listOf(Cmd("alert_do", mapOf("action" to "mute", "scope" to "relances"))),
