@@ -14,7 +14,7 @@ class BrainToolGuard {
 
     companion object {
         val readers = setOf("read_notifications", "live_web_answer", "calendar_next", "alert_do", "agenda_free",
-            "leave_by", "mode_do", "task_do", "project_do", "morning_brief")
+            "leave_by", "mode_do", "task_do", "project_do", "ask_claude", "morning_brief")
         val harmless = setOf("get_weather", "device_status", "sport_status", "meal_plan", "list_reminders", "list_notes",
             "list_routines", "routine_status", "timer_status", "stopwatch_status", "journal_today", "recall_preferences",
             "handisport_query", "list_apps", "recent_apps", "explain_limitation")

@@ -54,10 +54,13 @@
         tools:ignore="ProtectedPermissions" />
     <!-- Pont sécurisé par signature vers Yanis Handisport (com.yanis.handisport) -->
     <uses-permission android:name="com.yanis.handisport.permission.BRIDGE" />
+    <!-- Claude Code dans Termux : accordée à la voix, au premier usage, révocable dans Android -->
+    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
 
     <!-- Reconnaissance vocale : sans cette déclaration, Android 11+ ne voit pas
          le service de reconnaissance installé et SpeechRecognizer échoue. -->
     <queries>
+        <package android:name="com.termux" />
         <package android:name="com.yanis.handisport" />
         <package android:name="app.yanis.fitness.evolution" />
         <provider android:authorities="app.yanis.fitness.evolution.bridge" />
@@ -229,6 +232,10 @@
 
         <receiver
             android:name=".briefing.SportReminderReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".control.ClaudeTermuxReceiver"
             android:exported="false" />
 
         <receiver

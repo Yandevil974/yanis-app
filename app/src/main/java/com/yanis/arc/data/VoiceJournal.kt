@@ -34,6 +34,7 @@ object VoiceJournal {
         "send_sms", "call_now", "confirm_pending" -> "l'envoi ou l'appel"
         "screen_read", "screen_click", "screen_type", "screen_nav", "look_screen", "current_app" -> "la lecture de l'écran"
         "project_do" -> "l'atelier des projets"
+        "ask_claude" -> "Claude dans Termux"
         "think_hard" -> "la réflexion approfondie"
         "look_camera" -> "l'appareil photo"
         "morning_brief" -> "le briefing"

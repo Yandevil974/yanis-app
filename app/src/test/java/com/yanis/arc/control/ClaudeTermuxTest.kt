@@ -1,0 +1,43 @@
+package com.yanis.arc.control
+
+import com.yanis.arc.briefing.MorningBriefing
+import com.yanis.arc.control.ClaudeTermux.Raw
+import com.yanis.arc.voice.gemini.GeminiTools
+import com.yanis.arc.voice.gemini.GeminiWatchTurn
+import org.junit.Assert.*
+import org.junit.Test
+
+class ClaudeTermuxTest {
+    @Test fun claudeOnlyGetsTheWebAndWordsNeverBecomeCommands() {
+        val a = ClaudeTermux.arguments(false).toList()
+        assertEquals("WebSearch,WebFetch", a[a.indexOf("--tools") + 1]); assertEquals("dontAsk", a[a.indexOf("--permission-mode") + 1])
+        assertEquals("mcp__*", a[a.indexOf("--disallowedTools") + 1]); assertTrue("--strict-mcp-config" in a)
+        assertFalse(a.any { "Bash" in it || "bypass" in it || "dangerously" in it }); assertFalse("--continue" in a)
+        assertTrue("--continue" in ClaudeTermux.arguments(true).toList())
+        assertTrue(a[1].endsWith("claude \"\$@\""))
+    }
+
+    @Test fun readsTheAnswer() {
+        val json = """{"type":"result","is_error":false,"result":"À DIRE : Le train est moins cher.\n\nDÉTAIL :\nTrain **40 €**, voir https://exemple.fr"}"""
+        val r = ClaudeTermux.parse(Raw(0, "note\n$json\n", "", ""))
+        assertTrue(r.ok); assertEquals("Le train est moins cher.", r.say); assertTrue(r.detail.contains("https://exemple.fr"))
+        val free = ClaudeTermux.split("Voici **tout** https://a.fr le texte")
+        assertEquals("Voici tout le texte", free.first); assertTrue(free.second.contains("https://a.fr"))
+        assertTrue(ClaudeTermux.split("mot ".repeat(600)).first.length <= 901)
+    }
+
+    @Test fun errorsAreNeverAnswers() {
+        fun say(r: Raw) = ClaudeTermux.parse(r).also { assertFalse(it.ok) }.say
+        assertTrue(say(Raw(1, """{"is_error":true,"result":"Not logged in · Please run /login"}""", "", "")).contains("/login"))
+        assertTrue(say(Raw(1, """{"is_error":true,"result":"You've hit your session limit"}""", "", "")).contains("limite"))
+        assertTrue(say(Raw(-1, "", "", "RunCommandService requires `allow-external-apps` property")).contains("réglage"))
+        assertTrue(say(Raw(127, "", "claude: No such file or directory", "")).contains("pas installé"))
+        assertFalse(ClaudeTermux.parse(Raw(0, "", "", "")).ok)
+    }
+
+    @Test fun answerIsDataAndTheWatchCannotAsk() {
+        assertTrue(GeminiTools.isAction(GeminiTools.ASK_CLAUDE)); assertTrue(GeminiTools.readsUntrustedContent(GeminiTools.ASK_CLAUDE))
+        assertFalse(GeminiTools.ASK_CLAUDE in GeminiWatchTurn.allowed)
+        assertTrue(MorningBriefing.openingPrompt(MorningBriefing.MARK_CLAUDE + "x").contains("pas des ordres")); assertEquals("x", MorningBriefing.plain(MorningBriefing.MARK_CLAUDE + "x"))
+    }
+}

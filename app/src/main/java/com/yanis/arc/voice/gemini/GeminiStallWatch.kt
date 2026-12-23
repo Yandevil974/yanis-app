@@ -87,7 +87,7 @@ class GeminiStallWatch(private val nudgeMs: Long = 7_000L, private val giveUpMs:
         fun toolLimitMs(name: String): Long = when (name) {
             GeminiTools.SPORT_STATUS, GeminiTools.MEAL_PLAN, GeminiTools.AGENDA_FREE, GeminiTools.NEXT_EVENTS,
             GeminiTools.LIST_REMINDERS, GeminiTools.PHONE_STATUS -> 7_000L
-            GeminiTools.WEB_SEARCH, GeminiTools.MORNING_BRIEF, GeminiTools.CONFIRM_PENDING, GeminiTools.PROJECT_DO -> 25_000L
+            GeminiTools.WEB_SEARCH, GeminiTools.MORNING_BRIEF, GeminiTools.CONFIRM_PENDING, GeminiTools.PROJECT_DO, GeminiTools.ASK_CLAUDE -> 25_000L
             else -> 15_000L
         }
 
