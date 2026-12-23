@@ -23,6 +23,12 @@ object ProactivePrefs {
     }
     fun clearHome(ctx: Context) { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("home_lat").remove("home_lng").apply() }
 
+    /** Salle de sport, retenue à la voix sur place. */
+    fun gym(ctx: Context): Home? = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("gym", null)?.split(';')?.mapNotNull { it.toDoubleOrNull() }
+        ?.takeIf { it.size == 2 }?.let { Home(it[0], it[1], 150f) }
+    fun setGym(ctx: Context, lat: Double, lng: Double) { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("gym", "$lat;$lng").apply() }
+    fun clearGym(ctx: Context) { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("gym").apply() }
+
     /** Noms des contacts prioritaires, séparés par des virgules. */
     fun priorityNames(ctx: Context): List<String> =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("priority", "").orEmpty()

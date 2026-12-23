@@ -101,6 +101,7 @@ object VoiceJournal {
 
     @Synchronized private fun write(e: Event, now: Boolean) {
         val ctx = app ?: return
+        if (e.kind in problems || e.kind == Kind.START || e.kind == Kind.TOOL_OK) runCatching { WeekStats.note(ctx, e.kind.name, e.detail, e.ms) }
         runCatching {
             val edit = prefs(ctx).edit().putString("events", toJson((load(ctx) + e).sortedBy { it.at }.takeLast(KEEP)))
             if (now) edit.commit() else edit.apply()

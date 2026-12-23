@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import com.yanis.arc.data.Gestures
 import com.yanis.arc.voice.gemini.GeminiScreenRules
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
@@ -32,6 +33,22 @@ class YanisControlService : AccessibilityService() {
         fun type(text: String): Result = active?.onMain { it.typeInto(text) } ?: Result(false, "Le contrôle de l'écran n'est pas activé.")
         fun nav(action: String): Result = active?.onMain { it.navigate(action) } ?: Result(false, "Le contrôle de l'écran n'est pas activé.")
         fun foregroundPackage(): String? = active?.onMain { it.rootInActiveWindow?.packageName?.toString() }
+        // ---- Gestes appris : les appuis ne sont écoutés que pendant l'apprentissage demandé à voix haute.
+        @Volatile private var learned: List<Gestures.Step>? = null
+        private var learnUntil = 0L
+        fun learning(): Boolean = learned != null && System.currentTimeMillis() < learnUntil
+        fun startLearning(): Boolean {
+            val s = active ?: return false
+            learned = emptyList(); learnUntil = System.currentTimeMillis() + 5 * 60_000L
+            s.listen(true)
+            return true
+        }
+        fun stopLearning(): List<Gestures.Step> = learned.orEmpty().also { learned = null; active?.listen(false) }
+        fun perform(step: Gestures.Step): Result = active?.onMain { it.performStep(step) } ?: Result(false, "Le contrôle de l'écran n'est pas activé.")
+        fun launch(pkg: String): Boolean = active?.onMain { s ->
+            if (GeminiScreenRules.isBlockedPackage(pkg)) false
+            else runCatching { s.startActivity(s.packageManager.getLaunchIntentForPackage(pkg)!!.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+        } == true
         /** Capture JPEG réduite, ou null (appli protégée, Android trop ancien, refus). */
         fun screenshot(): ByteArray? = active?.captureJpeg()
     }
@@ -39,7 +56,92 @@ class YanisControlService : AccessibilityService() {
     private val main = Handler(Looper.getMainLooper())
 
     override fun onServiceConnected() { super.onServiceConnected(); active = this }
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        val e = event ?: return
+        if (learned == null) return
+        if (!learning()) { listen(false); return } // cinq minutes au plus
+        val pkg = e.packageName?.toString().orEmpty()
+        if (GeminiScreenRules.isBlockedPackage(pkg) || pkg.startsWith("com.android.systemui") || "launcher" in pkg || "inputmethod" in pkg || "honeyboard" in pkg) return
+        val n = e.source
+        if (n?.isPassword == true || e.isPassword) return
+        val id = n?.viewIdResourceName.orEmpty()
+        val step = when (e.eventType) {
+            AccessibilityEvent.TYPE_VIEW_CLICKED -> {
+                val name = (n?.let { deepLabel(it) }.orEmpty()).ifEmpty { GeminiScreenRules.clean(e.contentDescription?.toString() ?: e.text.joinToString(" ")) }
+                val same = matches(id, name)
+                val at = same.indexOfFirst { it == n }
+                Gestures.Step(pkg, Gestures.Kind.CLICK, name, id, index = at.coerceAtLeast(0), count = same.size.coerceAtLeast(1))
+            }
+            AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> {
+                val text = e.text.joinToString(" ").take(200)
+                if (text.isBlank() || id.isEmpty() || com.yanis.arc.voice.gemini.GeminiTools.looksSecret(text)) return
+                Gestures.Step(pkg, Gestures.Kind.TYPE, "", id, text)
+            }
+            else -> return
+        }
+        learned = Gestures.add(learned.orEmpty(), step)
+    }
+
+    private fun listen(on: Boolean) {
+        runCatching {
+            serviceInfo = serviceInfo.apply {
+                eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
+                    (if (on) AccessibilityEvent.TYPE_VIEW_CLICKED or AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED else 0)
+            }
+        }
+    }
+
+    /** Texte du bouton, ou du premier texte qu'il contient. */
+    private fun deepLabel(n: AccessibilityNodeInfo, depth: Int = 0): String {
+        val own = label(n)
+        if (own.isNotEmpty() || depth > 4) return own
+        for (i in 0 until n.childCount) n.getChild(i)?.let { c -> deepLabel(c, depth + 1).takeIf { it.isNotEmpty() }?.let { return it } }
+        return ""
+    }
+
+    private fun matches(id: String, name: String): List<AccessibilityNodeInfo> {
+        val root = rootInActiveWindow ?: return emptyList()
+        if (id.isNotEmpty()) {
+            val all = runCatching { root.findAccessibilityNodeInfosByViewId(id) }.getOrNull().orEmpty().filter { it.isVisibleToUser }
+            val named = all.filter { name.isNotEmpty() && deepLabel(it).equals(name, true) }
+            if (named.isNotEmpty()) return named
+            if (all.size == 1 || name.isEmpty()) return all
+        }
+        if (name.isEmpty()) return emptyList()
+        val out = ArrayList<AccessibilityNodeInfo>()
+        var visited = 0
+        fun walk(n: AccessibilityNodeInfo?) {
+            if (n == null || visited++ > 800) return
+            if (n.isClickable && n.isVisibleToUser && deepLabel(n).equals(name, true)) out.add(n)
+            else for (i in 0 until n.childCount) walk(n.getChild(i))
+        }
+        walk(root)
+        return out
+    }
+
+    private fun performStep(s: Gestures.Step): Result {
+        val pkg = rootInActiveWindow?.packageName?.toString()
+        if (pkg != s.pkg || GeminiScreenRules.isBlockedPackage(pkg)) return Result(false, "Écran différent.")
+        val list = matches(s.id, s.label)
+        val n = when {
+            list.size == 1 -> list[0]
+            list.size > 1 && list.size == s.count -> list.getOrNull(s.index)
+            else -> null
+        } ?: return Result(false, "Introuvable.")
+        if (n.isPassword) return Result(false, "Champ protégé.")
+        if (s.kind == Gestures.Kind.TYPE) {
+            val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, s.text) }
+            return Result(n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args), "Texte.")
+        }
+        // Le bouton d'aujourd'hui peut avoir changé de sens depuis l'apprentissage : on revérifie avant d'appuyer.
+        val now = deepLabel(n)
+        if (Gestures.isFinal(now, n.viewIdResourceName.orEmpty())) return Result(false, "STOP " + now.ifEmpty { "ce bouton" })
+        var c: AccessibilityNodeInfo? = n
+        var depth = 0
+        while (c != null && !c.isClickable && depth++ < 6) c = c.parent
+        return Result(c?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true, "Appui.")
+    }
+
     override fun onInterrupt() {}
     override fun onDestroy() { if (active === this) active = null; super.onDestroy() }
 

@@ -138,8 +138,14 @@ class YanisAssistant(
     private var geminiPending = false
     private var geminiBlockedUntil = 0L
 
+    /** Sans Internet, la voix Gemini ne peut pas répondre : le téléphone comprend seul les commandes simples. */
+    private fun online(): Boolean = runCatching {
+        val cm = activity.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    }.getOrDefault(true)
+
     private fun geminiKey(): String? =
-        if (System.currentTimeMillis() < geminiBlockedUntil) null
+        if (System.currentTimeMillis() < geminiBlockedUntil || !online()) null
         else com.yanis.arc.voice.gemini.GeminiRelayStore.loadApiKey(activity)
 
     /** Phrase du téléphone que Gemini doit dire dès l'ouverture (briefing), consommée au démarrage. */
@@ -429,7 +435,8 @@ class YanisAssistant(
         if (!geminiActive && !busy && (state == AssistantState.IDLE || state == AssistantState.ERROR) && geminiKey() != null) {
             startGemini(); return
         }
-        if (!geminiActive && geminiKey() == null) {
+        val offline = !online()
+        if (!geminiActive && !offline && geminiKey() == null) {
             // Plus de bascule silencieuse : dire pourquoi la voix Gemini n'est pas utilisée.
             errorText = if (com.yanis.arc.voice.gemini.GeminiRelayStore.hasStoredKey(activity))
                 "Clé Gemini illisible sur ce téléphone : ressaisis-la dans les réglages. Voix classique utilisée en attendant."
@@ -454,7 +461,8 @@ class YanisAssistant(
         // v56 : on retient si une musique joue, pour pouvoir la relancer.
         AudioGuard.capture(activity)
         setState(AssistantState.LISTENING)
-        voice.start()
+        if (offline) engineLabel = "SANS INTERNET"
+        voice.start(preferOffline = offline)
     }
 
     /** Appelé si l'utilisateur refuse le micro. */

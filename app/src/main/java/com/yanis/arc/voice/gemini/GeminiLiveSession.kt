@@ -11,6 +11,10 @@ class GeminiLiveSession(
     private val onState: (State, String?) -> Unit
 ) {
     enum class State { IDLE, CONNECTING, LISTENING, ERROR }
+    companion object {
+        /** En tête d'un résultat privé (courrier) : la réponse n'est pas gardée dans le fil des conversations. */
+        const val PRIVATE = "[PRIVÉ]"
+    }
 
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var generation = 0L
@@ -467,7 +471,8 @@ class GeminiLiveSession(
         if (attempt < 40 && ((audio?.queuedMilliseconds() ?: 0L) > 0L || stall.toolRunning)) {
             main.postDelayed({ deliverWhenQuiet(id, text, attempt + 1, done) }, 300L); return
         }
-        done(connection?.sendText(text) == true)
+        if (text.startsWith(PRIVATE)) privateTurns = 2
+        done(connection?.sendText(text.removePrefix(PRIVATE)) == true)
     }
 
     private fun hangUp(why: String = "") {

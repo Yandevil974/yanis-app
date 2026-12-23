@@ -20,6 +20,19 @@ import com.yanis.arc.data.ProactivePrefs
 object ProactiveHome {
     private const val REQ = 7401
     private const val PREFS = "yanis_proactive_state"
+    const val GYM = "gym"
+
+    /** Arrivée à la salle : propose la séance prévue, au plus toutes les quatre heures. Hors du fil principal. */
+    fun arriveGym(app: Context) {
+        val p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (!allowedAgain(p.getLong("last_gym", 0L), now) || ProactivePrefs.sportQuietDay(app) == com.yanis.arc.control.SportBridge.todayKey()) return
+        val s = (com.yanis.arc.control.SportBridge.fetch(app) as? com.yanis.arc.control.SportBridge.Fetch.Ok)?.summary ?: return
+        val plan = s.takeIf { it.ready && !it.isStale(com.yanis.arc.control.SportBridge.todayKey()) && !it.workoutActive }?.plannedToday?.firstOrNull() ?: return
+        p.edit().putLong("last_gym", now).apply()
+        val text = "Tu es à la salle. Séance prévue : ${plan.name}. On la lance ?"
+        MorningBriefing.postVoice(app, "yanis_sport_voice", "Sport et repas (lus à voix haute)", 7462, 7463, "YANIS — tu es à la salle", text, MorningBriefing.MARK_SPORT + text, wake = false)
+    }
 
     fun hasBackgroundLocation(ctx: Context): Boolean =
         android.os.Build.VERSION.SDK_INT < 29 ||
@@ -34,26 +47,28 @@ object ProactiveHome {
     @SuppressLint("MissingPermission")
     fun register(ctx: Context): String {
         val app = ctx.applicationContext
-        if (!ProactivePrefs.enabled(app)) return "L'IA proactive est coupée."
-        val home = ProactivePrefs.home(app) ?: return "Définis d'abord la maison."
+        val home = if (ProactivePrefs.enabled(app)) ProactivePrefs.home(app) else null
+        val gym = ProactivePrefs.gym(app)
+        if (home == null && gym == null) return if (!ProactivePrefs.enabled(app)) "L'IA proactive est coupée." else "Définis d'abord la maison."
         if (ContextCompat.checkSelfPermission(app, android.Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)
             return "Il manque l'autorisation de position."
         if (!hasBackgroundLocation(app)) return "Il manque l'autorisation « Toujours » pour la position : Android ne préviendra pas YANIS sinon."
         return try {
-            val fence = Geofence.Builder().setRequestId("home")
-                .setCircularRegion(home.lat, home.lng, home.radiusM)
-                .setExpirationDuration(Geofence.NEVER_EXPIRE)
-                .setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER).build()
-            val req = GeofencingRequest.Builder().setInitialTrigger(0).addGeofence(fence).build()
+            val fences = listOfNotNull(home?.let { "home" to it }, gym?.let { GYM to it }).map { (id, z) ->
+                Geofence.Builder().setRequestId(id).setCircularRegion(z.lat, z.lng, z.radiusM)
+                    .setExpirationDuration(Geofence.NEVER_EXPIRE)
+                    .setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER).build()
+            }
+            val req = GeofencingRequest.Builder().setInitialTrigger(0).addGeofences(fences).build()
             LocationServices.getGeofencingClient(app).addGeofences(req, pending(app))
-            "Zone de la maison surveillée (${home.radiusM.toInt()} m)."
+            if (home != null) "Zone de la maison surveillée (${home.radiusM.toInt()} m)." else "Zone de la salle surveillée."
         } catch (e: Exception) {
             "Impossible de surveiller la zone : ${e.javaClass.simpleName}."
         }
     }
 
     fun unregister(ctx: Context) {
-        runCatching { LocationServices.getGeofencingClient(ctx.applicationContext).removeGeofences(pending(ctx.applicationContext)) }
+        runCatching { LocationServices.getGeofencingClient(ctx.applicationContext).removeGeofences(listOf("home")) }
     }
 
     /** Au plus une proposition toutes les 4 heures. */
@@ -76,6 +91,12 @@ class HomeArrivalReceiver : BroadcastReceiver() {
         val app = context.applicationContext
         val ev = runCatching { GeofencingEvent.fromIntent(intent ?: return) }.getOrNull() ?: return
         if (ev.hasError() || ev.geofenceTransition != Geofence.GEOFENCE_TRANSITION_ENTER) return
+        val ids = ev.triggeringGeofences.orEmpty().map { it.requestId }
+        if (ProactiveHome.GYM in ids) {
+            val a = goAsync()
+            Thread { try { ProactiveHome.arriveGym(app) } catch (_: Exception) {} finally { a.finish() } }.start()
+            return
+        }
         if (!ProactivePrefs.enabled(app)) return
         val now = System.currentTimeMillis()
         if (!ProactiveHome.shouldNotify(app, now)) return

@@ -412,6 +412,10 @@ object YanisTools {
                 .put("scope", enum(listOf("who", "app", "day", "relances"), "Avec mute ou unmute.")).put("who", str("Nom, avec done.")), listOf("action")),
         ToolSpec("ask_claude", "Confie à Claude (dans Termux) une recherche longue ou une rédaction (ask), ou une question sur le code de YANIS, en lecture seule (code) ; la réponse arrive plus tard. page : comparatif en tableau gardé sur le téléphone. follow (suite), detail, save, check.",
             JSONObject().put("action", enum(listOf("ask", "page", "code", "follow", "detail", "save", "check"), "Action.")).put("question", str("La demande complète, pour ask, page, code et follow.")), listOf("action")),
+        ToolSpec("life_do", "Mémoire datée de sa vie : add (text, days_ago), find (text = sujet ; agenda passé et promesses compris).",
+            JSONObject().put("action", enum(listOf("add", "find"), "Action.")).put("text", str("Fait ou sujet.")).put("days_ago", JSONObject().put("type", "integer").put("description", "Il y a combien de jours.")), listOf("action", "text")),
+        ToolSpec("place_do", "find_car : où la voiture est garée.", JSONObject().put("action", enum(listOf("find_car"), "Action.")), listOf("action")),
+        ToolSpec("gesture_do", "Gestes appris dans les applis : run (name), list.", JSONObject().put("action", enum(listOf("run", "list"), "Action.")).put("name", str("Nom du geste.")), listOf("action")),
         ToolSpec("page_do", "Pages comparatives gardées sur le téléphone : open (which : sujet, vide pour la dernière), next, previous, list, read, prices et book (which : choix ; ouvre le site, ne réserve rien), close.",
             JSONObject().put("action", enum(listOf("open", "next", "previous", "list", "read", "prices", "book", "close"), "Action.")).put("which", str("Page ou choix cité.")), listOf("action")),
         ToolSpec("project_do", "Projet d'appli en cours à l'atelier : status (où il en est), show, hide (écran du projet).",
@@ -504,6 +508,9 @@ object YanisTools {
             names.addAll(listOf("alert_do", "reply_notification"))
         if (Regex("\\b(claude|termux)\\b").containsMatchIn(norm)) names.add("ask_claude")
         if (Regex("\\bpages?\\b").containsMatchIn(norm)) names.addAll(listOf("page_do", "ask_claude"))
+        if (Regex("\\b(c'etait quand|dernier|derniere|promis|souvenir|retiens)\\b").containsMatchIn(norm)) names.add("life_do")
+        if (Regex("\\b(gestes?|habituelle?)\\b").containsMatchIn(norm)) names.add("gesture_do")
+        if (Regex("\\b(garee?|ma voiture)\\b").containsMatchIn(norm)) names.add("place_do")
         if (Regex("\\b(projets?|atelier)\\b").containsMatchIn(norm)) names.add("project_do")
         if (Regex("\\b(taches?|arriere[- ]plan|en meme temps|pendant ce temps|ou en es)\\b").containsMatchIn(norm)) names.add("task_do")
         if (Regex("\\b(briefing|quoi de neuf|ma journee)\\b").containsMatchIn(norm)) names.add("morning_brief")

@@ -103,7 +103,7 @@ class ToolBridge(
         "forget_chat" -> ActionResult.done(com.yanis.arc.data.ConversationLog.clear(context), "fil effacé", verified = true)
         "project_do" -> if (args.optString("action") in setOf("status", "show", "hide")) sharedTool(name, args)
             else ActionResult.failed("Avec le moteur de secours, je peux seulement dire où en est ton projet. Pour envoyer une demande, parle-moi avec Gemini.", "project_do")
-        "ask_claude", "page_do", "agenda_free", "meal_plan", "leave_by", "mode_do", "alert_do", "task_do", "morning_brief", "what_happened", "watch_access" -> sharedTool(name, args)
+        "ask_claude", "page_do", "life_do", "place_do", "gesture_do", "agenda_free", "meal_plan", "leave_by", "mode_do", "alert_do", "task_do", "morning_brief", "what_happened", "watch_access" -> sharedTool(name, args)
 
         "open_app" -> controller.openApp(args.optString("app", ""))
         "list_apps" -> controller.listApps()

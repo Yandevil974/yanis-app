@@ -14,7 +14,7 @@ class BrainToolGuard {
 
     companion object {
         val readers = setOf("read_notifications", "live_web_answer", "calendar_next", "alert_do", "agenda_free",
-            "leave_by", "mode_do", "task_do", "project_do", "ask_claude", "page_do", "morning_brief")
+            "leave_by", "mode_do", "task_do", "project_do", "ask_claude", "page_do", "life_do", "morning_brief")
         val harmless = setOf("get_weather", "device_status", "sport_status", "meal_plan", "list_reminders", "list_notes",
             "list_routines", "routine_status", "timer_status", "stopwatch_status", "journal_today", "recall_preferences",
             "handisport_query", "list_apps", "recent_apps", "explain_limitation")
@@ -63,6 +63,7 @@ object QuickIntents {
         r("(montre|affiche)([- ]moi)? (mon|le) projet") to listOf(Cmd("project_do", mapOf("action" to "show"))),
         r("cache (mon|le) projet") to listOf(Cmd("project_do", mapOf("action" to "hide"))),
         r("(ouvre|montre|affiche)([- ]moi)? (la|les|ma|mes) (derniere )?pages?( de voyages?)?") to listOf(Cmd("page_do", mapOf("action" to "open"))),
+        r("(ou est|ou j'ai gare|c'est ou) (garee )?ma voiture") to listOf(Cmd("place_do", mapOf("action" to "find_car"))),
         r("page suivante") to listOf(Cmd("page_do", mapOf("action" to "next"))),
         r("page precedente") to listOf(Cmd("page_do", mapOf("action" to "previous"))),
         r("(ferme|cache|quitte) (la|les|cette) pages?") to listOf(Cmd("page_do", mapOf("action" to "close"))),
@@ -80,9 +81,15 @@ object QuickIntents {
         r("qui attend (ma|une) reponse|qu'est[- ]ce que j'ai promis|mes promesses") to listOf(Cmd("alert_do", mapOf("action" to "pending")))
     )
 
+    private val when_ = Regex("^(?:yanis[ ,]+)?c'etait quand (?:mon |ma |mes |le |la |les )?(.{2,80}?)[ .!?]*$")
+    private val gesture = Regex("^(?:yanis[ ,]+)?(?:lance|fais|refais) (?:le |mon )?geste (.{2,60}?)[ .!?]*$")
+
     fun match(raw: String): List<Cmd>? {
         val s = FrenchNlu.normalize(raw).trim()
-        return table.firstOrNull { it.first.matches(s) }?.second
+        table.firstOrNull { it.first.matches(s) }?.let { return it.second }
+        when_.matchEntire(s)?.let { return listOf(Cmd("life_do", mapOf("action" to "find", "text" to it.groupValues[1]))) }
+        gesture.matchEntire(s)?.let { return listOf(Cmd("gesture_do", mapOf("action" to "run", "name" to it.groupValues[1]))) }
+        return null
     }
 }
 

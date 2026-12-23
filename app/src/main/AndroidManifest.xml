@@ -242,6 +242,16 @@
             android:name=".data.AtelierReceiver"
             android:exported="false" />
 
+        <!-- Voiture : mode automatique à la connexion Bluetooth, endroit retenu à la déconnexion -->
+        <receiver
+            android:name=".control.CarReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+                <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".YanisBootReceiver"
             android:exported="true"

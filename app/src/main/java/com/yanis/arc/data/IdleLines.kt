@@ -47,7 +47,7 @@ object IdleLines {
         else Line(Kind.ATELIER, "Atelier", p.app.removePrefix("Yanis ") + " · " + Atelier.label(p).replaceFirstChar { it.lowercase() })
 
     /** Rendez-vous à venir d'ici demain soir ; vide sans l'autorisation Calendrier. Bloquant. */
-    private fun events(ctx: Context, now: Long, zone: ZoneId): List<Event> {
+    fun events(ctx: Context, now: Long, zone: ZoneId): List<Event> {
         if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_CALENDAR) !=
             android.content.pm.PackageManager.PERMISSION_GRANTED) return emptyList()
         val end = Instant.ofEpochMilli(now).atZone(zone).toLocalDate().plusDays(2).atStartOfDay(zone).toInstant().toEpochMilli()

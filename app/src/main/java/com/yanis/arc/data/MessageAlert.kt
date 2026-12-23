@@ -82,7 +82,8 @@ object MessageAlert {
             last = Pending(app, sender, text, sbn.packageName)
         }
         val who = if (sender.isEmpty()) "quelqu'un" else sender
-        val spoken = "$app|$who" + if (mode == "car") "|car" else ""
+        // Lecture directe seulement si le mode voiture a été demandé à la voix : activé par le Bluetooth, il peut y avoir des passagers.
+        val spoken = "$app|$who" + if (mode == "car" && !isAuto(ctx)) "|car" else ""
         MorningBriefing.postVoice(ctx, CHANNEL, CHANNEL_NAME, NOTIF_ID, REQ_OPEN,
             "YANIS — message de $who", "$who sur $app : touche pour l'écouter", MorningBriefing.MARK_MSG + spoken, wake = mode == "car")
     }
@@ -145,7 +146,10 @@ object MessageAlert {
         return if (System.currentTimeMillis() < until) pr.getString("mode", "").orEmpty() else ""
     }
 
-    fun setMode(ctx: Context, mode: String): String {
+    /** Mode mis par le téléphone (Bluetooth de la voiture), pas à la voix. */
+    fun isAuto(ctx: Context): Boolean = p(ctx).getBoolean("mode_auto", false)
+
+    fun setMode(ctx: Context, mode: String, auto: Boolean = false): String {
         val now = java.time.ZonedDateTime.now()
         val (m, until, say) = when (mode) {
             "work" -> Triple("work", now.toLocalDate().plusDays(1).atStartOfDay(now.zone).toInstant().toEpochMilli(),
@@ -157,7 +161,7 @@ object MessageAlert {
                 "Mode discret : je ne dis plus rien de moi-même, tout arrive en notification silencieuse. Dis « mode normal » pour revenir.")
             else -> Triple("", 0L, "Mode normal rétabli.")
         }
-        p(ctx).edit().putString("mode", m).putLong("mode_until", until).apply()
+        p(ctx).edit().putString("mode", m).putLong("mode_until", if (auto) until + 8 * 3_600_000L else until).putBoolean("mode_auto", auto).apply()
         return say
     }
 

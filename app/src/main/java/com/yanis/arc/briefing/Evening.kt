@@ -18,7 +18,8 @@ object Evening {
         val tomorrowEvents: List<String>,
         val tomorrowReminders: List<String>,
         val ledger: Ledger.State,
-        val tomorrowKcal: Int? = null
+        val tomorrowKcal: Int? = null,
+        val trip: String? = null
     )
 
     private fun n(count: Int, one: String, many: String) = "$count ${if (count > 1) many else one}"
@@ -48,6 +49,7 @@ object Evening {
 
     fun build(i: Input): String {
         val parts = ArrayList<String>()
+        i.trip?.let { parts.add(it) }
         parts.add(sportLine(i.sport, i.today))
         val led = i.ledger
         if (led.open.isNotEmpty()) {

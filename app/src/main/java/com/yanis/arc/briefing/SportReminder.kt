@@ -176,7 +176,8 @@ object SportReminder {
         }.getOrDefault(emptyList())
         val text = Evening.build(Evening.Input(
             today, sport, eventsOn(app, tomorrow), reminders, com.yanis.arc.data.Ledger.load(app),
-            sport?.takeIf { it.ready }?.planFor(tomorrow.toString())?.kcal
+            sport?.takeIf { it.ready }?.planFor(tomorrow.toString())?.kcal,
+            Trip.text(com.yanis.arc.data.IdleLines.events(app, System.currentTimeMillis(), zone), tomorrow, zone)
         ))
         MorningBriefing.postVoice(
             app, CHANNEL, CHANNEL_NAME, NOTIF_EVENING, REQ_OPEN_EVENING,

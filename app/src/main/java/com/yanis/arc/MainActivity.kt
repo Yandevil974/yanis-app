@@ -307,6 +307,8 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         WakeWordService.activityVisible = true
         Thread { runCatching { com.yanis.arc.data.Atelier.refresh(applicationContext); com.yanis.arc.data.Atelier.watch(applicationContext) } }.start()
+        // Bilan de la semaine : une minute après l'ouverture, pour ne pas ralentir l'accueil.
+        Thread { runCatching { Thread.sleep(60_000); if (WakeWordService.activityVisible) com.yanis.arc.control.WeeklyReview.maybe(applicationContext) } }.apply { isDaemon = true; start() }
     }
 
     override fun onStop() {

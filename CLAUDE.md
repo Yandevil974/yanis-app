@@ -9,6 +9,7 @@ Ce dépôt est public : aucune clé, aucun secret, aucune donnée personnelle da
 - `assistant/`, `brain/`, `ai/` : moteur de secours et compréhension du français.
 - `control/` : actions du téléphone, sport, Claude dans Termux. `data/` : état, notifications, atelier, tâches. `briefing/` : annonces.
 - `watch/` : montre Gear. `accessibility/` : pilotage des autres applis.
+- `data/Gestures.kt` et `accessibility/` : gestes appris (jamais d'appui sur payer, envoyer, supprimer). `data/Life.kt` : souvenirs datés. `control/CarLink.kt` : voiture. `control/WeeklyReview.kt` : bilan de la semaine.
 - `handisport/` : autre appli, Yanis Handisport. Yanis Fitness est une troisième appli, dans un autre dépôt.
 - Tests : `app/src/test/`. GitHub Actions teste, compile et publie (`.github/workflows/apk.yml`).
 

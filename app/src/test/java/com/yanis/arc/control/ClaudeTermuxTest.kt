@@ -34,6 +34,14 @@ class ClaudeTermuxTest {
         assertEquals(listOf("Lisbonne", "Marrakech"), com.yanis.arc.data.Pages.parse(detail, 1L)!!.columns)
     }
 
+    @Test fun mailIsReadOnly() {
+        val a = ClaudeTermux.mailArguments(false).toList()
+        val allowed = a[a.indexOf("--allowedTools") + 1].split(",")
+        assertTrue("mcp__claude_ai_Gmail__search_threads" in allowed); assertEquals("dontAsk", a[a.indexOf("--permission-mode") + 1])
+        assertFalse(allowed.any { t -> listOf("send", "create", "delete", "update", "reply", "forward", "trash", "share", "label_", "copy", "*").any { it in t.substringAfterLast("__") } })
+        assertFalse(a.any { "bypass" in it }); assertEquals("ToolSearch", a[a.indexOf("--tools") + 1])
+    }
+
     @Test fun readsTheAnswer() {
         val json = """{"type":"result","is_error":false,"result":"À DIRE : Le train est moins cher.\n\nDÉTAIL :\nTrain **40 €**, voir https://exemple.fr"}"""
         val r = ClaudeTermux.parse(Raw(0, "note\n$json\n", "", ""))
