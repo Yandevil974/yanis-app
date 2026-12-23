@@ -307,6 +307,9 @@ GeminiTools.HANDISPORT_RECORD -> {
     @Volatile private var lastOutcome: GeminiToolHost.Outcome? = null
     @Volatile private var lastOutcomeAt = 0L
 
+    /** Actions lancées sur un « oui » et pas encore finies : WhatsApp prend plusieurs secondes, ce n'est pas un échec. */
+    private val executing = java.util.concurrent.atomic.AtomicInteger(0)
+
     /**
      * Dès que le téléphone entend un « oui » (ou un « non ») après le récapitulatif, il agit lui-même :
      * l'utilisateur n'a pas à le répéter et le modèle n'a pas à « comprendre » la validation.
@@ -322,7 +325,9 @@ GeminiTools.HANDISPORT_RECORD -> {
         }
         confirmation.hear(text)
         if (confirmation.summary() == null) return
+        executing.incrementAndGet()
         Thread {
+            try {
             val r = confirmation.confirm()
             when (r.status) {
                 GeminiConfirmation.Status.CONFIRMED -> {
@@ -337,6 +342,7 @@ GeminiTools.HANDISPORT_RECORD -> {
                 }
                 else -> {}
             }
+            } finally { executing.decrementAndGet() }
         }.start()
     }
 
@@ -396,6 +402,7 @@ GeminiTools.HANDISPORT_RECORD -> {
     }
 
     private fun pend(summary: String, run: () -> String): GeminiToolHost.Outcome {
+        lastOutcome = null // le résultat d'une action précédente ne répond pas à celle-ci
         confirmation.create(summary, run)
         onPendingChanged?.invoke(summary)
         return GeminiToolHost.Outcome(true,
@@ -699,6 +706,13 @@ GeminiTools.HANDISPORT_RECORD -> {
         while (result.status == GeminiConfirmation.Status.WAITING && waited < 3_000) {
             Thread.sleep(150); waited += 150
             result = confirmation.confirm()
+        }
+        // Le téléphone exécute déjà l'action sur ce « oui » : attendre son vrai résultat au lieu d'annoncer « rien n'est parti ».
+        if (result.status == GeminiConfirmation.Status.NONE) {
+            waited = 0
+            while (executing.get() > 0 && waited < 18_000) { Thread.sleep(150); waited += 150 }
+            if (executing.get() > 0) return GeminiToolHost.Outcome(true,
+                "L'action est en cours, son résultat n'est pas encore connu. Dis seulement que c'est en cours et de vérifier dans l'appli. Ne dis ni qu'elle a échoué ni qu'elle a réussi.")
         }
         // Transcription jamais reçue dans cette session : mode dégradé honnête (le modèle juge le « oui »).
         if (result.status == GeminiConfirmation.Status.WAITING && transcriptsSeen == 0) {
