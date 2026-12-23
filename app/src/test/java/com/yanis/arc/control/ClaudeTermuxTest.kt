@@ -17,6 +17,15 @@ class ClaudeTermuxTest {
         assertTrue(a[1].endsWith("claude \"\$@\""))
     }
 
+    @Test fun theExpertOnlyReadsTheInstalledVersion() {
+        val a = ClaudeTermux.codeArguments("53", false).toList()
+        assertEquals("Read,Grep,Glob", a[a.indexOf("--tools") + 1]); assertEquals("Read(./**)", a[a.indexOf("--allowedTools") + 1])
+        assertEquals("dontAsk", a[a.indexOf("--permission-mode") + 1]); assertEquals("53", a[3])
+        assertFalse(a.any { "bypass" in it || "Edit" in it || "WebFetch" in it }); assertFalse("--continue" in a)
+        assertEquals("53", ClaudeTermux.buildNumber("95.53-yanis")); assertEquals("", ClaudeTermux.buildNumber("95-yanis"))
+        assertTrue(ClaudeTermux.parse(Raw(41, "", "curl: (22) 404", "")).say.contains("téléchargé"))
+    }
+
     @Test fun readsTheAnswer() {
         val json = """{"type":"result","is_error":false,"result":"À DIRE : Le train est moins cher.\n\nDÉTAIL :\nTrain **40 €**, voir https://exemple.fr"}"""
         val r = ClaudeTermux.parse(Raw(0, "note\n$json\n", "", ""))

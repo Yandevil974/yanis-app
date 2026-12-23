@@ -708,6 +708,22 @@ fun YanisApp(
         speak("Retour à l'hologramme.")
     }
 
+    // Écran d'entrée : rendez-vous, séance et atelier, relus chaque minute tant que cet écran est visible.
+    var idleLines by remember { mutableStateOf(emptyList<com.yanis.arc.data.IdleLines.Line>()) }
+    val workshop by com.yanis.arc.data.Atelier.project.collectAsState()
+    LaunchedEffect(phase, workshop) {
+        var pass = 0
+        while (phase == Phase.LOCK) {
+            if (WakeWordService.activityVisible) {
+                val askSport = pass++ % 5 == 0
+                idleLines = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { com.yanis.arc.data.IdleLines.load(ctx, askSport) }.getOrDefault(emptyList())
+                }
+            }
+            delay(60_000)
+        }
+    }
+
     LaunchedEffect(phase) {
         if (phase == Phase.HOLO) {
             delay(if (opening) 250 else 500)
@@ -761,6 +777,7 @@ fun YanisApp(
                             sys = sys, clock = clock,
                             notifCount = comms.size, lastNotif = comms.firstOrNull(),
                             weather = weather,
+                            lines = idleLines,
                             onSay = ::speak,
                             onRingAction = { actionId ->
                                 when (actionId) {

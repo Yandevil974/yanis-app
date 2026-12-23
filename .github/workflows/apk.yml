@@ -274,7 +274,9 @@ jobs:
           # Branche de l'atelier : version d'essai, sans remplacer la dernière version officielle.
           EXTRA=()
           case "$GITHUB_REF" in refs/heads/claude/*) TAG="essai-${GITHUB_RUN_NUMBER}"; EXTRA=(--prerelease --latest=false --target "$GITHUB_SHA");; esac
-          gh release create "$TAG" yanis.apk yanis-handisport.apk yanis-handisport.html "${EXTRA[@]}" \
+          # Code seul (sans images ni vidéos) : lu par Claude dans Termux, à la demande de Yanis. Même version que l'APK.
+          bash tools/pack_code.sh code-yanis.tgz
+          gh release create "$TAG" yanis.apk yanis-handisport.apk yanis-handisport.html code-yanis.tgz "${EXTRA[@]}" \
             --repo "$GITHUB_REPOSITORY" \
             --title "YANIS ${GITHUB_RUN_NUMBER} & Yanis Handisport" \
             --notes "$NOTES"

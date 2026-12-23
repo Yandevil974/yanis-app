@@ -145,6 +145,7 @@ fun ReactorLockScreen(
     notifCount: Int,
     lastNotif: YanisNotif? = null,
     weather: WeatherNow? = null,
+    lines: List<com.yanis.arc.data.IdleLines.Line> = emptyList(),
     onSay: (String) -> Unit = {},
     onRingAction: ((String) -> Unit)? = null,
     onUnlock: () -> Unit
@@ -304,6 +305,7 @@ fun ReactorLockScreen(
             )
             BottomCockpitBand(
                 toastText = toastText,
+                lines = lines.take(((bandDp.value - 64f) / 42f).toInt().coerceIn(0, 3)),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
@@ -837,9 +839,41 @@ private fun TopCockpitBand(
     }
 }
 
+/** Prochain rendez-vous, séance du jour, atelier : à lire seulement, rien à toucher. */
+@Composable
+private fun IdleLineList(lines: List<com.yanis.arc.data.IdleLines.Line>) {
+    Column(Modifier.fillMaxWidth(0.72f)) {
+        lines.forEachIndexed { i, line ->
+            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(CY.copy(alpha = 0.18f)))
+            Row(Modifier.fillMaxWidth().height(41.dp), verticalAlignment = Alignment.CenterVertically) {
+                Image(
+                    painter = androidx.compose.ui.res.painterResource(
+                        when (line.kind) {
+                            com.yanis.arc.data.IdleLines.Kind.AGENDA -> R.drawable.ic_line_agenda
+                            com.yanis.arc.data.IdleLines.Kind.SPORT -> R.drawable.ic_line_sport
+                            com.yanis.arc.data.IdleLines.Kind.ATELIER -> R.drawable.ic_line_atelier
+                        }
+                    ),
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    BasicText(line.label, style = lockMono(CY, 9.5.sp), maxLines = 1)
+                    BasicText(
+                        line.text, style = lockMono(WH, 13.sp), maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun BottomCockpitBand(
     toastText: String,
+    lines: List<com.yanis.arc.data.IdleLines.Line>,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -862,6 +896,8 @@ private fun BottomCockpitBand(
                     .height(1.dp)
                     .background(CY.copy(alpha = 0.32f))
             )
+
+            if (lines.isNotEmpty()) IdleLineList(lines)
 
             // Aucune consigne écrite permanente (l'audio guide l'ouverture)
             if (toastText.isNotBlank()) {

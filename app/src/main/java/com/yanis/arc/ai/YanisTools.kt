@@ -410,8 +410,8 @@ object YanisTools {
         ToolSpec("alert_do", "Messages reçus et promesses : read (lit le dernier message, seulement si l'utilisateur le demande), pending (ce qui attend une réponse, promesses), done (réglé, pour who), mute (coupe ; scope who, app, day ou relances), unmute (scope relances).",
             JSONObject().put("action", enum(listOf("read", "pending", "done", "mute", "unmute"), "Action."))
                 .put("scope", enum(listOf("who", "app", "day", "relances"), "Avec mute ou unmute.")).put("who", str("Nom, avec done.")), listOf("action")),
-        ToolSpec("ask_claude", "Confie à Claude (dans Termux) une recherche longue ou une rédaction ; la réponse arrive plus tard : ask, follow (suite), detail, save, check.",
-            JSONObject().put("action", enum(listOf("ask", "follow", "detail", "save", "check"), "Action.")).put("question", str("La demande complète, pour ask et follow.")), listOf("action")),
+        ToolSpec("ask_claude", "Confie à Claude (dans Termux) une recherche longue ou une rédaction (ask), ou une question sur le code de YANIS, en lecture seule (code) ; la réponse arrive plus tard. follow (suite), detail, save, check.",
+            JSONObject().put("action", enum(listOf("ask", "code", "follow", "detail", "save", "check"), "Action.")).put("question", str("La demande complète, pour ask, code et follow.")), listOf("action")),
         ToolSpec("project_do", "Projet d'appli en cours à l'atelier : status (où il en est), show, hide (écran du projet).",
             JSONObject().put("action", enum(listOf("status", "show", "hide"), "Action.")), listOf("action")),
         ToolSpec("task_do", "Tâches de fond, lecture ou recherche seulement : start (title, what, query), status, result, cancel, clear.",

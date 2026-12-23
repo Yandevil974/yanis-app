@@ -7,7 +7,20 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 class TaskQueueTest {
-    @Before fun setUp() = TaskQueue.reset()
+    @Before fun setUp() { TaskQueue.fadeMs = 60_000L; TaskQueue.reset() }
+
+    @Test fun toldTaskLeavesTheScreenButUnheardOneStays() {
+        TaskQueue.fadeMs = 50L
+        val done = CountDownLatch(2)
+        TaskQueue.start("Claude", { true to "réponse" }) { done.countDown() }
+        TaskQueue.start("Web", { true to "autre" }) { done.countDown() }
+        assertTrue(done.await(3, TimeUnit.SECONDS))
+        assertFalse(TaskQueue.finishedSentence(setOf("Claude")).contains("Claude"))
+        TaskQueue.heard("Claude")
+        val end = System.currentTimeMillis() + 3_000
+        while (TaskQueue.tasks.value.size > 1 && System.currentTimeMillis() < end) Thread.sleep(20)
+        assertEquals(listOf("Web"), TaskQueue.tasks.value.map { it.title })
+    }
 
     @Test fun finishedTaskBecomesReadyThenHeard() {
         val done = CountDownLatch(1)

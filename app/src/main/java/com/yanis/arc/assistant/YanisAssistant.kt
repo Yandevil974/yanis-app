@@ -148,7 +148,10 @@ class YanisAssistant(
     /** Briefing du matin lu par la voix Gemini ; voix du téléphone seulement si aucune clé Gemini n'est lisible. */
     fun speakBriefing(text: String) {
         if (text.isBlank()) return
-        val prompt = com.yanis.arc.briefing.MorningBriefing.openingPrompt(text)
+        val marks = com.yanis.arc.briefing.MorningBriefing
+        if (text.startsWith(marks.MARK_CLAUDE)) com.yanis.arc.data.TaskQueue.heard(com.yanis.arc.control.ClaudeTermux.TITLE)
+        if (text.startsWith(marks.MARK_THOUGHT)) com.yanis.arc.data.TaskQueue.heard("Réflexion")
+        val prompt = marks.openingPrompt(text)
         if (!geminiActive && geminiKey() != null) {
             pendingOpening = prompt
             startGemini()

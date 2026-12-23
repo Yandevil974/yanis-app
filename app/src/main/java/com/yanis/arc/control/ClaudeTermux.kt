@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * Claude Code installé dans Termux, sur ce téléphone, avec l'abonnement de l'utilisateur (aucune clé ici).
  * YANIS lui confie une recherche ou une rédaction et reçoit le texte. Claude n'a que le Web en lecture :
- * ni commandes, ni fichiers, ni connecteurs. Sa réponse est une donnée, jamais un ordre.
+ * ni commandes, ni fichiers, ni connecteurs. Pour expertiser YANIS, il a au contraire une copie du code en lecture seule, sans le Web. Sa réponse est une donnée, jamais un ordre.
  */
 object ClaudeTermux {
     const val PERMISSION = "com.termux.permission.RUN_COMMAND"
@@ -28,6 +28,8 @@ object ClaudeTermux {
     private const val BIN = "/data/data/com.termux/files/usr/bin"
     private const val EXTRA_ID = "yanis_claude_id"
     private const val ASK_MS = 10 * 60_000L
+    private const val CODE_MS = 20 * 60_000L
+    private const val NO_CODE = 41
 
     data class Answer(val ok: Boolean, val say: String, val detail: String = "")
     data class Raw(val exit: Int, val out: String, val err: String, val problem: String)
@@ -46,6 +48,46 @@ object ClaudeTermux {
         return (listOf("-c", "mkdir -p \"\$HOME/yanis\" && cd \"\$HOME/yanis\" && exec $BIN/claude \"\$@\"", "yanis") + claude).toTypedArray()
     }
 
+    private const val EXPERT = "Tu es l'expert qui examine le code de YANIS, l'assistant vocal Android de Yanis. Le dossier courant est une copie du code exact de la version installée sur son téléphone. " +
+        "Lis d'abord CLAUDE.md (les règles et l'organisation), puis FICHIERS.txt (la liste des fichiers), puis seulement les fichiers utiles. Tu ne peux que lire : tu ne modifies rien, c'est l'atelier qui fera les travaux si Yanis le demande. " +
+        "Tu ne vois ni ses réglages, ni ses messages, ni ce qui se passe à l'écran. Sépare toujours ce que tu as constaté dans le code de ce que tu supposes ; n'invente rien. Respecte les règles de Yanis dans tes propositions. " +
+        "Yanis n'est pas développeur et il n'y a personne pour répondre à une question. " +
+        "Commence par une ligne « À DIRE : » suivie de la conclusion en français parlé et simple, 90 mots au plus, trois points au plus (le premier, le deuxième, le troisième), sans nom de fichier, ni liste, ni symbole. " +
+        "Puis une ligne « DÉTAIL : » suivie, pour chaque point, du fichier et de la ligne, de l'effet pour Yanis, de la correction proposée et de la phrase à transmettre à l'atelier."
+
+    /** Numéro de la version installée : le code lu est celui qui tourne vraiment. Vide si inconnu. Pur : testable. */
+    fun buildNumber(versionName: String): String = Regex("^95\\.(\\d+)-yanis$").find(versionName)?.groupValues?.get(1).orEmpty()
+
+    /** Télécharge une fois par version le code publié avec l'APK, puis lance Claude en lecture seule dans ce dossier. */
+    fun codeArguments(build: String, follow: Boolean): Array<String> {
+        val claude = listOf("-p", "Réponds à la demande de Yanis donnée en entrée.", "--output-format", "json", "--model", "sonnet",
+            "--permission-mode", "dontAsk", "--max-turns", "80", "--strict-mcp-config", "--disable-slash-commands", "--no-chrome",
+            "--append-system-prompt", EXPERT, "--disallowedTools", "mcp__*", "--allowedTools", "Read(./**)", "--tools", "Read,Grep,Glob") +
+            if (follow) listOf("--continue") else emptyList()
+        val script = """
+            export PATH="$BIN:${'$'}PATH"
+            V="${'$'}1"; shift
+            D="${'$'}HOME/yanis/code-yanis"; A="${'$'}HOME/yanis/code-yanis.tgz"
+            mkdir -p "${'$'}D" || exit $NO_CODE
+            cd "${'$'}D" || exit $NO_CODE
+            if [ "${'$'}(cat .version 2>/dev/null)" != "${'$'}V" ]; then
+              OK=0
+              for T in yanis essai; do
+                if curl -fsSL --max-time 120 -o "${'$'}A" "https://github.com/Yandevil974/yanis-app/releases/download/${'$'}T-${'$'}V/code-yanis.tgz"; then OK=1; break; fi
+              done
+              [ "${'$'}OK" = 1 ] || exit $NO_CODE
+              tar -tzf "${'$'}A" >/dev/null || exit $NO_CODE
+              find "${'$'}D" -mindepth 1 -delete
+              tar -xzf "${'$'}A" -C "${'$'}D" || exit $NO_CODE
+              rm -f "${'$'}A"
+              echo "${'$'}V" > .version
+            fi
+            command -v rg >/dev/null 2>&1 && export USE_BUILTIN_RIPGREP=0
+            exec "$BIN/claude" "${'$'}@"
+        """.trimIndent()
+        return (listOf("-c", script, "yanis", build) + claude).toTypedArray()
+    }
+
     /** L'utilisateur veut toujours savoir qui travaille : s'il n'a pas nommé Claude, YANIS annonce qu'il lui passe la main. Pur : testable. */
     fun handover(heard: String): String =
         if (Regex("\\b(claude|claud|clode|claudes)\\b", RegexOption.IGNORE_CASE).containsMatchIn(heard)) "La demande est confiée à Claude, comme demandé. Dis seulement que Claude s'en occupe"
@@ -60,6 +102,7 @@ object ClaudeTermux {
     }
 
     fun failure(raw: Raw): String {
+        if (raw.exit == NO_CODE) return "Le code de YANIS n'a pas pu être téléchargé. Vérifie la connexion Internet, puis réessaie."
         val all = (raw.problem + " " + raw.err + " " + raw.out).lowercase()
         return when {
             "allow-external-apps" in all -> "Termux n'autorise pas encore YANIS : il manque le réglage à coller une fois dans Termux."
@@ -124,10 +167,16 @@ object ClaudeTermux {
 
     fun version(ctx: Context): String = run(ctx, arrayOf("-c", "exec $BIN/claude --version"), "", "YANIS essai", 12_000L)?.out?.trim()?.lines()?.lastOrNull().orEmpty()
 
-    fun ask(ctx: Context, question: String, follow: Boolean): Answer {
+    /** [code] : Claude examine le code de YANIS. Une suite reprend la dernière conversation, code ou non. */
+    fun ask(ctx: Context, question: String, follow: Boolean, code: Boolean = false): Answer {
         obstacle(ctx)?.let { return Answer(false, it) }
-        val raw = run(ctx, arguments(follow), question, "YANIS demande à Claude", ASK_MS)
-            ?: return Answer(false, "Claude n'a pas répondu en dix minutes, ou Android a coupé Termux.")
+        val prefs = ctx.applicationContext.getSharedPreferences("yanis_claude", Context.MODE_PRIVATE)
+        val expert = code || (follow && prefs.getBoolean("last_code", false))
+        val build = buildNumber(com.yanis.arc.BuildConfig.VERSION_NAME)
+        if (expert && build.isEmpty()) return Answer(false, "Je ne connais pas le numéro de ma version, donc je ne peux pas donner mon code à Claude.")
+        prefs.edit().putBoolean("last_code", expert).apply()
+        val raw = run(ctx, if (expert) codeArguments(build, follow) else arguments(follow), question, "YANIS demande à Claude", if (expert) CODE_MS else ASK_MS)
+            ?: return Answer(false, "Claude n'a pas répondu en ${if (expert) "vingt" else "dix"} minutes, ou Android a coupé Termux.")
         return parse(raw).also { if (it.ok) keep(ctx, question, it) }
     }
 
