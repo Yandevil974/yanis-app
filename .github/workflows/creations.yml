@@ -58,9 +58,12 @@ jobs:
           set -euo pipefail
           APK=$(find "creations/$APPLI/build/outputs/apk/release" -name '*.apk' | head -1)
           BT=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
-          "$BT/apksigner" verify --print-certs "$APK" | tr -d ':' | tr 'A-F' 'a-f' | grep -q 541cd14f3e620cb1dae750f893050576349cff341e5a5fc2dca335a1a8b160bd
-          "$BT/aapt2" dump badging "$APK" | grep -F "package: name='app.yanis.$APPLI'"
-          unzip -l "$APK" | grep -q assets/index.html
+          "$BT/apksigner" verify --print-certs "$APK" | tr -d ':' | tr 'A-F' 'a-f' > /tmp/cert.txt
+          grep -q /tmp/cert.txt -e 541cd14f3e620cb1dae750f893050576349cff341e5a5fc2dca335a1a8b160bd
+          "$BT/aapt2" dump badging "$APK" > /tmp/badging.txt
+          grep -F "package: name='app.yanis.$APPLI'" /tmp/badging.txt
+          unzip -l "$APK" > /tmp/liste.txt
+          grep -q assets/index.html /tmp/liste.txt
           cp "$APK" "$APPLI-1.$GITHUB_RUN_NUMBER.apk"
       - name: Publier la version d'essai
         if: ${{ !contains(github.event.head_commit.message, '[sans publication]') }}
