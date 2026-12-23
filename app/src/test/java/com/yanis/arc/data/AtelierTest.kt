@@ -31,9 +31,18 @@ class AtelierTest {
             "https://github.com/Yandevil974/autre/releases/download/a/b.apk", "$link?x=1", "https://exemple.fr/$link")) assertFalse(bad, Atelier.safeApk(bad, repo))
     }
 
-    @Test fun onlyFitnessIsPluggedIn() {
-        assertEquals("Yanis Fitness", Atelier.findApp("dans Fitness, ajoute un chrono")?.name)
-        assertNull(Atelier.findApp("Yanis Handisport")); assertNull(Atelier.findApp("Mixologie"))
+    @Test fun appListComesFromTheDesk() {
+        val json = """[{"nom":"Yanis Fitness","depot":"a.apk","mots":["fitness","sport"],"pret":true},{"nom":"Yanis Handisport","depot":"yanis-app","mots":["handisport"],"pret":true},
+            {"nom":"YANIS","depot":"yanis-app","mots":["yanis","toi même"],"pret":true},{"nom":"Nouvelle appli","depot":"yanis-app","mots":["nouvelle appli"],"pret":true},
+            {"nom":"ParleFacile","depot":"Langue","mots":["parlefacile"],"pret":false,"raison":"En janvier."},{"nom":"Piège","depot":"../autre","mots":["piege"],"pret":true}]"""
+        val list = Atelier.parseApps(json)!!
+        assertEquals(5, list.size)
+        for ((said, name) in listOf("Yanis Fitness" to "Yanis Fitness", "dans Yanis Handisport" to "Yanis Handisport", "YANIS" to "YANIS", "toi-même" to "YANIS", "Nouvelle appli" to "Nouvelle appli", "ParleFacile" to "ParleFacile"))
+            assertEquals(said, name, Atelier.findApp(said, list)?.name)
+        assertNull(Atelier.findApp("Mixologie", list)); assertNull(Atelier.findApp("transport", list))
+        assertTrue(Atelier.spokenApps(list).endsWith("Pas encore : ParleFacile, En janvier."))
+        assertNull(Atelier.parseApps("abîmé")); assertNull(Atelier.parseApps("[]"))
+        assertEquals("48", Atelier.versionOf("https://github.com/Yandevil974/yanis-app/releases/download/essai-48/yanis.apk"))
     }
 
     @Test fun requestKeepsExactWords() {
@@ -43,7 +52,7 @@ class AtelierTest {
     }
 
     @Test fun survivesARestartAndSpeaksPlainly() {
-        val p = Atelier.Project(3, 1, "Yanis Fitness", "Chrono", Step.BUILDING, 1_000L, shown = false)
+        val p = Atelier.Project(3, 1, "Yanis Fitness", "Chrono", Step.BUILDING, 1_000L, shown = false, repo = "yanis-app")
         assertEquals(p, Atelier.fromJson(Atelier.toJson(p))); assertNull(Atelier.fromJson("abîmé"))
         assertTrue(Atelier.spoken(p, 1_000L + 7 * 60_000L).contains("depuis 7 minutes"))
         assertEquals("Aucun projet en cours.", Atelier.spoken(null, 0L))

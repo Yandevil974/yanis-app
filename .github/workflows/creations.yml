@@ -1,0 +1,71 @@
+name: Appli créée par l'atelier
+# Compile l'appli modifiée dans creations/ sur une branche claude/** et publie une version d'essai.
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['creations/**', '.github/workflows/creations.yml']
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Trouver l'appli modifiée
+        run: |
+          set -euo pipefail
+          BASE=$(git merge-base origin/main HEAD)
+          NOMS=$(git diff --name-only --diff-filter=d "$BASE" HEAD -- creations | awk -F/ 'NF>2{print $2}' | sort -u)
+          [ -n "$NOMS" ] || NOMS=modele
+          test "$(echo "$NOMS" | wc -l)" = 1 || { echo "ERREUR : une seule appli par demande ($NOMS)"; exit 1; }
+          echo "$NOMS" | grep -qE '^[a-z][a-z0-9]{1,30}$' || { echo "ERREUR : nom de dossier invalide ($NOMS)"; exit 1; }
+          test -f "creations/$NOMS/src/main/assets/index.html" || { echo "ERREUR : index.html absent"; exit 1; }
+          echo "APPLI=$NOMS" >> "$GITHUB_ENV"
+      # La clé de signature n'est PAS dans le dépôt : elle vient des Secrets GitHub (même signature que d'habitude).
+      - name: Remettre la cle de signature (Secrets)
+        env:
+          KS_B64: ${{ secrets.YANIS_KEYSTORE_B64 }}
+          KS_PW_RAW: ${{ secrets.YANIS_KEYSTORE_PASSWORD }}
+        run: |
+          # mot de passe : on garde la dernière ligne non vide (tolère une étiquette collée avant)
+          PW=$(printf '%s' "$KS_PW_RAW" | tr -d '\r' | awk 'NF{l=$0} END{print l}' | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')
+          test -n "$PW" || { echo "ERREUR : secret YANIS_KEYSTORE_PASSWORD absent"; exit 1; }
+          echo "::add-mask::$PW"
+          echo "YANIS_KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
+          test -n "$KS_B64" || { echo "ERREUR : secret YANIS_KEYSTORE_B64 absent"; exit 1; }
+          mkdir -p keystore
+          echo "Longueur du secret YANIS_KEYSTORE_B64 : $(printf '%s' "$KS_B64" | tr -d '[:space:]"' | wc -c) caracteres (attendu : voir README)"
+          # tolérant : on garde la longue suite base64, même si du texte d'étiquette a été collé avec
+          printf '%s' "$KS_B64" | grep -oE '[A-Za-z0-9+/=]{200,}' | tr -d '\n' | base64 -d > keystore/yanis-signing.p12 \
+            || printf '%s' "$KS_B64" | tr -d '[:space:]"' | base64 -d > keystore/yanis-signing.p12
+          test -s keystore/yanis-signing.p12
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Compiler
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          chmod +x gradlew
+          ./gradlew -Pcreation="$APPLI" :creation:assembleRelease --no-daemon --stacktrace
+      - name: Vérifier l'APK
+        run: |
+          set -euo pipefail
+          APK=$(find "creations/$APPLI/build/outputs/apk/release" -name '*.apk' | head -1)
+          BT=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs "$APK" | tr -d ':' | tr 'A-F' 'a-f' | grep -q 541cd14f3e620cb1dae750f893050576349cff341e5a5fc2dca335a1a8b160bd
+          "$BT/aapt2" dump badging "$APK" | grep -F "package: name='app.yanis.$APPLI'"
+          unzip -l "$APK" | grep -q assets/index.html
+          cp "$APK" "$APPLI-1.$GITHUB_RUN_NUMBER.apk"
+      - name: Publier la version d'essai
+        if: ${{ !contains(github.event.head_commit.message, '[sans publication]') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$APPLI-1.$GITHUB_RUN_NUMBER" "$APPLI-1.$GITHUB_RUN_NUMBER.apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --prerelease --latest=false --title "$APPLI 1.$GITHUB_RUN_NUMBER (essai)" --notes "Version d'essai fabriquée par l'atelier."

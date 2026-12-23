@@ -30,17 +30,20 @@ object Atelier {
     const val KEY_NAME = "github_atelier"
     private const val OWNER = "Yandevil974"
 
-    data class App(val name: String, val repo: String, val words: List<String>)
+    /** [why] : raison dite à l'utilisateur quand l'appli n'est pas encore prête à être modifiée. */
+    data class App(val name: String, val repo: String, val words: List<String>, val why: String = "")
 
-    /** Applis qui ont leur fiche dans l'atelier. Les autres seront ajoutées une par une. */
-    val apps = listOf(App("Yanis Fitness", "JARVIS-Fitness-Yanis-Emilie.apk", listOf("fitness", "sport", "coach")))
+    /** Secours si la liste de l'atelier (applis/index.json) n'a jamais pu être lue. */
+    val builtIn = listOf(App("Yanis Fitness", "JARVIS-Fitness-Yanis-Emilie.apk", listOf("fitness", "sport", "coach")))
+    @Volatile var apps: List<App> = builtIn
+        private set
 
     enum class Step { SENT, CODING, BUILDING, QUESTION, MOCKUP, READY, DONE, FAILED }
 
     data class Project(
         val issue: Int, val root: Int, val app: String, val request: String, val step: Step, val since: Long,
         val text: String = "", val apk: String = "", val version: String = "", val mock: Boolean = false,
-        val keeping: Boolean = false, val shown: Boolean = true
+        val keeping: Boolean = false, val shown: Boolean = true, val repo: String = "JARVIS-Fitness-Yanis-Emilie.apk"
     ) {
         val running get() = step == Step.SENT || step == Step.CODING || step == Step.BUILDING
         val waiting get() = step == Step.QUESTION || step == Step.MOCKUP
@@ -54,11 +57,33 @@ object Atelier {
 
     private fun plainWords(s: String) = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
 
-    fun findApp(spoken: String): App? {
-        val s = plainWords(spoken)
-        if ("handisport" in s) return null
-        return apps.firstOrNull { a -> a.words.any { it in s } }
+    /** Le mot le plus long l'emporte : « Yanis Fitness » n'est pas « YANIS ». */
+    fun findApp(spoken: String, list: List<App> = apps): App? {
+        val s = " " + plainWords(spoken).replace(Regex("[^a-z0-9]+"), " ").trim() + " "
+        return list.map { a -> a to (a.words.map { plainWords(it).trim() }.filter { it.isNotEmpty() && " $it " in s }.maxOfOrNull { it.length } ?: 0) }
+            .filter { it.second > 0 }.maxByOrNull { it.second }?.first
     }
+
+    /** Liste écrite dans l'atelier. Une entrée abîmée ou un nom de dépôt douteux est ignoré ; null si rien d'utilisable. */
+    fun parseApps(json: String?): List<App>? = runCatching {
+        val a = JSONArray(json ?: return null)
+        (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { o ->
+            val name = o.optString("nom").trim().take(40)
+            val repo = o.optString("depot").trim()
+            val words = o.optJSONArray("mots")?.let { w -> (0 until w.length()).map { w.optString(it) }.filter { it.isNotBlank() } }.orEmpty()
+            if (name.isEmpty() || words.isEmpty() || !Regex("[A-Za-z0-9._-]{1,100}").matches(repo)) null
+            else App(name, repo, words, if (o.optBoolean("pret", false)) "" else o.optString("raison").ifBlank { "Elle n'est pas encore prête." }.take(300))
+        }.ifEmpty { null }
+    }.getOrNull()
+
+    fun spokenApps(list: List<App>): String {
+        val (ready, later) = list.partition { it.why.isEmpty() }
+        return "Prêtes à l'atelier : ${ready.joinToString(", ") { it.name }}." +
+            if (later.isEmpty()) "" else " Pas encore : " + later.joinToString(" ") { "${it.name}, ${it.why}" }
+    }
+
+    fun versionOf(link: String): String = Regex("-(\\d+(?:\\.\\d+)+)\\.apk$").find(link)?.groupValues?.get(1)
+        ?: Regex("/releases/download/[^/]*?-(\\d+)/").find(link)?.groupValues?.get(1).orEmpty()
 
     fun title(app: String, request: String): String = app.removePrefix("Yanis ") + " : " + request.replace(Regex("\\s+"), " ").trim().take(60)
 
@@ -88,7 +113,7 @@ object Atelier {
         val text = lines.drop(lines.indexOf(head) + 1).takeWhile { it.trim() != "---" }
             .filterNot { Regex("^\\W*(APK|MAQUETTE|BRANCHE)\\s*:", RegexOption.IGNORE_CASE).containsMatchIn(it) }
             .joinToString(" ").replace(Regex("https?://\\S+"), "").replace(Regex("[*`_#>\\[\\]]+"), " ").replace(Regex("\\s+"), " ").trim().take(900)
-        return Reply(step, text, link, Regex("-(\\d+(?:\\.\\d+)+)\\.apk$").find(link)?.groupValues?.get(1).orEmpty(), mock, ref)
+        return Reply(step, text, link, versionOf(link), mock, ref)
     }
 
     /** Un seul endroit d'où une APK peut venir : une version publiée dans le dépôt de l'appli demandée. */
@@ -135,12 +160,12 @@ object Atelier {
     }
 
     fun toJson(p: Project): String = JSONObject().put("i", p.issue).put("r", p.root).put("a", p.app).put("q", p.request).put("s", p.step.name).put("t", p.since)
-        .put("x", p.text).put("u", p.apk).put("v", p.version).put("m", p.mock).put("k", p.keeping).put("h", p.shown).toString()
+        .put("x", p.text).put("u", p.apk).put("v", p.version).put("m", p.mock).put("k", p.keeping).put("h", p.shown).put("g", p.repo).toString()
 
     fun fromJson(json: String?): Project? = runCatching {
         val o = JSONObject(json ?: return null)
         Project(o.getInt("i"), o.getInt("r"), o.getString("a"), o.getString("q"), Step.valueOf(o.getString("s")), o.getLong("t"),
-            o.optString("x"), o.optString("u"), o.optString("v"), o.optBoolean("m"), o.optBoolean("k"), o.optBoolean("h", true))
+            o.optString("x"), o.optString("u"), o.optString("v"), o.optBoolean("m"), o.optBoolean("k"), o.optBoolean("h", true), o.optString("g", builtIn[0].repo))
     }.getOrNull()
 
     fun failure(code: Int): String = when (code) {
@@ -191,14 +216,23 @@ object Atelier {
 
     private fun explain(e: Exception): String = if (e is ApiError) failure(e.code) else "Pas de connexion avec GitHub."
 
-    private fun open(ctx: Context, app: String, request: String, words: String, summary: String, root: Int, keeping: Boolean): String = synchronized(stateLock) {
+    /** Relit la liste des applis dans l'atelier ; sinon garde la dernière connue. */
+    fun syncApps(ctx: Context): List<App> {
+        val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val fresh = runCatching { call(request(ctx, "$DESK/contents/applis/index.json", "application/vnd.github.raw+json").build()) }.getOrNull()
+        parseApps(fresh)?.let { apps = it; p.edit().putString("apps", fresh).apply(); return it }
+        parseApps(p.getString("apps", null))?.let { apps = it }
+        return apps
+    }
+
+    private fun open(ctx: Context, app: String, repo: String, request: String, words: String, summary: String, root: Int, keeping: Boolean): String = synchronized(stateLock) {
         try {
             val made = JSONObject(call(request(ctx, "$DESK/issues").post(json(JSONObject()
                 .put("title", title(app, request)).put("body", body(app, words, summary, root)))).build()))
             val n = made.getInt("number")
             if (root == 0) runCatching { mockFile(ctx).delete() }
             trouble = ""
-            store(ctx, Project(n, if (root > 0) root else n, app, request, Step.SENT, System.currentTimeMillis(), keeping = keeping))
+            store(ctx, Project(n, if (root > 0) root else n, app, request, Step.SENT, System.currentTimeMillis(), keeping = keeping, repo = repo))
             watch(ctx)
             "C'est transmis à l'atelier. Je te préviens dès qu'il y a du nouveau."
         } catch (e: ApiError) {
@@ -208,16 +242,16 @@ object Atelier {
         }
     }
 
-    fun send(ctx: Context, app: App, words: String, summary: String): String = open(ctx, app.name, summary.ifBlank { words }, words, summary, 0, false)
+    fun send(ctx: Context, app: App, words: String, summary: String): String = open(ctx, app.name, app.repo, summary.ifBlank { words }, words, summary, 0, false)
 
     fun answer(ctx: Context, words: String): String {
         val p = load(ctx) ?: return "ÉCHEC : aucun projet en cours."
-        return open(ctx, p.app, p.request, words, "", p.root, false)
+        return open(ctx, p.app, p.repo, p.request, words, "", p.root, false)
     }
 
     fun keep(ctx: Context): String {
         val p = load(ctx) ?: return "ÉCHEC : aucun projet en cours."
-        return open(ctx, p.app, p.request, "Je garde cette version : fusionne-la dans la branche de travail. Ne change rien d'autre et ne recompile pas.", "", p.root, true)
+        return open(ctx, p.app, p.repo, p.request, "Je garde cette version : fusionne-la dans la branche de travail. Ne change rien d'autre et ne recompile pas.", "", p.root, true)
     }
 
     /** Arrête le suivi. La demande est fermée si GitHub répond ; un travail déjà commencé peut quand même finir. */
@@ -250,11 +284,10 @@ object Atelier {
     /** Téléchargement par Android, dans le dossier Téléchargements. L'installation reste un geste de l'utilisateur. */
     fun download(ctx: Context, mobileOk: Boolean): Pair<Boolean, String> {
         val p = load(ctx) ?: return false to "Aucun projet."
-        val app = apps.firstOrNull { it.name == p.app }
-        if (p.step != Step.READY || app == null || !safeApk(p.apk, app.repo)) return false to "Aucune APK prête à télécharger."
+        if (p.step != Step.READY || !safeApk(p.apk, p.repo)) return false to "Aucune APK prête à télécharger."
         val net = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
         if (!mobileOk && net?.isActiveNetworkMetered == true)
-            return false to "Le téléphone n'est pas en Wi-Fi et l'appli est lourde, environ 250 mégaoctets pour Fitness. Demande s'il veut la télécharger quand même : project_do avec action download_mobile."
+            return false to "Le téléphone n'est pas en Wi-Fi et l'appli peut être lourde, environ 250 mégaoctets pour Fitness. Demande s'il veut la télécharger quand même : project_do avec action download_mobile."
         return runCatching {
             val file = p.apk.substringAfterLast('/')
             (ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(DownloadManager.Request(Uri.parse(p.apk))
@@ -271,7 +304,7 @@ object Atelier {
         val app = ctx.applicationContext
         val news: Project = synchronized(refreshLock) {
             val p = load(app)?.takeIf { it.running } ?: return
-            val repo = apps.firstOrNull { it.name == p.app }?.repo ?: return
+            val repo = p.repo
             val next = try {
                 val issue = JSONObject(call(request(app, "$DESK/issues/${p.issue}").build()))
                 val list = if (issue.optInt("comments") > 0) JSONArray(call(request(app, "$DESK/issues/${p.issue}/comments?per_page=100").build())) else JSONArray()

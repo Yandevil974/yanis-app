@@ -8,6 +8,11 @@ on:
       - 'arena/**'
       - 'yanis/**'
       - 'prepa-ra'
+      - 'claude/**'
+    # Les applis de creations/ ont leur propre fabrication (creations.yml).
+    paths-ignore:
+      - 'creations/**'
+      - '.github/workflows/creations.yml'
 
 permissions:
   contents: write
@@ -251,7 +256,7 @@ jobs:
 
       # Les 2 APKs + le fichier autonome PC yanis-handisport.html sont publiés en RELEASE (liens stables).
       - name: Publier les APKs et yanis-handisport.html en release
-        if: success()
+        if: ${{ success() && !contains(github.event.head_commit.message, '[sans publication]') }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -266,7 +271,10 @@ jobs:
           echo "Empreinte de signature : $FP"
           TAG="yanis-${GITHUB_RUN_NUMBER}"
           NOTES="Version 95.${GITHUB_RUN_NUMBER}-yanis + Yanis Handisport 1.${GITHUB_RUN_NUMBER}-handisport (commit ${GITHUB_SHA:0:7}, empreinte SHA-256 commune : ${FP}). Fichiers inclus : yanis.apk (assistant YANIS Z Fold 5 avec raccourci HUD + pont oral/écrit Handisport enrichi), yanis-handisport.apk (application Android Yanis Handisport avec dictée vocale intelligente 7m60 / dates en lettres / prénoms phonétiques Noham-Noam, page photo d'accueil fixe + bouton Entrer, hors-ligne) et yanis-handisport.html (version autonome PC synchronisée)."
-          gh release create "$TAG" yanis.apk yanis-handisport.apk yanis-handisport.html \
+          # Branche de l'atelier : version d'essai, sans remplacer la dernière version officielle.
+          EXTRA=()
+          case "$GITHUB_REF" in refs/heads/claude/*) TAG="essai-${GITHUB_RUN_NUMBER}"; EXTRA=(--prerelease --latest=false --target "$GITHUB_SHA");; esac
+          gh release create "$TAG" yanis.apk yanis-handisport.apk yanis-handisport.html "${EXTRA[@]}" \
             --repo "$GITHUB_REPOSITORY" \
             --title "YANIS ${GITHUB_RUN_NUMBER} & Yanis Handisport" \
             --notes "$NOTES"
