@@ -90,7 +90,9 @@ object TaskQueue {
     fun results(query: String = ""): String {
         synchronized(lock) {
             val q = query.trim()
-            val hit = tasks.value.filter { (it.state == State.READY || it.state == State.FAILED) && (q.isEmpty() || it.title.contains(q, true)) }
+            val done = tasks.value.filter { it.state == State.READY || it.state == State.FAILED }
+            // « la réponse de Claude » désigne la tâche « Claude ».
+            val hit = done.filter { q.isEmpty() || it.title.contains(q, true) || q.contains(it.title, true) }
             if (hit.isEmpty()) return "Aucun résultat prêt."
             val ids = hit.map { it.id }.toSet()
             hit.forEach { forget(it.title) }

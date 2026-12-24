@@ -70,4 +70,14 @@ class TaskQueueTest {
     }
 
     @Test fun emptyStatus() = assertEquals("Aucune tâche en cours.", TaskQueue.status())
+
+    @Test fun theAnswerIsFoundHoweverItIsAsked() {
+        TaskQueue.reset()
+        val done = java.util.concurrent.CountDownLatch(1)
+        TaskQueue.start("Claude", { true to "Le train." }) { done.countDown() }
+        assertTrue(done.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        assertTrue(TaskQueue.results("la réponse de Claude").contains("Le train."))
+        assertEquals(com.yanis.arc.ui.hud.HoloLook.Look.GUARDIAN, com.yanis.arc.ui.hud.HoloLook.parse("guardian"))
+        assertEquals(com.yanis.arc.ui.hud.HoloLook.Look.CURRENT, com.yanis.arc.ui.hud.HoloLook.parse(null))
+    }
 }

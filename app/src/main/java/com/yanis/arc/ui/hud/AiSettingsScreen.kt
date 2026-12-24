@@ -917,6 +917,8 @@ fun YanisSettingsScreen(
             } // fin KEYS
 
             if (page == SettingsPage.VOICE) {
+            HologramSection()
+            Spacer(Modifier.height(18.dp))
             GeminiVoiceSection()
             Spacer(Modifier.height(16.dp))
                 WakeSection(
@@ -1434,7 +1436,7 @@ fun YanisSettingsScreen(
 
 /** Les 8 cartes de la page d'accueil des réglages (maquette validée le 22/12/2026). */
 private enum class SettingsPage(val title: String, val note: String) {
-    VOICE("Voix", "Gemini, mot « Yanis », réponses parlées"),
+    VOICE("Voix et hologramme", "Choix de l'hologramme, Gemini, mot « Yanis »"),
     KEYS("Clés et modèles", "Gemini, Groq, OpenRouter, GitHub"),
     ALERTS("Messages et alertes", "Annonces, briefing, contacts, routines, rappels"),
     SPORT("Sport, repas, Handisport", "Rappels et liaison avec tes applis"),
@@ -1527,6 +1529,25 @@ private fun GeminiKeySection() {
         }
     }
     if (message.isNotBlank()) Text(message, style = noteStyle, color = y.holo)
+}
+
+/** Choix demandé par Yanis : un hologramme pour l'accueil, un pour la conversation. */
+@Composable
+private fun HologramSection() {
+    val y = LocalYanis.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val home by HoloLook.home.collectAsState()
+    val talk by HoloLook.talk.collectAsState()
+    SectionLabel("HOLOGRAMME")
+    for ((label, where, now) in listOf(Triple("À l'accueil", "home", home), Triple("Pendant la conversation", "talk", talk))) {
+        Text(label, style = noteStyle, color = y.ink)
+        Spacer(Modifier.height(4.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HoloLook.Look.entries.forEach { l -> ActionButton((if (l == now) "✓ " else "") + l.title.uppercase(), if (l == now) y.holo else y.inkDim) { HoloLook.set(ctx, l, where) } }
+        }
+        Spacer(Modifier.height(10.dp))
+    }
+    Text("Ou à la voix : « mets le Gardien à l'accueil », « mets le Noyau pendant la conversation », « remets l'hologramme d'avant ».", style = noteStyle, color = y.inkFaint)
 }
 
 /** Accueil, écho et cerveau vocal, déplacés de l'ancien panneau d'essai. */

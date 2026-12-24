@@ -180,6 +180,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.yanis.arc.ui.hud.HoloLook.load(this)
         runCatching { com.yanis.arc.data.VoiceJournal.installCrashGuard(applicationContext) }
 
         // v23 — mode immersif : barres Android masquées (terminal futuriste)
@@ -722,8 +723,21 @@ fun YanisApp(
         } }
         val locked = PinLockStore.isEnabled(ctx) && PinLockStore.lockReactor(ctx)
         val sink = when { phase == Phase.HOLO -> say; phase == Phase.LOCK && !locked -> enter; else -> null }
-        com.yanis.arc.briefing.SpeakNow.sink = sink
-        onDispose { if (com.yanis.arc.briefing.SpeakNow.sink === sink) com.yanis.arc.briefing.SpeakNow.sink = null }
+        val screen = com.yanis.arc.briefing.SpeakNow.Screen(
+            front = { activity.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) },
+            talking = { assistant.geminiActive }, say = sink)
+        com.yanis.arc.briefing.SpeakNow.add(screen)
+        onDispose { com.yanis.arc.briefing.SpeakNow.remove(screen) }
+    }
+
+    // Filet de sécurité : quoi qu'il se soit passé à l'arrivée d'une réponse, elle est dite dès que cet écran est devant et libre.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(3_000)
+            val speakNow = com.yanis.arc.briefing.SpeakNow
+            if (!assistant.geminiActive && assistant.state in setOf(com.yanis.arc.assistant.AssistantState.IDLE, com.yanis.arc.assistant.AssistantState.ERROR) &&
+                activity.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) speakNow.retry(ctx)
+        }
     }
 
     // Écran d'entrée : rendez-vous, séance et atelier, relus chaque minute tant que cet écran est visible.
@@ -770,6 +784,7 @@ fun YanisApp(
     // Back : d'abord COMMS, puis le drawer, puis le dashboard SHIELD, puis le menu
     BackHandler(enabled = phase == Phase.HOLO) {
         when {
+            com.yanis.arc.data.Creations.open.value != null -> com.yanis.arc.data.Creations.open.value = null
             com.yanis.arc.data.Pages.open.value != null -> com.yanis.arc.data.Pages.open.value = null
             commsOpen -> commsOpen = false
             appDrawer -> appDrawer = false
@@ -898,6 +913,11 @@ fun YanisApp(
             if (phase == Phase.HOLO) page?.let { shown ->
                 com.yanis.arc.ui.hud.PagePanel(shown, pages, onLink = { url -> com.yanis.arc.data.Pages.openUrl(ctx, url)?.let { speak(it) } },
                     onPick = { com.yanis.arc.data.Pages.open.value = it }, modifier = Modifier.fillMaxSize())
+            }
+
+            val creation by com.yanis.arc.data.Creations.open.collectAsState()
+            if (phase == Phase.HOLO) creation?.let { made ->
+                com.yanis.arc.ui.hud.CreationPanel(made, onLink = { url -> com.yanis.arc.data.Pages.openUrl(ctx, url)?.let { speak(it) } })
             }
 
             // v17 — PANNEAU COMMS : vraies notifications du téléphone
@@ -1163,12 +1183,18 @@ private fun EdithHoloScreen(
             }
             if (shownProject != null) Box(Modifier.fillMaxSize().background(Color.Black))
             if (shownProject != null && shownProject.mock && shownProject.waiting) com.yanis.arc.ui.hud.ProjectMock(shownProject, heartArea)
-            else com.yanis.arc.ui.hud.ReactorVoiceHologram(
-                speaking = assistant.state == com.yanis.arc.assistant.AssistantState.SPEAKING,
-                level = assistant.level,
-                onTap = { assistant.onMicTap() },
-                modifier = heartArea
-            )
+            else {
+                val look by com.yanis.arc.ui.hud.HoloLook.talk.collectAsState()
+                var failed by remember(look) { mutableStateOf(false) }
+                if (look == com.yanis.arc.ui.hud.HoloLook.Look.CURRENT || failed) com.yanis.arc.ui.hud.ReactorVoiceHologram(
+                    speaking = assistant.state == com.yanis.arc.assistant.AssistantState.SPEAKING,
+                    level = assistant.level,
+                    onTap = { assistant.onMicTap() },
+                    modifier = heartArea
+                ) else Box(heartArea.background(Color.Black).pointerInput(Unit) { detectTapGestures(onTap = { assistant.onMicTap() }) }) {
+                    com.yanis.arc.ui.hud.Hologram3D(look, com.yanis.arc.ui.hud.HoloLook.mode(assistant.state), assistant.level, Modifier.fillMaxSize()) { failed = true }
+                }
+            }
             if (shownProject == null) com.yanis.arc.ui.hud.TaskPills(Modifier.align(Alignment.Center))
             else com.yanis.arc.ui.hud.ProjectPanel(shownProject,
                 if (landscape) Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.5f)

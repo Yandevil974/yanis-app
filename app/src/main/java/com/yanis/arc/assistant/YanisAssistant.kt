@@ -159,10 +159,11 @@ class YanisAssistant(
     private fun watchWaiting() {
         waitingJob?.cancel()
         waitingJob = scope.launch {
+            var first = true
             while (geminiActive) {
-                delay(15_000)
+                delay(if (first) 8_000L else 5_000L); first = false
                 val speakNow = com.yanis.arc.briefing.SpeakNow
-                val text = speakNow.next(activity) ?: continue
+                val text = speakNow.next(activity, talking = true) ?: continue
                 val sent = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     runCatching { com.yanis.arc.data.Atelier.liveSink?.invoke(com.yanis.arc.briefing.MorningBriefing.openingPrompt(text)) }.getOrNull() == true
                 }
@@ -226,7 +227,7 @@ class YanisAssistant(
             return
         }
         val key = geminiKey() ?: return
-        if (pendingOpening == null) com.yanis.arc.briefing.SpeakNow.next(activity)?.let {
+        if (pendingOpening == null) com.yanis.arc.briefing.SpeakNow.next(activity, talking = true)?.let {
             com.yanis.arc.briefing.SpeakNow.told(activity, it); carried = it
             pendingOpening = com.yanis.arc.briefing.MorningBriefing.openingPrompt(it)
         }

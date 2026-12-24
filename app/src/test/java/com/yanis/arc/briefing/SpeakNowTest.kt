@@ -22,4 +22,13 @@ class SpeakNowTest {
         assertEquals(a + "prêt", SpeakNow.next("", 4_000L))
         assertNull(SpeakNow.next("", 3_000L + 13 * 3_600_000L))
     }
+
+    @Test fun anOpenConversationIsAlwaysAnswered() {
+        assertTrue(SpeakNow.allowed(true, true, true, "quiet", talking = true)); assertFalse(SpeakNow.allowed(false, true, true, "", talking = true))
+        val c = MorningBriefing.MARK_CLAUDE + "réponse"
+        listOf(MorningBriefing.MARK_CLAUDE, MorningBriefing.MARK_PROJECT, MorningBriefing.MARK_THOUGHT).forEach(SpeakNow::forget)
+        SpeakNow.keep(c, 1_000L)
+        assertNull(SpeakNow.next("quiet", 2_000L)); assertEquals(c, SpeakNow.next("quiet", 2_000L, talking = true))
+        SpeakNow.forget(MorningBriefing.MARK_CLAUDE)
+    }
 }

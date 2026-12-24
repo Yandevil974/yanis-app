@@ -189,6 +189,14 @@ fun IronHologram(
             )
         }
 
+        // Hologramme choisi dans les réglages (page Voix) ou à la voix ; en cas d'échec, l'affichage habituel revient.
+        val look by HoloLook.home.collectAsState()
+        var failed by remember(look) { mutableStateOf(false) }
+        if (look != HoloLook.Look.CURRENT && !failed) {
+            Hologram3D(look, 0, 0f, Modifier.fillMaxSize()) { failed = true }
+            return@Box
+        }
+
         // La boucle vidéo validée reste réversible : en cas d'échec, le GIF
         // précédent, puis l'image d'origine, restent disponibles en repli.
         val lifecycleOwner = LocalLifecycleOwner.current
