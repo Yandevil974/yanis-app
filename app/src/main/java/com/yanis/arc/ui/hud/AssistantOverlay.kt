@@ -51,7 +51,6 @@ import com.yanis.arc.assistant.AssistantTurn
 import com.yanis.arc.assistant.YanisAssistant
 import com.yanis.arc.ui.theme.LocalYanis
 import com.yanis.arc.ui.theme.YanisPalette
-import kotlinx.coroutines.delay
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -113,8 +112,7 @@ private val lineStyle = TextStyle(
  * Console vocale de YANIS, posée par-dessus l'interface existante.
  *
  * Deux niveaux de lecture, pour ne plus encombrer l'écran :
- *  1. un BANDEAU d'une ligne par intervenant (dernier échange), qui s'efface
- *     tout seul après quelques secondes ;
+ *  1. aucun échange affiché de lui-même, seulement l'action qui attend un « oui » ;
  *  2. la TRANSCRIPTION COMPLÈTE, en plein écran, uniquement sur demande.
  */
 @Composable
@@ -138,17 +136,6 @@ fun YanisAssistantOverlay(
     var draft by remember { mutableStateOf("") }
     val state = assistant.state
     val color = orbitalColor(state, y)
-
-    // Bandeau : visible quand quelque chose vient de se dire, puis s'efface.
-    var stripVisible by remember { mutableStateOf(false) }
-    val turnCount = assistant.turns.size
-    LaunchedEffect(turnCount, state) {
-        stripVisible = assistant.turns.isNotEmpty() || state == AssistantState.LISTENING
-        if (stripVisible && state == AssistantState.IDLE) {
-            delay(12_000)
-            stripVisible = false
-        }
-    }
 
     Box(modifier.fillMaxSize()) {
 
@@ -218,17 +205,7 @@ fun YanisAssistantOverlay(
                         )
                     }
                 }
-                AnimatedVisibility(
-                    visible = stripVisible,
-                    enter = fadeIn(tween(200)),
-                    exit = fadeOut(tween(300))
-                ) {
-                    LastExchangeStrip(
-                        assistant = assistant,
-                        state = state,
-                        onOpenTranscript = { assistant.toggleConversation() }
-                    )
-                }
+                PendingConfirmation(assistant)
             }
         }
 
@@ -342,18 +319,8 @@ fun YanisAssistantOverlay(
                 }
             }
 
-            // --- bandeau compact du dernier échange
-            AnimatedVisibility(
-                visible = stripVisible && !assistant.conversationOpen,
-                enter = fadeIn(tween(200)),
-                exit = fadeOut(tween(300))
-            ) {
-                LastExchangeStrip(
-                    assistant = assistant,
-                    state = state,
-                    onOpenTranscript = { assistant.toggleConversation() }
-                )
-            }
+            // --- envoi ou action qui attend un « oui »
+            if (!assistant.conversationOpen) PendingConfirmation(assistant)
 
             // --- état réel + moteur + mot d'activation
             Row(
@@ -412,85 +379,24 @@ fun YanisAssistantOverlay(
 }
 
 /**
- * Bandeau discret : au maximum une ligne « VOUS » et une ligne « YANIS ».
- * Pendant l'écoute, il affiche la transcription en direct.
- * Un appui ouvre la transcription complète.
+ * Seul texte affiché de lui-même : ce qui attend un « oui », pour pouvoir le relire avant tout envoi.
+ * Les échanges ne s'affichent plus sur l'écran (demande de Yanis) ; ils restent dans la transcription, sur demande.
  */
 @Composable
-private fun LastExchangeStrip(
-    assistant: YanisAssistant,
-    state: AssistantState,
-    onOpenTranscript: () -> Unit
-) {
+private fun PendingConfirmation(assistant: YanisAssistant) {
     val y = LocalYanis.current
-    val lastUser = assistant.turns.lastOrNull { it.role == "vous" }
-    val lastYanis = assistant.turns.lastOrNull {
-        it.role == "yanis" && !it.text.startsWith("✓") && !it.text.startsWith("✗")
-    }
-    val listening = state == AssistantState.LISTENING
-    val live = assistant.liveTranscript
-
-    val pending = assistant.pendingConfirmation
-    if (pending != null) {
-        Column(
-            Modifier
-                .padding(horizontal = 22.dp, vertical = 4.dp)
-                .widthIn(max = 360.dp)
-                .border(BorderStroke(1.dp, y.holo), RoundedCornerShape(2.dp))
-                .background(y.bg1.copy(alpha = 0.92f))
-                .padding(horizontal = 10.dp, vertical = 7.dp)
-        ) {
-            Text("À CONFIRMER À VOIX HAUTE", style = lineStyle, color = y.holo)
-            Text(pending, style = lineStyle, color = y.ink, maxLines = 6, overflow = TextOverflow.Ellipsis)
-            Text("Dis « oui » pour exécuter, « non » pour annuler.", style = lineStyle, color = y.inkDim)
-        }
-        return
-    }
-
-    if (!listening && lastUser == null && lastYanis == null) return
-
+    val pending = assistant.pendingConfirmation ?: return
     Column(
         Modifier
             .padding(horizontal = 22.dp, vertical = 4.dp)
             .widthIn(max = 360.dp)
-            .border(BorderStroke(1.dp, y.line.copy(alpha = 0.8f)), RoundedCornerShape(2.dp))
-            .background(y.bg1.copy(alpha = 0.88f))
-            .clickable { onOpenTranscript() }
+            .border(BorderStroke(1.dp, y.holo), RoundedCornerShape(2.dp))
+            .background(y.bg1.copy(alpha = 0.92f))
             .padding(horizontal = 10.dp, vertical = 7.dp)
     ) {
-        if (listening) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                PulsingDot(y.holo)
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    live.ifBlank { "Je t'écoute…" },
-                    style = lineStyle,
-                    color = y.holo,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        } else {
-            lastUser?.let {
-                Text(
-                    "« ${it.text} »",
-                    style = lineStyle,
-                    color = y.inkDim,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            lastYanis?.let {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    it.text,
-                    style = lineStyle,
-                    color = if (it.ok) y.ink else y.alert,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
+        Text("À CONFIRMER À VOIX HAUTE", style = lineStyle, color = y.holo)
+        Text(pending, style = lineStyle, color = y.ink, maxLines = 6, overflow = TextOverflow.Ellipsis)
+        Text("Dis « oui » pour exécuter, « non » pour annuler.", style = lineStyle, color = y.inkDim)
     }
 }
 
@@ -565,18 +471,6 @@ private fun TranscriptScreen(
 }
 
 /** Petit point qui respire, pour signaler une écoute réelle. */
-@Composable
-private fun PulsingDot(color: Color) {
-    val transition = rememberInfiniteTransition(label = "dot")
-    val alpha by transition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
-        label = "alpha"
-    )
-    Box(Modifier.size(5.dp).background(color.copy(alpha = alpha), CircleShape))
-}
-
 @Composable
 private fun HudChip(label: String, color: Color, onClick: () -> Unit) {
     val y = LocalYanis.current

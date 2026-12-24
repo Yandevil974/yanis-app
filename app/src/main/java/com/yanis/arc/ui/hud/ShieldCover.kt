@@ -220,29 +220,6 @@ fun YanisCoverCockpit(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            // Dernier échange : la transcription ne doit jamais prendre l'écran.
-            val turns = assistant?.turns.orEmpty()
-            val last = turns.lastOrNull()
-            if (last != null) {
-                Spacer(Modifier.height(6.dp))
-                val question = turns.lastOrNull { it.role == "vous" }?.text
-                if (!question.isNullOrBlank()) {
-                    Text(
-                        question,
-                        style = CoverLabel,
-                        color = y.inkFaint,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Text(
-                    last.text,
-                    style = CoverLabel,
-                    color = if (last.ok) y.inkDim else y.alert,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CoverChip("⌨ CLAVIER", assistant?.keyboardOpen == true, y) {
