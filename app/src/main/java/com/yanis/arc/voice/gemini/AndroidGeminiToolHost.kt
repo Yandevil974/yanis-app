@@ -365,6 +365,7 @@ GeminiTools.HANDISPORT_RECORD -> {
     /** Projets d'applis : YANIS transmet et suit ; rien ne part sans un « oui » entendu par le téléphone. */
     private fun projectDo(args: JSONObject): GeminiToolHost.Outcome {
         val a = com.yanis.arc.data.Atelier
+        com.yanis.arc.briefing.SpeakNow.forget(com.yanis.arc.briefing.MorningBriefing.MARK_PROJECT)
         val words = args.optString("words").trim().take(3_000)
         val p = a.current(context)
         fun no(text: String) = GeminiToolHost.Outcome(false, text)

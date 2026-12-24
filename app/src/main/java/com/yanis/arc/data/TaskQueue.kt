@@ -35,7 +35,13 @@ object TaskQueue {
     }
 
     /** Résultat donné par un autre chemin (notification ouverte) : rien à relire, la pastille s'efface. */
-    fun heard(title: String) { results(title) }
+    fun heard(title: String) { forget(title); results(title) }
+
+    /** Déjà donné ou effacé : YANIS ne doit plus le redire à sa prochaine ouverture. */
+    private fun forget(title: String) {
+        val m = com.yanis.arc.briefing.MorningBriefing
+        when (title) { "Claude" -> m.MARK_CLAUDE; "Réflexion" -> m.MARK_THOUGHT; else -> null }?.let(com.yanis.arc.briefing.SpeakNow::forget)
+    }
 
     /** Lance [run] en arrière-plan. Renvoie la phrase à dire. [onFinished] est appelée quand une tâche se termine. */
     fun start(title: String, run: () -> Pair<Boolean, String>, onFinished: (Task) -> Unit = {}): String {
@@ -87,6 +93,7 @@ object TaskQueue {
             val hit = tasks.value.filter { (it.state == State.READY || it.state == State.FAILED) && (q.isEmpty() || it.title.contains(q, true)) }
             if (hit.isEmpty()) return "Aucun résultat prêt."
             val ids = hit.map { it.id }.toSet()
+            hit.forEach { forget(it.title) }
             tasks.value = tasks.value.map { if (it.id in ids && it.state == State.READY) it.copy(state = State.HEARD) else it }
             fade(ids)
             return hit.joinToString(" ") { "${it.title} (${label(it)}) : ${it.result}" } +
@@ -109,6 +116,7 @@ object TaskQueue {
 
     /** « Efface tout » : tout s'arrête, plus rien à l'écran. */
     fun clear(): String {
+        forget("Claude"); forget("Réflexion")
         synchronized(lock) {
             tasks.value.filter { it.state == State.RUNNING }.forEach { cancelled.add(it.id) }
             tasks.value = emptyList()

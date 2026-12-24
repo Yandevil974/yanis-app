@@ -151,19 +151,42 @@ class YanisAssistant(
     /** Phrase du téléphone que Gemini doit dire dès l'ouverture (briefing), consommée au démarrage. */
     private var pendingOpening: String? = null
 
+    /** Réponse demandée, confiée à une voix qui n'est pas encore prête : rendue à l'attente si elle ne démarre pas. */
+    private var carried: String? = null
+    private var waitingJob: Job? = null
+
+    /** Conversation ouverte : une réponse restée en attente est dite dans un silence, sans notification à toucher. */
+    private fun watchWaiting() {
+        waitingJob?.cancel()
+        waitingJob = scope.launch {
+            while (geminiActive) {
+                delay(15_000)
+                val speakNow = com.yanis.arc.briefing.SpeakNow
+                val text = speakNow.next(activity) ?: continue
+                val sent = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { com.yanis.arc.data.Atelier.liveSink?.invoke(com.yanis.arc.briefing.MorningBriefing.openingPrompt(text)) }.getOrNull() == true
+                }
+                if (sent) speakNow.told(activity, text)
+            }
+        }
+    }
+
     /** Briefing du matin lu par la voix Gemini ; voix du téléphone seulement si aucune clé Gemini n'est lisible. */
     fun speakBriefing(text: String) {
         if (text.isBlank()) return
         val marks = com.yanis.arc.briefing.MorningBriefing
-        if (text.startsWith(marks.MARK_CLAUDE)) com.yanis.arc.data.TaskQueue.heard(com.yanis.arc.control.ClaudeTermux.TITLE)
-        if (text.startsWith(marks.MARK_THOUGHT)) com.yanis.arc.data.TaskQueue.heard("Réflexion")
+        val speakNow = com.yanis.arc.briefing.SpeakNow
+        val asked = speakNow.markOf(text) != null
         val prompt = marks.openingPrompt(text)
         if (!geminiActive && geminiKey() != null) {
+            if (asked) { speakNow.told(activity, text); carried = text }
             pendingOpening = prompt
             startGemini()
         } else if (geminiActive && gemini?.sendNow(prompt) == true) {
+            speakNow.told(activity, text)
             // Une conversation est déjà ouverte : la consigne y est transmise, au lieu de lire le texte brut.
-        } else speakFn(com.yanis.arc.briefing.MorningBriefing.plain(text))
+        } else if (geminiActive && asked) speakNow.keep(text) // la voix se reconnecte : dite dès qu'elle est prête
+        else { speakNow.told(activity, text); speakFn(marks.plain(text)) }
     }
 
     /**
@@ -180,6 +203,8 @@ class YanisAssistant(
     }
 
     fun speakGreeting(text: String) {
+        // Une réponse attend : elle remplace l'accueil.
+        com.yanis.arc.briefing.SpeakNow.next(activity)?.let { speakBriefing(it); return }
         val ui = activity.getSharedPreferences("yanis_gemini_ui", android.content.Context.MODE_PRIVATE)
         val viaGemini = ui.getBoolean("greet_gemini", true) && !geminiActive && !busy &&
             (state == AssistantState.IDLE || state == AssistantState.ERROR) &&
@@ -201,6 +226,10 @@ class YanisAssistant(
             return
         }
         val key = geminiKey() ?: return
+        if (pendingOpening == null) com.yanis.arc.briefing.SpeakNow.next(activity)?.let {
+            com.yanis.arc.briefing.SpeakNow.told(activity, it); carried = it
+            pendingOpening = com.yanis.arc.briefing.MorningBriefing.openingPrompt(it)
+        }
         val ui = activity.getSharedPreferences("yanis_gemini_ui", android.content.Context.MODE_PRIVATE)
         val model = com.yanis.arc.voice.gemini.GeminiModels.selected(activity)
         val voiceName = "Charon" // une seule voix, grave ; le caractère « Jarvis » vient de l'écho ajouté à la lecture
@@ -264,8 +293,10 @@ class YanisAssistant(
             com.yanis.arc.voice.gemini.GeminiLiveSession.State.LISTENING -> {
                 if (state == AssistantState.THINKING) buzz(longArrayOf(0, 35)) // « tu peux parler »
                 errorText = detail; setState(AssistantState.LISTENING); startGeminiLevels()
+                carried = null; watchWaiting()
             }
             com.yanis.arc.voice.gemini.GeminiLiveSession.State.IDLE -> {
+                carried?.let(com.yanis.arc.briefing.SpeakNow::keep); carried = null
                 com.yanis.arc.voice.gemini.GeminiForegroundService.stop(activity)
                 geminiActive = false
                 geminiLive = false
@@ -276,6 +307,7 @@ class YanisAssistant(
                 AudioGuard.resumeIfInterrupted(activity)
             }
             com.yanis.arc.voice.gemini.GeminiLiveSession.State.ERROR -> {
+                carried?.let(com.yanis.arc.briefing.SpeakNow::keep); carried = null
                 com.yanis.arc.voice.gemini.GeminiForegroundService.stop(activity)
                 geminiActive = false
                 geminiLive = false

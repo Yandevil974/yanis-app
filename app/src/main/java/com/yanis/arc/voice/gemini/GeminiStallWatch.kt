@@ -12,6 +12,7 @@ class GeminiStallWatch(private val nudgeMs: Long = 7_000L, private val giveUpMs:
     private var running = 0
     private var words = 0
     private var speaking = false
+    private var told = false
     private var doneAt = -SETTLE_MS
 
     /** Dernier outil resté sans réponse parlée, et son résultat. */
@@ -41,7 +42,13 @@ class GeminiStallWatch(private val nudgeMs: Long = 7_000L, private val giveUpMs:
     fun toolAnswered(name: String, message: String, now: Long, expectsSpeech: Boolean = true) {
         running = (running - 1).coerceAtLeast(0)
         if (!expectsSpeech) { clear(); return }
-        tool = name; result = message; since = now; nudged = false; speaking = false
+        told = false; tool = name; result = message; since = now; nudged = false; speaking = false
+    }
+
+    /** Texte confié à Gemini pour être dit : s'il reste muet, une seule relance, jamais d'abandon de la conversation. */
+    fun delivered(now: Long) {
+        if (running > 0 || waiting) return
+        since = now; nudged = false; speaking = false; result = ""; told = true
     }
 
     fun responded() { speaking = true; clear() }
@@ -62,12 +69,13 @@ class GeminiStallWatch(private val nudgeMs: Long = 7_000L, private val giveUpMs:
             return Action.NUDGE
         }
         if (now - since < giveUpMs) return Action.NONE
+        if (told) { clear(); return Action.NONE }
         // Deux silences sur une phrase où son nom n'est pas dit : elle n'était sans doute pas pour lui.
         if (result == null && !Addressed.byName(question)) { clear(); return Action.NONE }
         return Action.GIVE_UP
     }
 
-    private fun clear() { since = 0L; nudged = false; words = 0; tool = null; result = null; question = "" }
+    private fun clear() { since = 0L; nudged = false; words = 0; told = false; tool = null; result = null; question = "" }
 
     companion object {
         /**
@@ -77,7 +85,7 @@ class GeminiStallWatch(private val nudgeMs: Long = 7_000L, private val giveUpMs:
         fun nudge(question: String, hasResult: Boolean): String {
             val q = question.replace(Regex("[\\[\\]«»\\s]+"), " ").trim()
             return "[SYSTÈME] " + (if (q.isEmpty()) "" else "Yanis vient de dire : « $q ». ") +
-                (if (hasResult) "Le résultat de ton outil est arrivé : dis-le maintenant à voix haute, sans lancer autre chose."
+                (if (hasResult) "Le résultat est arrivé : dis-le maintenant à voix haute, sans lancer autre chose."
                 else "Si cela s'adresse à toi, réponds maintenant ; sinon reste silencieux.") + " Ne répète ni l'accueil ni la météo."
         }
 

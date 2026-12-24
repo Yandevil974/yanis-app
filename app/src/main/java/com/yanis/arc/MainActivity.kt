@@ -716,8 +716,14 @@ fun YanisApp(
     // Une réponse demandée (Claude, atelier, réflexion) est dite sans toucher de notification tant que cet écran est ouvert.
     DisposableEffect(phase) {
         val say: (String) -> Unit = { text -> scope.launch { assistant.speakBriefing(text) } }
-        if (phase == Phase.HOLO) com.yanis.arc.briefing.SpeakNow.sink = say
-        onDispose { if (com.yanis.arc.briefing.SpeakNow.sink === say) com.yanis.arc.briefing.SpeakNow.sink = null }
+        // Écran d'entrée sans code : même chemin que la notification, YANIS s'ouvre et parle. Avec un code : gardé jusqu'au déverrouillage.
+        val enter: (String) -> Unit = { text -> scope.launch {
+            YanisQuickAccess.skipGreeting = true; YanisQuickAccess.pendingBriefText = text; YanisQuickAccess.briefRequested = true
+        } }
+        val locked = PinLockStore.isEnabled(ctx) && PinLockStore.lockReactor(ctx)
+        val sink = when { phase == Phase.HOLO -> say; phase == Phase.LOCK && !locked -> enter; else -> null }
+        com.yanis.arc.briefing.SpeakNow.sink = sink
+        onDispose { if (com.yanis.arc.briefing.SpeakNow.sink === sink) com.yanis.arc.briefing.SpeakNow.sink = null }
     }
 
     // Écran d'entrée : rendez-vous, séance et atelier, relus chaque minute tant que cet écran est visible.

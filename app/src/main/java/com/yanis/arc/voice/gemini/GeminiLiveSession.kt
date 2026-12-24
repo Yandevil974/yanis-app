@@ -152,7 +152,7 @@ class GeminiLiveSession(
     }
 
     /** Envoie un texte à la conversation ouverte (alerte arrivée pendant qu'elle dure). */
-    fun sendNow(text: String): Boolean = connection?.sendText(text) == true
+    fun sendNow(text: String): Boolean = (connection?.sendText(text) == true).also { if (it) stall.delivered(android.os.SystemClock.elapsedRealtime()) }
 
     private fun reconnect(p: StartParams) {
         closeResources()
@@ -475,7 +475,7 @@ class GeminiLiveSession(
             main.postDelayed({ deliverWhenQuiet(id, text, attempt + 1, done) }, 300L); return
         }
         if (text.startsWith(PRIVATE)) privateTurns = 2
-        done(connection?.sendText(text.removePrefix(PRIVATE)) == true)
+        done(sendNow(text.removePrefix(PRIVATE)))
     }
 
     private fun hangUp(why: String = "") {

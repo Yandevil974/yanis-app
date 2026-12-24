@@ -73,4 +73,14 @@ class GeminiStallWatchTest {
         assertEquals(NONE, w.check(t + 74_000)); assertFalse(w.waiting)
         assertTrue(GeminiStallWatch.nudge("x", false).contains("reste silencieux"))
     }
+
+    @Test fun answerHandedOverIsNudgedOnceAndNeverHangsUp() {
+        val w = GeminiStallWatch(); w.delivered(10_000L)
+        assertEquals(GeminiStallWatch.Action.NONE, w.check(15_000L))
+        assertEquals(GeminiStallWatch.Action.NUDGE, w.check(17_000L))
+        assertEquals(GeminiStallWatch.Action.NONE, w.check(24_000L))
+        assertFalse(w.waiting)
+        w.delivered(30_000L); w.responded()
+        assertEquals(GeminiStallWatch.Action.NONE, w.check(40_000L))
+    }
 }
