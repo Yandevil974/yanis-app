@@ -14,11 +14,20 @@ class GeminiNoiseGate {
         const val MIN_THRESHOLD = 900.0
         const val MAX_THRESHOLD = 5000.0 // en lieu très bruyant, parler fort doit encore suffire
         const val FLOOR_RATIO = 3.0
+        const val LEARN_CHUNKS = 20 // 800 ms de voix pour mesurer l'écho
+        const val ECHO_RATIO = 1.6
+        const val ECHO_MAX = 16_000.0
     }
 
     private var floor = 0.0
     private val held = ArrayList<ByteArray>()
     private var openFor = 0
+
+    /** Son sur une enceinte sans micro : le téléphone entend YANIS et ne sait pas l'effacer. Il faut parler nettement plus fort que cet écho. */
+    @Volatile var echoPath = false
+        set(value) { field = value; echo = 0.0; learning = LEARN_CHUNKS }
+    private var echo = 0.0
+    private var learning = LEARN_CHUNKS
 
     val threshold: Double get() = (floor * FLOOR_RATIO).coerceIn(MIN_THRESHOLD, MAX_THRESHOLD)
 
@@ -33,7 +42,13 @@ class GeminiNoiseGate {
             openFor = 0
             return pending + chunk
         }
-        val loud = level >= threshold
+        var limit = threshold
+        if (echoPath && openFor == 0) {
+            limit = maxOf(limit, (echo * ECHO_RATIO).coerceAtMost(ECHO_MAX))
+            if (learning > 0 || level < limit) echo = maxOf(level, echo * 0.998)
+            if (learning > 0) { learning--; limit = Double.MAX_VALUE }
+        }
+        val loud = level >= limit
         if (openFor > 0) {
             openFor = if (loud) HANGOVER_CHUNKS else openFor - 1
             return listOf(chunk)

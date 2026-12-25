@@ -12,7 +12,7 @@ import java.time.format.DateTimeFormatter
  * Jamais de paroles, de messages, de noms ni de clés : seulement des étapes, des durées et des causes. Reste sur le téléphone.
  */
 object VoiceJournal {
-    enum class Kind { START, READY, TOOL_OK, TOOL_FAIL, TOOL_TIMEOUT, NUDGE, GAVE_UP, CUT, RECONNECT, ERROR, HANG_UP, STOPPED, CRASH, ANSWER_SLOW, AUDIO_GAP, ANSWER_KEPT }
+    enum class Kind { START, READY, TOOL_OK, TOOL_FAIL, TOOL_TIMEOUT, NUDGE, GAVE_UP, CUT, RECONNECT, ERROR, HANG_UP, STOPPED, CRASH, ANSWER_SLOW, AUDIO_GAP, ANSWER_KEPT, ROUTE }
 
     data class Event(val at: Long, val kind: Kind, val detail: String = "", val ms: Long = 0L)
 

@@ -23,17 +23,28 @@ class GeminiLiveAudio(
     private val communicationAudio: Boolean = false,
     noiseFilter: Boolean = false
 ) {
-    private val noiseGate = if (noiseFilter) GeminiNoiseGate() else null
+    @Volatile private var noiseGate = if (noiseFilter) GeminiNoiseGate() else null
+
+    /** Sortie choisie, réévaluée quand un appareil arrive ou part. */
+    @Volatile private var route = VoiceRoute(VoiceRoute.Kind.SPEAKER)
+    private var routed = false
+    private val refused = HashSet<Int>()
+    /** Le lien d'appel Bluetooth met un instant à s'ouvrir : la voix l'attend, pour ne pas perdre son début. */
+    @Volatile private var holdUntil = 0L
+    @Volatile private var playingUntil = 0L
+    private val routeHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val reroute = Runnable { applyRoute() }
+    private val devices = object : android.media.AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = later(500L)
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) { synchronized(refused) { removed.forEach { refused.remove(it.id) } }; later(100L) }
+    }
+    private fun later(ms: Long) { routeHandler.removeCallbacks(reroute); routeHandler.postDelayed(reroute, ms) }
     companion object {
         /** Voix « Jarvis » (écho léger) ; activée par défaut, réglable dans les réglages Gemini. */
         @Volatile var echoEnabled: Boolean = true
 
-        val EXTERNAL_OUTPUTS = setOf(
-            AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
-            AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
-            AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_HEARING_AID,
-            AudioDeviceInfo.TYPE_BLE_HEADSET
-        )
+        /** Avant Android 12 : prises filaires seulement ; le Bluetooth passe par le son des médias. */
+        val EXTERNAL_OUTPUTS = setOf(AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_USB_HEADSET)
     }
 
     private val running = AtomicBoolean(false)
@@ -96,13 +107,9 @@ class GeminiLiveAudio(
             }
             var routeState = ""
             if (communicationAudio) {
-                val route = speakerRoute(audioManager ?: error("Gestionnaire audio absent"))
-                speakerRoute = route
-                routeState = when (route.enter()) {
-                    CommunicationSpeakerRoute.Result.SPEAKER -> " · sortie haut-parleur demandée"
-                    CommunicationSpeakerRoute.Result.EXTERNAL -> " · sortie externe conservée"
-                    CommunicationSpeakerRoute.Result.FAILED -> " · haut-parleur refusé par Android"
-                }
+                val manager = audioManager ?: error("Gestionnaire audio absent")
+                select(manager, choose(manager))
+                routeState = " · " + route.label
             }
             val inMin = AudioRecord.getMinBufferSize(GeminiLiveProtocol.INPUT_RATE,
                 AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
@@ -114,13 +121,7 @@ class GeminiLiveAudio(
                 AudioFormat.ENCODING_PCM_16BIT, max(inMin, 6400))
             record = mic
             check(mic.state == AudioRecord.STATE_INITIALIZED)
-            val speaker = AudioTrack.Builder()
-                .setAudioAttributes(AudioAttributes.Builder().setUsage(if (communicationAudio) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                .setAudioFormat(AudioFormat.Builder().setSampleRate(GeminiLiveProtocol.OUTPUT_RATE)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
-                .setBufferSizeInBytes(max(outMin, if (smoothPlayback) 19_200 else 9600))
-                .setTransferMode(AudioTrack.MODE_STREAM).build()
+            val speaker = buildTrack(outMin)
             synchronized(outputLock) { track = speaker }
             check(speaker.state == AudioTrack.STATE_INITIALIZED)
             // Effets facultatifs : leur efficacité dépend du téléphone.
@@ -135,6 +136,7 @@ class GeminiLiveAudio(
             speaker.play()
             mic.startRecording()
             running.set(true)
+            if (communicationAudio) audioManager?.registerAudioDeviceCallback(devices, routeHandler)
             thread(name = "yanis-gemini-micro", isDaemon = true) { capture(mic) }
             thread(name = "yanis-gemini-audio", isDaemon = true) { playback() }
             return true
@@ -145,12 +147,84 @@ class GeminiLiveAudio(
         }
     }
 
+    private fun buildTrack(outMin: Int): AudioTrack = AudioTrack.Builder()
+        .setAudioAttributes(AudioAttributes.Builder()
+            .setUsage(if (communicationAudio && route.kind != VoiceRoute.Kind.MEDIA) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+        .setAudioFormat(AudioFormat.Builder().setSampleRate(GeminiLiveProtocol.OUTPUT_RATE)
+            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+        .setBufferSizeInBytes(max(outMin, if (smoothPlayback) 19_200 else 9600))
+        .setTransferMode(AudioTrack.MODE_STREAM).build().also { t ->
+            if (route.kind == VoiceRoute.Kind.MEDIA) audioManager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)?.firstOrNull { it.id == route.port?.id }?.let { t.setPreferredDevice(it) }
+        }
+
+    private fun choose(manager: AudioManager): VoiceRoute {
+        fun ports(l: Iterable<AudioDeviceInfo>) = l.map { VoiceRoute.Port(it.id, it.type, it.productName?.toString().orEmpty()) }
+        val calls = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ports(manager.availableCommunicationDevices) else emptyList()
+        return VoiceRoute.choose(ports(manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).asIterable()), calls, synchronized(refused) { refused.toSet() })
+    }
+
+    /** Demande la sortie à Android. Un appareil d'appel refusé est écarté, et le choix suivant est essayé. */
+    private fun select(manager: AudioManager, first: VoiceRoute) {
+        var next = first
+        speakerRoute?.release(); speakerRoute = null
+        if (next.kind == VoiceRoute.Kind.CALL && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val device = manager.availableCommunicationDevices.firstOrNull { it.id == next.port?.id }
+            if (device != null && runCatching { manager.setCommunicationDevice(device) }.getOrDefault(false)) routed = true
+            else { next.port?.let { synchronized(refused) { refused.add(it.id) } }; next = choose(manager) }
+        }
+        if (next.kind != VoiceRoute.Kind.CALL) {
+            if (routed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) runCatching { manager.clearCommunicationDevice() }
+            routed = false
+            if (next.kind == VoiceRoute.Kind.SPEAKER) speakerRoute = speakerRoute(manager).also { it.enter() }
+        }
+        route = next
+        val media = next.kind == VoiceRoute.Kind.MEDIA
+        if (media && noiseGate == null) noiseGate = GeminiNoiseGate()
+        noiseGate?.echoPath = media
+        holdUntil = if (next.wireless) android.os.SystemClock.elapsedRealtime() + 900L else 0L
+        com.yanis.arc.data.VoiceJournal.note(com.yanis.arc.data.VoiceJournal.Kind.ROUTE, next.label)
+        if (next.wireless) routeHandler.postDelayed({ verifyRoute(next) }, 3_000L)
+    }
+
+    /** Le lien d'appel ne s'est pas ouvert : ne pas laisser YANIS muet. */
+    private fun verifyRoute(asked: VoiceRoute) {
+        if (!running.get() || route != asked || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        if (runCatching { audioManager?.communicationDevice?.id }.getOrNull() == asked.port?.id) return
+        asked.port?.let { synchronized(refused) { refused.add(it.id) } }
+        applyRoute()
+    }
+
+    /** Appareil relié ou parti en pleine conversation : la voix suit, sans couper la connexion. */
+    @Synchronized
+    private fun applyRoute() {
+        val manager = audioManager ?: return
+        if (!running.get()) return
+        val before = route
+        val next = runCatching { choose(manager) }.getOrNull() ?: return
+        if (next == before) return
+        select(manager, next)
+        if ((before.kind == VoiceRoute.Kind.MEDIA) == (route.kind == VoiceRoute.Kind.MEDIA) && route.kind != VoiceRoute.Kind.MEDIA) return
+        val fresh = runCatching {
+            buildTrack(AudioTrack.getMinBufferSize(GeminiLiveProtocol.OUTPUT_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT))
+                .also { check(it.state == AudioTrack.STATE_INITIALIZED); it.play() }
+        }.getOrNull() ?: return
+        synchronized(outputLock) {
+            generation++
+            accounting.reset()
+            val old = track
+            track = fresh
+            old?.let { try { it.pause(); it.flush() } catch (_: IllegalStateException) { }; it.release() }
+            outputLock.notifyAll()
+        }
+    }
+
     @Suppress("DEPRECATION")
     private fun speakerRoute(manager: AudioManager): CommunicationSpeakerRoute {
         var wasSpeakerOn = false
         return CommunicationSpeakerRoute(
             hasExternalOutput = {
-                manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in EXTERNAL_OUTPUTS }
+                manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in EXTERNAL_OUTPUTS && Build.VERSION.SDK_INT < Build.VERSION_CODES.S }
             },
             selectSpeaker = {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -180,7 +254,7 @@ class GeminiLiveAudio(
             val sent = if (count > 0 && count % 2 == 0) {
                 try {
                     val chunk = buffer.copyOf(count)
-                    val outgoing = noiseGate?.process(chunk, queuedMilliseconds() > 0L) ?: listOf(chunk)
+                    val outgoing = noiseGate?.process(chunk, speaking()) ?: listOf(chunk)
                     outgoing.all { send(it) }
                 } catch (_: Exception) { false }
             } else false
@@ -191,12 +265,20 @@ class GeminiLiveAudio(
         }
     }
 
+    /** Le Bluetooth joue avec un léger retard : l'écho dure un peu plus que la file. */
+    private fun speaking(): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (queuedMilliseconds() > 0L) { playingUntil = now + if (route.kind == VoiceRoute.Kind.MEDIA) 500L else 0L; return true }
+        return now < playingUntil
+    }
+
     /** L'interruption invalide également un morceau déjà extrait de la file. */
     private fun playback() {
         // Évite que la lecture audio soit retardée par des tâches non interactives.
         try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO) }
         catch (_: SecurityException) { /* Certains appareils peuvent refuser cette priorité. */ }
         while (running.get()) {
+            if (android.os.SystemClock.elapsedRealtime() < holdUntil) { try { Thread.sleep(20) } catch (_: InterruptedException) { return }; continue }
             val next = synchronized(outputLock) {
                 val drained = output.bytes > 0 || accounting.pendingMs(0, track?.playbackHeadPosition ?: 0) <= 20L
                 if (pacer.ready(output.bytes, android.os.SystemClock.elapsedRealtime(), drained)) {
@@ -292,6 +374,10 @@ class GeminiLiveAudio(
         echo?.release(); echo = null
         noise?.release(); noise = null
         // Rendre la sortie audio avant de quitter le mode communication.
+        routeHandler.removeCallbacksAndMessages(null)
+        if (communicationAudio) runCatching { audioManager?.unregisterAudioDeviceCallback(devices) }
+        if (routed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) runCatching { audioManager?.clearCommunicationDevice() }
+        routed = false
         speakerRoute?.release()
         speakerRoute = null
         communicationGuard?.release()
