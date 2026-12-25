@@ -396,8 +396,9 @@ object YanisTools {
         )
         ,
         ToolSpec("sport_status", "Où en est l'appli de sport Yanis Fitness : séance du jour, bilan, pesée. Lecture seule.", JSONObject()),
-        ToolSpec("sport_do", "Pilote l'appli de sport Yanis Fitness : start (lance la séance), open (ouvre page), say (transmet text, les mots exacts de l'utilisateur), quiet (plus de rappel sport aujourd'hui).",
-            JSONObject().put("action", enum(listOf("start", "open", "say", "quiet"), "Action."))
+        ToolSpec("sport_do", "Pilote l'appli de sport Yanis Fitness : start (lance la séance), open (ouvre page), say (transmet text, les mots exacts de l'utilisateur), postpone (reporte la séance : days_from_today, hour, minute), quiet (plus de rappel sport aujourd'hui).",
+            JSONObject().put("action", enum(listOf("start", "open", "say", "postpone", "quiet"), "Action."))
+                .put("days_from_today", JSONObject().put("type", "integer").put("description", "0 aujourd'hui, 1 demain.")).put("hour", JSONObject().put("type", "integer").put("description", "Heure.")).put("minute", JSONObject().put("type", "integer").put("description", "Minute."))
                 .put("page", str("Page à ouvrir, pour open.")).put("text", str("Phrase exacte, pour say.")), listOf("action")),
         ToolSpec("meal_plan", "Fiche de repas prévue par l'appli de sport, avec les quantités.",
             JSONObject().put("day", enum(listOf("today", "tomorrow"), "Jour."))),

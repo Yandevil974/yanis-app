@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.view.WindowManager
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -314,7 +315,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         if (ActivityProvider.current === this) ActivityProvider.current = null
-        WakeWordService.activityVisible = false
+        // Une autre copie de l'écran vient de prendre la place : YANIS est toujours visible.
+        WakeWordService.activityVisible = ActivityProvider.current != null
         assistantRef?.onHostStopped()
         super.onStop()
     }
@@ -744,15 +746,17 @@ fun YanisApp(
     var idleLines by remember { mutableStateOf(emptyList<com.yanis.arc.data.IdleLines.Line>()) }
     val workshop by com.yanis.arc.data.Atelier.project.collectAsState()
     LaunchedEffect(phase, workshop) {
-        var pass = 0
-        while (phase == Phase.LOCK) {
-            if (WakeWordService.activityVisible) {
-                val askSport = pass++ % 5 == 0
-                idleLines = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    runCatching { com.yanis.arc.data.IdleLines.load(ctx, askSport) }.getOrDefault(emptyList())
-                }
+        // Relu dès que l'écran revient : avant, il fallait parfois attendre une minute devant un écran vide.
+        if (phase == Phase.LOCK) activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            suspend fun read(askSport: Boolean) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { com.yanis.arc.data.IdleLines.load(ctx, askSport) }.getOrNull()
+            }?.let { idleLines = it }
+            var pass = 0
+            read(false) // l'agenda n'attend pas la réponse de l'appli de sport
+            while (true) {
+                read(pass++ % 5 == 0)
+                delay(60_000)
             }
-            delay(60_000)
         }
     }
 

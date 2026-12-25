@@ -26,4 +26,14 @@ class SportReminderTest {
     @Test fun minutesAreClamped() {
         assertEquals(at(23, 59), SportReminder.nextTrigger(at(0, 0), 99999))
     }
+
+    @Test fun aMovedSessionRingsBeforeAndOnTime() {
+        val due = at(10, 30).toInstant().toEpochMilli()
+        fun now(h: Int, m: Int) = at(h, m).toInstant().toEpochMilli()
+        assertEquals(now(10, 15) to due, SportMove.alarms(due, now(8, 0)))
+        assertEquals(null to due, SportMove.alarms(due, now(10, 20))); assertEquals(null to null, SportMove.alarms(due, now(11, 0)))
+        val m = SportMove.Move(due, "Jambes")
+        assertEquals("10:30", m.hour(zone)); assertTrue(SportMove.phrase(m, false, zone).contains("10 heures 30 : c'est l'heure"))
+        assertEquals(m, SportMove.current(m, now(23, 0), zone)); assertNull(SportMove.current(m, at(1, 0).plusDays(1).toInstant().toEpochMilli(), zone))
+    }
 }

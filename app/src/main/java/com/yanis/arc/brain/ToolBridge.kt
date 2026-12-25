@@ -241,7 +241,7 @@ class ToolBridge(
         )
         "handisport_undo" -> com.yanis.arc.control.HandisportBridge.undoLast(context)
         "sport_status" -> com.yanis.arc.control.SportBridge.status(context)
-        "sport_do" -> com.yanis.arc.control.SportBridge.run(
+        "sport_do" -> if (args.optString("action").trim().equals("postpone", true)) sharedTool(name, args) else com.yanis.arc.control.SportBridge.run(
             ctx = context,
             action = args.optString("action", "").trim().lowercase().take(10),
             page = args.optString("page", "").take(40),

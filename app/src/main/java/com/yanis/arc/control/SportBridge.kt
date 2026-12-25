@@ -52,11 +52,21 @@ object SportBridge {
      * Lecture très courte (la connexion se prépare pendant ce temps) ; null si rien de sûr.
      */
     fun note(ctx: Context): List<String> {
-        val s = ((fetchWithin(ctx, 400L) as? Fetch.Ok) ?: recent())?.summary ?: return emptyList()
-        if (!s.ready || s.isStale(todayKey())) return emptyList()
+        val moved = listOfNotNull(moved(ctx))
+        val s = ((fetchWithin(ctx, 400L) as? Fetch.Ok) ?: recent())?.summary ?: return moved
+        if (!s.ready || s.isStale(todayKey())) return moved
         val sport = "Appli de sport au début de cette conversation : ${s.spoken(todayKey()).take(380)} Réponds à partir de ceci avec tes propres mots, sans outil, sauf séance en cours"
         val meals = s.planFor(todayKey())?.let { "Repas du jour, d'après l'appli de sport : " + s.mealsDay(todayKey(), 0).take(1_100) + " Pour une question sur les repas d'aujourd'hui, réponds à partir de ceci, sans outil" }
-        return listOfNotNull(sport, meals)
+        return moved + listOfNotNull(sport, meals)
+    }
+
+    /** Séance reportée à la voix, gardée par YANIS ; null s'il n'y en a pas. */
+    private fun moved(ctx: Context): String? = com.yanis.arc.briefing.SportMove.get(ctx)?.let { m ->
+        val zone = java.time.ZoneId.systemDefault()
+        val day = m.day(zone)
+        val label = when (day) { LocalDate.now() -> "aujourd'hui"; LocalDate.now().plusDays(1) -> "demain"
+            else -> day.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM", java.util.Locale.FRANCE)) }
+        "Séance reportée à la voix : ${m.name}, $label à ${m.spokenHour(zone)}"
     }
 
     private fun fetchNow(ctx: Context): Fetch {
@@ -80,8 +90,9 @@ object SportBridge {
     }
 
     fun status(ctx: Context): ActionResult = when (val f = fetch(ctx)) {
-        is Fetch.Failed -> ActionResult.failed(spoken = f.spoken, technical = f.technical)
-        is Fetch.Ok -> ActionResult(ok = true, spoken = f.summary.spoken(todayKey()), technical = "sport_status")
+        is Fetch.Failed -> moved(ctx)?.let { ActionResult(ok = true, spoken = "$it. ${f.spoken}", technical = f.technical) }
+            ?: ActionResult.failed(spoken = f.spoken, technical = f.technical)
+        is Fetch.Ok -> ActionResult(ok = true, spoken = listOfNotNull(moved(ctx)?.let { "$it." }, f.summary.spoken(todayKey())).joinToString(" "), technical = "sport_status")
     }
 
     /** Lien de commande, en texte (pur : testable). [text] est transmis au coach comme une phrase saisie par l'utilisateur. */
@@ -117,7 +128,7 @@ object SportBridge {
     /** Lance la commande. Appelé au premier plan (après la réponse parlée) ou depuis une notification. */
     fun run(ctx: Context, action: String, page: String = "", text: String = ""): ActionResult {
         if (action == "quiet") {
-            com.yanis.arc.data.ProactivePrefs.setSportQuietDay(ctx, todayKey())
+            com.yanis.arc.briefing.SportReminder.quiet(ctx)
             return ActionResult(ok = true, spoken = "D'accord, plus de rappel sport aujourd'hui.", technical = "quiet=${todayKey()}")
         }
         if (!isInstalled(ctx)) return ActionResult.failed(

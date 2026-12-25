@@ -37,7 +37,12 @@ object SportReminder {
 
     private const val REQ_FOLLOWUP = 7414 // et 7415 : un par passage
 
+    private const val REQ_MOVE_SOON = 7417
+    private const val REQ_MOVE_NOW = 7418
+
     const val EXTRA_KIND = "kind"
+    const val KIND_MOVE_SOON = "move_soon"
+    const val KIND_MOVE_NOW = "move_now"
     const val KIND_SPORT = "sport"
     const val KIND_MEALS = "meals"
     const val KIND_RELANCE = "relance"
@@ -83,6 +88,7 @@ object SportReminder {
             am.cancel(pi)
             arm(am, nextTrigger(ZonedDateTime.now(), minutes).toInstant().toEpochMilli(), pi)
         }
+        armMove(app, am)
         val sport = alarmIntent(app, REQ_ALARM, KIND_SPORT)
         val meals = alarmIntent(app, REQ_MEALS, KIND_MEALS)
         am.cancel(sport); am.cancel(meals); am.cancel(alarmIntent(app, REQ_RELANCE, KIND_RELANCE))
@@ -92,12 +98,46 @@ object SportReminder {
         arm(am, nextTrigger(now, MEALS_MINUTES).toInstant().toEpochMilli(), meals)
     }
 
+    /** Séance reportée : demandée par lui, donc indépendante du réglage des rappels sport. */
+    private fun armMove(app: Context, am: AlarmManager) {
+        val soon = alarmIntent(app, REQ_MOVE_SOON, KIND_MOVE_SOON); val due = alarmIntent(app, REQ_MOVE_NOW, KIND_MOVE_NOW)
+        am.cancel(soon); am.cancel(due)
+        val m = SportMove.get(app) ?: return
+        val (first, second) = SportMove.alarms(m.at, System.currentTimeMillis())
+        first?.let { arm(am, it, soon) }
+        second?.let { arm(am, it, due) }
+    }
+
+    /** Reporte la séance. Les rappels du jour quitté se taisent. Faux si rien n'a pu être gardé. */
+    fun move(ctx: Context, m: SportMove.Move): Boolean {
+        val app = ctx.applicationContext
+        if (!SportMove.set(app, m)) return false
+        val today = SportBridge.todayKey()
+        if (m.day(java.time.ZoneId.systemDefault()).toString() != today) quiet(app)
+        else if (ProactivePrefs.sportQuietDay(app) == today) ProactivePrefs.setSportQuietDay(app, "")
+        val am = app.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return false
+        armMove(app, am)
+        return true
+    }
+
+    fun runMove(ctx: Context, soon: Boolean) {
+        val app = ctx.applicationContext
+        val m = SportMove.get(app) ?: return
+        val s = (SportBridge.fetch(app) as? SportBridge.Fetch.Ok)?.summary?.takeIf { it.ready && !it.isStale(SportBridge.todayKey()) }
+        if (s != null && (s.workoutActive || s.today.any { it.status == "completed" })) return // déjà en cours ou faite
+        val pain = s?.painToday == true
+        val text = SportMove.phrase(m, soon, java.time.ZoneId.systemDefault()) + if (pain) " Une douleur est signalée aujourd'hui dans l'appli de sport : mieux vaut ne pas la lancer." else ""
+        postSport(app, SportSummary.Nudge("YANIS — séance reportée", text, !soon && !pain && SportBridge.isInstalled(app)), "")
+    }
+
     private fun quietToday(ctx: Context) = ProactivePrefs.sportQuietDay(ctx) == SportBridge.todayKey()
 
     /** Rappel sport. À appeler hors du fil principal. Renvoie le texte publié, ou null s'il n'y avait rien à dire. */
     fun run(ctx: Context, force: Boolean = false): String? {
         val app = ctx.applicationContext
         if (!force && (!ProactivePrefs.sportNudges(app) || quietToday(app))) return null
+        // Séance reportée à plus tard : elle a ses propres rappels.
+        if (!force && SportMove.get(app)?.let { it.at > System.currentTimeMillis() } == true) return null
         val ok = SportBridge.fetch(app) as? SportBridge.Fetch.Ok ?: return null
         val nudge = ok.summary.nudge(SportBridge.todayKey()) ?: return null
         postSport(app, nudge, "")
@@ -174,8 +214,9 @@ object SportReminder {
                 .filter { java.time.Instant.ofEpochMilli(it.at).atZone(zone).toLocalDate() == tomorrow }
                 .map { (if (it.speak) "réveil" else it.text.take(50)) + " à " + hour.format(java.util.Date(it.at)) }
         }.getOrDefault(emptyList())
+        val moved = SportMove.get(app)?.takeIf { it.day(zone) == tomorrow }?.let { listOf("${it.name}, reportée, à ${it.hour(zone)}") }.orEmpty()
         val text = Evening.build(Evening.Input(
-            today, sport, eventsOn(app, tomorrow), reminders, com.yanis.arc.data.Ledger.load(app),
+            today, sport, eventsOn(app, tomorrow), moved + reminders, com.yanis.arc.data.Ledger.load(app),
             sport?.takeIf { it.ready }?.planFor(tomorrow.toString())?.kcal,
             Trip.text(com.yanis.arc.data.IdleLines.events(app, System.currentTimeMillis(), zone), tomorrow, zone)
         ))
@@ -190,6 +231,10 @@ object SportReminder {
         val app = ctx.applicationContext
         ProactivePrefs.setSportQuietDay(app, SportBridge.todayKey())
         (app.getSystemService(Context.ALARM_SERVICE) as? AlarmManager)?.cancel(alarmIntent(app, REQ_RELANCE, KIND_RELANCE))
+        // « Pas aujourd'hui » vaut aussi pour une séance reportée à aujourd'hui.
+        SportMove.get(app)?.takeIf { it.day(java.time.ZoneId.systemDefault()).toString() == SportBridge.todayKey() }?.let {
+            SportMove.clear(app); (app.getSystemService(Context.ALARM_SERVICE) as? AlarmManager)?.let { am -> armMove(app, am) }
+        }
         (app.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(NOTIF_ID)
     }
 
@@ -214,6 +259,8 @@ class SportReminderReceiver : BroadcastReceiver() {
         Thread {
             try {
                 when (kind) {
+                    SportReminder.KIND_MOVE_SOON -> SportReminder.runMove(app, true)
+                    SportReminder.KIND_MOVE_NOW -> SportReminder.runMove(app, false)
                     SportReminder.KIND_QUIET -> SportReminder.quiet(app)
                     SportReminder.KIND_RELANCE -> SportReminder.runRelance(app)
                     SportReminder.KIND_EVENING -> { SportReminder.schedule(app); SportReminder.runEvening(app) }

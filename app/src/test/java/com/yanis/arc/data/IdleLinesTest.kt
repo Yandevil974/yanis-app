@@ -31,4 +31,18 @@ class IdleLinesTest {
         val all = lines(listOf(IdleLines.Event("Dentiste", ms(24, 9))), sport("2026-12-23", "completed"), hide = true)
         assertEquals(listOf("Demain 09:00", "Faite"), all)
     }
+
+    @Test fun theDayIsAlwaysShownEvenWhenNothingIsPlanned() {
+        fun day(s: SportSummary?, m: com.yanis.arc.briefing.SportMove.Move? = null, ev: List<IdleLines.Event> = emptyList(), hide: Boolean = false) =
+            IdleLines.build(ev, s, null, hide, now, zone, m, calendar = true, sportApp = true).map { it.text }
+        assertEquals(listOf("Rien de prévu d'ici demain soir", "Ouvre l'appli de sport pour l'actualiser"), day(sport("2026-12-22", "completed")))
+        assertEquals("Pas de séance aujourd'hui", day(SportSummary.parse("""{"ready":true,"date":"2026-12-23","today":[]}"""))[1])
+        // L'appli de sport n'a pas été ouverte ce matin : la séance annoncée hier pour aujourd'hui reste visible.
+        assertEquals("Dos · 18:00 · à faire", day(SportSummary.parse("""{"ready":true,"date":"2026-12-22","today":[],"next":{"name":"Dos","date":"2026-12-23","time":"18:00"}}"""))[1])
+        val move = com.yanis.arc.briefing.SportMove.Move(ms(23, 16, 30), "Jambes")
+        assertEquals("Jambes · 16:30 · à faire", day(null, move)[1]); assertEquals("16:30 · à faire", day(null, move, hide = true)[1])
+        assertEquals("Jambes · faite", day(sport("2026-12-23", "completed"), move)[1])
+        assertEquals("Jambes · reportée à demain 10:30", day(null, com.yanis.arc.briefing.SportMove.Move(ms(24, 10, 30), "Jambes"))[1])
+        assertEquals("Prochain rappel", IdleLines.build(listOf(IdleLines.Event("Eau", ms(23, 15), reminder = true)), null, null, false, now, zone).single().label)
+    }
 }

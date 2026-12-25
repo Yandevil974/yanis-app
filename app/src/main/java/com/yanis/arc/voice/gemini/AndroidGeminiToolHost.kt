@@ -169,7 +169,7 @@ GeminiTools.HANDISPORT_RECORD -> {
                 else GeminiToolHost.Outcome(true, com.yanis.arc.data.MessageAlert.readLast())
         }
         GeminiTools.SPORT_STATUS -> direct("sport_status", JSONObject())
-        GeminiTools.SPORT_DO -> launching("sport_do", JSONObject()
+        GeminiTools.SPORT_DO -> if (args.optString("action") == "postpone") moveSport(args) else launching("sport_do", JSONObject()
             .put("action", args.optString("action").take(10)).put("page", args.optString("page").take(40))
             .put("text", args.optString("text").take(300)), "Appli de sport")
         GeminiTools.HANDISPORT_UNDO -> pend("Annuler le dernier résultat enregistré dans Yanis Handisport") {
@@ -1049,6 +1049,21 @@ GeminiTools.HANDISPORT_RECORD -> {
         val n = com.yanis.arc.data.HabitRoutines.noteReminder(context, text)
         if (n >= 3) " Ce rappel a déjà été posé $n fois ces deux dernières semaines : demande s'il faut l'enlever, le déplacer ou en faire une habitude." else ""
     }.getOrDefault("")
+
+    /** Report de séance : gardé et vérifié avant d'être annoncé. */
+    private fun moveSport(args: JSONObject): GeminiToolHost.Outcome {
+        val now = ZonedDateTime.now()
+        val delay = GeminiTools.reminderDelay(now, args.optInt("days_from_today", -1), args.optInt("hour", -1), args.optInt("minute", 0))
+            ?: return GeminiToolHost.Outcome(false, "Séance pas reportée : il me faut le jour et une heure à venir, dans les 7 jours. Demande-les.")
+        val s = (com.yanis.arc.control.SportBridge.fetch(context) as? com.yanis.arc.control.SportBridge.Fetch.Ok)?.summary?.takeIf { it.ready }
+        val name = args.optString("text").trim().ifBlank { s?.plannedToday?.firstOrNull()?.name ?: s?.nextName ?: "Ta séance de sport" }
+        val m = com.yanis.arc.briefing.SportMove.Move(now.plusNanos(delay * 1_000_000).withSecond(0).withNano(0).toInstant().toEpochMilli(), name)
+        if (!com.yanis.arc.briefing.SportReminder.move(context, m) || com.yanis.arc.briefing.SportMove.get(context)?.at != m.at)
+            return GeminiToolHost.Outcome(false, "Le report n'a pas pu être enregistré.")
+        val whenText = java.time.Instant.ofEpochMilli(m.at).atZone(now.zone).format(DateTimeFormatter.ofPattern("EEEE d MMMM 'à' HH:mm", Locale.FRANCE))
+        val approximate = if (TimerStore.canScheduleExact(context)) "" else " L'heure peut être approximative : alarmes exactes non autorisées."
+        return GeminiToolHost.Outcome(true, "Séance reportée : $name, $whenText. Rappel un quart d'heure avant, puis à l'heure.$approximate${notificationWarning()} Le calendrier de l'appli de sport, lui, n'est pas modifié.")
+    }
 
     private fun remindAt(args: JSONObject): GeminiToolHost.Outcome {
         val text = args.optString("text").trim()

@@ -9,16 +9,28 @@ import java.time.ZoneId
 
 /**
  * Les trois lignes de l'écran d'entrée, sous le cockpit : prochain rendez-vous, séance du jour, atelier.
- * Une ligne sans information n'existe pas. Avec le code activé, cet écran se voit avant le code : les détails sont masqués.
+ * Agenda et sport disent toujours quelque chose, même « rien de prévu » : une ligne vide ne se distingue pas d'une panne. Avec le code activé, cet écran se voit avant le code : les détails sont masqués.
  */
 object IdleLines {
     enum class Kind { AGENDA, SPORT, ATELIER }
     data class Line(val kind: Kind, val label: String, val text: String)
-    data class Event(val title: String, val startMs: Long)
+    data class Event(val title: String, val startMs: Long, val reminder: Boolean = false)
 
-    fun build(events: List<Event>, sport: SportSummary?, project: Atelier.Project?, hide: Boolean, now: Long, zone: ZoneId): List<Line> {
+    fun build(events: List<Event>, sport: SportSummary?, project: Atelier.Project?, hide: Boolean, now: Long, zone: ZoneId,
+              move: com.yanis.arc.briefing.SportMove.Move? = null, calendar: Boolean? = null, sportApp: Boolean = false): List<Line> {
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
-        return listOfNotNull(agenda(events, hide, now, today, zone), workout(sport, hide, today), workshop(project))
+        return listOfNotNull(
+            agenda(events, hide, now, today, zone) ?: when (calendar) {
+                true -> Line(Kind.AGENDA, "Prochain rendez-vous", "Rien de prévu d'ici demain soir")
+                false -> Line(Kind.AGENDA, "Prochain rendez-vous", "Accès à l'agenda non autorisé")
+                null -> null
+            },
+            workout(sport, hide, today, zone, move) ?: when {
+                !sportApp -> null
+                sport == null || !sport.ready || sport.isStale(today.toString()) -> Line(Kind.SPORT, "Séance du jour", "Ouvre l'appli de sport pour l'actualiser")
+                else -> Line(Kind.SPORT, "Séance du jour", "Pas de séance aujourd'hui")
+            },
+            workshop(project))
     }
 
     private fun agenda(events: List<Event>, hide: Boolean, now: Long, today: LocalDate, zone: ZoneId): Line? {
@@ -26,17 +38,23 @@ object IdleLines {
         val at = Instant.ofEpochMilli(next.startMs).atZone(zone)
         val day = when (at.toLocalDate()) { today -> ""; today.plusDays(1) -> "Demain "; else -> return null }
         val hour = "%02d:%02d".format(at.hour, at.minute)
-        return Line(Kind.AGENDA, "Prochain rendez-vous", day + hour + if (hide) "" else " · " + next.title.trim().ifEmpty { "Rendez-vous" })
+        return Line(Kind.AGENDA, if (next.reminder) "Prochain rappel" else "Prochain rendez-vous", day + hour + if (hide) "" else " · " + next.title.trim().ifEmpty { if (next.reminder) "Rappel" else "Rendez-vous" })
     }
 
-    private fun workout(s: SportSummary?, hide: Boolean, today: LocalDate): Line? {
-        if (s == null || !s.ready || s.isStale(today.toString())) return null
-        val planned = s.plannedToday
-        val done = s.today.filter { it.status == "completed" || it.status == "partial" }
+    private fun workout(summary: SportSummary?, hide: Boolean, today: LocalDate, zone: ZoneId, move: com.yanis.arc.briefing.SportMove.Move?): Line? {
+        val s = summary?.takeIf { it.ready && !it.isStale(today.toString()) }
+        val planned = s?.plannedToday.orEmpty()
+        val done = s?.today.orEmpty().filter { it.status == "completed" || it.status == "partial" }
+        val day = move?.day(zone)
+        // Résumé d'un autre jour : la prochaine séance qu'il annonçait est peut-être celle d'aujourd'hui.
+        val old = summary?.takeIf { it.ready && s == null && it.nextDate == today.toString() }
         val (name, state) = when {
-            s.workoutActive -> s.workoutName to "en cours"
+            s?.workoutActive == true -> s.workoutName to "en cours"
+            move != null && day == today && done.isEmpty() -> move.name to "${move.hour(zone)} · à faire"
             planned.isNotEmpty() -> planned.first().name + (if (planned.size > 1) " +${planned.size - 1}" else "") to "à faire"
             done.isNotEmpty() -> done.last().name to "faite"
+            old != null -> old.nextName.orEmpty() to (old.nextTime?.let { "$it · " } ?: "") + "à faire"
+            move != null && day == today.plusDays(1) -> move.name to "reportée à demain ${move.hour(zone)}"
             else -> return null
         }
         return Line(Kind.SPORT, "Séance du jour", if (hide || name.isBlank()) state.replaceFirstChar { it.uppercase() } else "$name · $state")
@@ -69,8 +87,11 @@ object IdleLines {
         val app = ctx.applicationContext
         val now = System.currentTimeMillis()
         val zone = ZoneId.systemDefault()
-        if (askSport) sport = (SportBridge.fetch(app) as? SportBridge.Fetch.Ok)?.summary
+        if (askSport) (SportBridge.fetch(app) as? SportBridge.Fetch.Ok)?.let { sport = it.summary }
         val hide = PinLockStore.isEnabled(app) && PinLockStore.lockReactor(app)
-        return build(events(app, now, zone), sport, Atelier.current(app), hide, now, zone)
+        val calendar = androidx.core.content.ContextCompat.checkSelfPermission(app, android.Manifest.permission.READ_CALENDAR) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val reminders = runCatching { ReminderStore.pendingItems(app).map { Event(if (it.speak) "Réveil" else it.text.take(60), it.at, reminder = true) } }.getOrDefault(emptyList())
+        return build(events(app, now, zone) + reminders, sport, Atelier.current(app), hide, now, zone,
+            com.yanis.arc.briefing.SportMove.get(app, now, zone), calendar, SportBridge.isInstalled(app))
     }
 }
