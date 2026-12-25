@@ -52,13 +52,52 @@ object SportBridge {
      * Lecture très courte (la connexion se prépare pendant ce temps) ; null si rien de sûr.
      */
     fun note(ctx: Context): List<String> {
-        val moved = listOfNotNull(moved(ctx))
+        val moved = listOfNotNull(moved(ctx), runCatching { SportCoach.note(coach(ctx, 400L)) }.getOrNull())
         val s = ((fetchWithin(ctx, 400L) as? Fetch.Ok) ?: recent())?.summary ?: return moved
         if (!s.ready || s.isStale(todayKey())) return moved
         val sport = "Appli de sport au début de cette conversation : ${s.spoken(todayKey()).take(380)} Réponds à partir de ceci avec tes propres mots, sans outil, sauf séance en cours"
         val meals = s.planFor(todayKey())?.let { "Repas du jour, d'après l'appli de sport : " + s.mealsDay(todayKey(), 0).take(1_100) + " Pour une question sur les repas d'aujourd'hui, réponds à partir de ceci, sans outil" }
         return moved + listOfNotNull(sport, meals)
     }
+
+    // ---- Coach
+
+    /** Compte rendu du coach, avec une attente courte. null : Fitness absente, trop ancienne ou muette. */
+    fun coach(ctx: Context, ms: Long = LIMIT_MS): org.json.JSONObject? = json(ctx, "coach", ms)?.takeIf { it.optBoolean("ready") }
+
+    private fun json(ctx: Context, method: String, ms: Long): org.json.JSONObject? {
+        val app = ctx.applicationContext
+        val job = pool.submit(java.util.concurrent.Callable {
+            app.contentResolver.call(PROVIDER, method, null, null)?.takeIf { it.getBoolean("ok", false) }?.getString("json")?.let { org.json.JSONObject(it) }
+        })
+        return try { job.get(ms, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: Exception) { null }
+    }
+
+    /**
+     * Commande du coach, puis le vrai résultat rendu par Fitness. Bloquant (jamais sur le fil principal).
+     * Appli à l'écran : rien ne bouge. Sinon [open] l'ouvre ; sans ouverture, la commande attend la prochaine ouverture.
+     */
+    fun coachCommand(ctx: Context, op: String, values: Map<String, String> = emptyMap(), open: Boolean = true): SportCoach.Reply {
+        if (!isInstalled(ctx)) return SportCoach.Reply(false, "Yanis Fitness n'est pas installée sur cet appareil.")
+        val id = "y" + java.lang.Long.toString(System.currentTimeMillis(), 36) + (100..999).random()
+        val url = SportCoach.url(op, id, values) ?: return SportCoach.Reply(false, "Commande du coach inconnue.")
+        val sent = try { ctx.contentResolver.call(PROVIDER, "command", url, null) } catch (_: Exception) { null }
+        if (sent == null || !sent.getBoolean("ok", false)) return SportCoach.Reply(false, "Fitness n'accepte pas encore les commandes du coach. Il faut sa version 1.36 ou plus récente.")
+        val live = sent.getBoolean("live", false)
+        if (!live) {
+            if (!open) return SportCoach.Reply(true, WAITS)
+            val launch = ctx.packageManager.getLaunchIntentForPackage(PKG)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (launch == null || runCatching { ctx.startActivity(launch) }.isFailure) return SportCoach.Reply(false, "Je n'ai pas pu ouvrir Fitness. Ouvre-la dans les deux minutes et la commande sera faite.")
+        }
+        val until = android.os.SystemClock.elapsedRealtime() + if (live) 5_000L else 16_000L
+        while (android.os.SystemClock.elapsedRealtime() < until) {
+            Thread.sleep(150)
+            val r = json(ctx, "result", 1_000L) ?: continue
+            if (r.optString("id") == id) return SportCoach.Reply(r.optBoolean("ok"), r.optString("text"))
+        }
+        return SportCoach.Reply(false, "Fitness n'a pas confirmé. Regarde dans l'appli avant de redemander, pour ne pas le faire deux fois.")
+    }
+    const val WAITS = "La proposition t'attend dans Fitness."
 
     /** Séance reportée à la voix, gardée par YANIS ; null s'il n'y en a pas. */
     private fun moved(ctx: Context): String? = com.yanis.arc.briefing.SportMove.get(ctx)?.let { m ->
@@ -111,7 +150,7 @@ object SportBridge {
     /** Pages acceptées par l'appli de sport (liste fermée des deux côtés). */
     private val pages = mapOf(
         "accueil" to "dashboard", "tableau de bord" to "dashboard", "dashboard" to "dashboard",
-        "jarvis" to "jarvis", "coach" to "jarvis",
+        "jarvis" to "jarvis", "coach" to "coach", "mon coach" to "coach", "bilan du coach" to "coach",
         "force" to "force", "1rm" to "force", "bilan de force" to "force",
         "entrainement" to "training", "entraînement" to "training", "seance" to "training", "séance" to "training", "training" to "training",
         "programme" to "program", "calendrier" to "program",

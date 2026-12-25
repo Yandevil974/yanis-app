@@ -25,7 +25,7 @@ object VoiceJournal {
 
     /** Nom courant d'un outil, pour une phrase compréhensible. */
     fun toolName(id: String): String = when (id) {
-        "sport_status", "sport_do" -> "l'appli de sport"
+        "sport_status", "sport_do", "sport_coach" -> "l'appli de sport"
         "meal_plan" -> "la fiche de repas"
         "agenda_free", "next_events", "leave_by" -> "l'agenda"
         "web_search" -> "la recherche sur le Web"

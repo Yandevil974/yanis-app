@@ -95,13 +95,13 @@ class GeminiStallWatch(private val nudgeMs: Long = 7_000L, private val giveUpMs:
         fun toolLimitMs(name: String): Long = when (name) {
             GeminiTools.SPORT_STATUS, GeminiTools.MEAL_PLAN, GeminiTools.AGENDA_FREE, GeminiTools.NEXT_EVENTS,
             GeminiTools.LIST_REMINDERS, GeminiTools.PHONE_STATUS -> 7_000L
-            GeminiTools.WEB_SEARCH, GeminiTools.MORNING_BRIEF, GeminiTools.CONFIRM_PENDING, GeminiTools.PROJECT_DO, GeminiTools.ASK_CLAUDE, GeminiTools.PLACE_DO -> 25_000L
+            GeminiTools.WEB_SEARCH, GeminiTools.MORNING_BRIEF, GeminiTools.CONFIRM_PENDING, GeminiTools.PROJECT_DO, GeminiTools.ASK_CLAUDE, GeminiTools.PLACE_DO, GeminiTools.SPORT_COACH -> 25_000L
             else -> 15_000L
         }
 
         /** Résultats qui peuvent être lus tels quels par la voix du téléphone si Gemini reste muet. */
         private val readable = setOf(GeminiTools.SPORT_STATUS, GeminiTools.MEAL_PLAN, GeminiTools.AGENDA_FREE, GeminiTools.LEAVE_BY,
-            GeminiTools.NEXT_EVENTS, GeminiTools.LIST_REMINDERS, GeminiTools.PHONE_STATUS, GeminiTools.REMIND_AT, GeminiTools.REMIND_IN)
+            GeminiTools.NEXT_EVENTS, GeminiTools.LIST_REMINDERS, GeminiTools.PHONE_STATUS, GeminiTools.REMIND_AT, GeminiTools.REMIND_IN, GeminiTools.SPORT_COACH)
 
         fun fallbackSpeech(tool: String?, result: String?): String =
             if (tool in readable && !result.isNullOrBlank()) com.yanis.arc.brain.SpokenClean.of(result)

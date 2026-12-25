@@ -400,6 +400,9 @@ object YanisTools {
             JSONObject().put("action", enum(listOf("start", "open", "say", "postpone", "quiet"), "Action."))
                 .put("days_from_today", JSONObject().put("type", "integer").put("description", "0 aujourd'hui, 1 demain.")).put("hour", JSONObject().put("type", "integer").put("description", "Heure.")).put("minute", JSONObject().put("type", "integer").put("description", "Minute."))
                 .put("page", str("Page à ouvrir, pour open.")).put("text", str("Phrase exacte, pour say.")), listOf("action")),
+        ToolSpec("sport_coach", "Coach de Yanis Fitness : read (progrès, bilan, plan ; what = sujet), set (série faite : reps, weight, feel), keep (garde l'ancienne charge), light (allège aujourd'hui), undo (annule le dernier changement).",
+            JSONObject().put("action", enum(listOf("read", "set", "keep", "light", "undo"), "Action.")).put("what", str("Muscle, bilan, plan ou séance."))
+                .put("reps", int("Répétitions dites.")).put("weight", JSONObject().put("type", "number").put("description", "Charge en kilos, si dite.")).put("feel", str("facile, juste ou dur, si dit.")), listOf("action")),
         ToolSpec("meal_plan", "Fiche de repas prévue par l'appli de sport, avec les quantités.",
             JSONObject().put("day", enum(listOf("today", "tomorrow"), "Jour."))),
         ToolSpec("agenda_free", "Agenda d'un jour avec les créneaux libres.",
@@ -499,8 +502,8 @@ object YanisTools {
         }
 
         // Nouveautés partagées avec Gemini : quelques schémas courts, seulement si la phrase en parle (quota Groq).
-        if (Regex("\\b(sport|seance|entrainement|muscu|fitness|exercice|serie|repetitions|pesee|fatigue|programme sportif)\\b").containsMatchIn(norm))
-            names.addAll(listOf("sport_status", "sport_do"))
+        if (Regex("\\b(sport|seance|entrainement|muscu|fitness|exercice|serie|repetitions|pesee|fatigue|programme sportif|coach|bilan|biceps|triceps|pectoraux|epaules|dos|abdos)\\b").containsMatchIn(norm))
+            names.addAll(listOf("sport_status", "sport_do", "sport_coach"))
         if (Regex("\\b(repas|manger|mange|recette|courses|diner|dejeuner|petit[- ]dejeuner|calories)\\b").containsMatchIn(norm)) names.add("meal_plan")
         if (Regex("\\b(creneau|creneaux|dispo|disponible|libre|agenda|planning|emploi du temps|ce soir|et si)\\b").containsMatchIn(norm)) names.add("agenda_free")
         if (Regex("\\b(partir|depart|je pars)\\b").containsMatchIn(norm)) names.add("leave_by")
