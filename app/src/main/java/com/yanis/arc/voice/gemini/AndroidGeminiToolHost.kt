@@ -443,9 +443,11 @@ GeminiTools.HANDISPORT_RECORD -> {
             "cancel" -> yes(a.cancel(context))
             "download", "download_mobile" -> a.download(context, action == "download_mobile").let { GeminiToolHost.Outcome(it.first, it.second) }
             "send" -> {
+                if (!Regex("bouton|[ée]cran|bug|couleur|police|vid[ée]o|ic[oô]ne", RegexOption.IGNORE_CASE).containsMatchIn(words)) programInstead(true, words)?.let { return it }
                 val list = a.syncApps(context)
                 val app = a.findApp(args.optString("app"), list) ?: a.findApp(words, list)
                     ?: return no("Je ne sais pas de quelle appli il s'agit. ${a.spokenApps(list)} Demande-lui laquelle. Rien n'est parti.")
+                if (app.why.isNotEmpty() && app.name.contains("fitness", true)) return no("Rien n'est parti, et ce n'est pas le bon outil : séances, exercices, repas et programme s'écrivent directement dans Fitness avec sport_coach (change ou program), sans nouvelle APK. Fais-le maintenant. Si sa demande porte sur l'écran de l'appli elle-même, dis-lui qu'elle se modifie dans la conversation avec Claude, pas à l'atelier. Ne parle ni de pause ni de vidéos manquantes.")
                 if (app.why.isNotEmpty()) return no("${app.name} n'est pas encore prête à l'atelier : ${app.why} Rien n'est parti.")
                 if (p != null && p.waiting) return no("L'atelier attend déjà une réponse pour ${p.app} : utilise answer, ou cancel s'il abandonne.")
                 if (p != null && p.step == com.yanis.arc.data.Atelier.Step.READY)
@@ -605,8 +607,17 @@ GeminiTools.HANDISPORT_RECORD -> {
     private val THOUGHT = "Réflexion"
 
     /** Claude dans Termux : travail de fond, la conversation reste libre. */
+    /** Un programme de sport va toujours dans Fitness, quel que soit l'outil choisi par le modèle. null : autre chose. */
+    private fun programInstead(applies: Boolean, question: String): GeminiToolHost.Outcome? {
+        if (!applies || !com.yanis.arc.control.SportBridge.isInstalled(context)) return null
+        val heard = exactWords().joinToString(" ")
+        if (Heed.saysPage(heard) || !Heed.wantsProgram(heard) && !Heed.wantsProgram(question)) return null
+        return sportCoach(JSONObject().put("action", "program").put("question", question))
+    }
+
     private fun askClaude(action: String, question: String): GeminiToolHost.Outcome {
         val c = com.yanis.arc.control.ClaudeTermux
+        programInstead(action in setOf("ask", "follow", "page", "create", "claude_app"), question)?.let { return it }
         when (action) {
             "save" -> return c.save(context).also { com.yanis.arc.data.TaskQueue.heard(c.TITLE) }.let { GeminiToolHost.Outcome(it.first, it.second) }
             "detail" -> return c.last(context).also { com.yanis.arc.data.TaskQueue.heard(c.TITLE) }.let {
@@ -703,6 +714,8 @@ GeminiTools.HANDISPORT_RECORD -> {
         val s = com.yanis.arc.data.Pages
         fun no(text: String) = GeminiToolHost.Outcome(false, text)
         val made = com.yanis.arc.data.Creations
+        if (action == "open" && com.yanis.arc.control.SportBridge.isInstalled(context) && Heed.showsProgram(exactWords().lastOrNull() ?: which) && !Heed.saysPage(which))
+            return no("Son programme est dans Fitness, pas dans une page : utilise sport_coach read avec what programme, puis sport_do open avec programme.")
         if (action == "close") { s.open.value = null; made.open.value = null; return GeminiToolHost.Outcome(true, "La page est fermée. Dis-le en deux mots.") }
         val list = s.load(context)
         val pages = made.list(context)
@@ -1167,6 +1180,7 @@ GeminiTools.HANDISPORT_RECORD -> {
                 val report = bridgeSport.coach(context) ?: return no(coach.NOT_READY)
                 if (!report.optBoolean("active")) return no(coach.NOT_ACTIVE)
                 val question = args.optString("question").trim().take(1_500)
+                if (Heed.wantsProgram(question) || Heed.wantsProgram(exactWords().joinToString(" "))) return sportCoach(JSONObject(args.toString()).put("action", "program"))
                 val words = if (question.isEmpty()) "" else forClaude(question)
                 val folder = bridgeSport.program(context)?.takeIf { it.optString("today") == bridgeSport.todayKey() }
                 pend("J'envoie à Claude le compte rendu de Fitness de ${report.optString("profile").ifBlank { "ce profil" }} : tes progrès, tes séances, tes mesures, tes repas et ton objectif, sans photo" + (if (question.isEmpty()) ", pour le bilan" else ", avec ta question")) {
@@ -1198,10 +1212,8 @@ GeminiTools.HANDISPORT_RECORD -> {
                 val request = bridgeSport.program(context) ?: return no("Fitness n'a pas encore préparé la demande. Il faut sa version 1.38 ou plus récente, ouverte une fois.")
                 if (request.optString("today") != bridgeSport.todayKey()) return no("Le dossier de Fitness date d'un autre jour. Demande-lui d'ouvrir Fitness une fois, puis de redemander.")
                 val missing = coach.missing(report)
-                if (missing.isNotEmpty() && !args.optBoolean("force") && report.optJSONObject("draft") == null) return no("RIEN N'EST PARTI. Avant de demander à Claude, il manque : $missing Demande-lui ces points. " +
-                    "Un 1RM se note avec rm, les aliments avec wish et avoid (« rien » si rien). S'il veut partir sans, rappelle program avec force.")
                 val words = args.optString("question").trim().take(1_500).let { if (it.isEmpty()) "" else forClaude(it) }
-                pend("J'envoie à Claude de quoi " + (if (report.optJSONObject("draft") == null) "faire" else "corriger") + " ton programme et tes repas : ton objectif, tes 1RM, tes progrès, ton matériel, ton âge, ta taille et ton poids, sans photo") {
+                pend("J'envoie à Claude de quoi " + (if (report.optJSONObject("draft") == null) "faire" else "corriger") + " ton programme et tes repas : ton objectif, tes 1RM, tes progrès, ton matériel, ton âge, ta taille et ton poids, sans photo. Il sera écrit dans Fitness, séances et repas, et l'ancien sera gardé" + (if (missing.isEmpty()) "" else ". Il manque encore, et Claude fera une estimation si tu ne les donnes pas : $missing".trimEnd('.', ' '))) {
                     startClaude(coach.programBrief(request, words), false, com.yanis.arc.control.ClaudeTermux.Work.PROGRAM).let { if (it.ok) it.message else "ÉCHEC : ${it.message}" }
                 }
             }

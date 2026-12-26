@@ -19,6 +19,15 @@ object Heed {
         return Regex("(demande|dis|confie|donne|transmets|vois|fais) .{0,30}\\bclaude\\b|\\bclaude\\b (doit|peut|pourrait|fasse|fait|me fasse|cree|prepare)|(avec|par) claude\\b").containsMatchIn(s) ||
             Regex("\\b(fais|fait|faire|cree|creer|prepare|preparer|genere|veux|voudrais|faut|mets)\\b.{0,40}\\b(artefact|artefacts|artifact|artifacts|page|fiche|tableau)\\b").containsMatchIn(s)
     }
+    private val MAKE = Regex("\\b(re)?(fai[st]|faire|fasses?|cree[rs]?|construi\\w*|prepar\\w*|gener\\w*|etabli\\w*|modifi\\w*|adapt\\w*|ajust\\w*|corrig\\w*|chang\\w*|integr\\w*|mets|mettre|veux|voudrais|souhaite|nouveau|reconstrui\\w*)\\b")
+    private val SPORT = Regex("\\b(muscu\\w*|sport|sportif|fitness|entrain\\w*|seances?|repas|aliment\\w*|nutrition|muscles?|coach|objectif|1 ?rm|jambes|biceps|abdos|seche|mon (nouveau )?programme|nouveau programme)\\b")
+    private val OTHER = Regex("\\b(handisport|jeunes|tele|television|voyage|vacances|visite|cours|travail|boulot|week end|soiree|informatique|appareil|machine a laver)\\b")
+    /** Il a dit lui-même « page » ou « artefact » : alors seulement, une page convient. */
+    fun saysPage(said: String): Boolean = Regex("\\b(page|pages|artefacts?|artifacts?|fiche|tableau|pdf)\\b").containsMatchIn(norm(said))
+    /** Il veut un programme de sport fait ou changé : c'est écrit dans Fitness, jamais dans une page ni à l'atelier. */
+    fun wantsProgram(said: String): Boolean = norm(said).let { "programme" in it.split(" ") && MAKE.containsMatchIn(it) && SPORT.containsMatchIn(it) && !OTHER.containsMatchIn(it) && !defines(it) }
+    /** « Montre mon programme » : celui de Fitness. */
+    fun showsProgram(said: String): Boolean = norm(said).let { Regex("\\b(mon|le|nouveau) (nouveau )?programme\\b").containsMatchIn(it) && !OTHER.containsMatchIn(it) && !saysPage(said) }
     private fun defines(s: String) = Regex("c est quoi|qu est ce qu|ca veut dire|signifie|definition|definis|explique (moi )?(ce que|c est)").containsMatchIn(s)
 
     /** « C'est fait » annoncé. Une question ou une condition n'est pas une affirmation. */
@@ -62,5 +71,6 @@ object Heed {
         "Avant de répondre sur ses applis, son agenda ou son programme, va lire avec l'outil au lieu de deviner. Ne dis jamais « je ne peux pas » sans avoir essayé l'outil le plus proche ; si c'est vraiment impossible, dis pourquoi en une phrase et propose la solution la plus proche. " +
         "Si sa phrase a deux sens possibles ou si tu as mal entendu, pose une seule question courte au lieu d'inventer. S'il se corrige ou répète, c'est que tu t'es trompé : reprends sa demande en une phrase et fais-la, sans te justifier. " +
         "Une demande en plusieurs parties se traite en entier : vérifie à la fin que tu n'as rien oublié. « Suite à ce que Claude a dit », « avec ses conseils » : transmets à Claude sa demande complète, le téléphone y joint la réponse précédente. " +
-        "« Artefact », « page », « fiche », « tableau à regarder » = ask_claude create. "
+        "« Artefact », « page », « fiche », « tableau à regarder » = ask_claude create, seulement s'il dit un de ces mots. " +
+        "« Fais, change ou intègre mon programme », avec ou sans les repas = sport_coach program : il est écrit dans l'appli Fitness, jamais dans une page, et jamais par l'atelier. Aucune nouvelle APK n'est nécessaire pour cela : ne le dis jamais. « Mon programme » tout court = sport_coach read avec what programme, et sport_do open programme pour le montrer. "
 }

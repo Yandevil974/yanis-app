@@ -42,4 +42,12 @@ class HeedTest {
     }
     @Test fun lEcouteEstLaPremiereRegle() =
         assertTrue(GeminiTools.instruction(java.time.ZonedDateTime.now()).indexOf("ÉCOUTE") in 0..400)
+    @Test fun unProgrammeVaDansFitness_jamaisDansUnePage() {
+        for (x in listOf("Fais-moi un nouveau programme avec l'alimentation", "Demande à Claude de faire mon programme à partir de lundi", "Je veux que tu modifies mon programme", "Intègre mon programme dans l'appli",
+            "Prépare un programme de muscu avec les repas", "Je souhaite un nouveau programme")) assertTrue(x, Heed.wantsProgram(x))
+        for (x in listOf("Fais le programme de la télé ce soir", "Prépare un programme pour mon voyage à Rome", "Crée un programme handisport pour les jeunes", "Fais-moi une recherche sur les trains",
+            "C'est quoi un programme de muscu ?", "Efface la séance de lundi")) assertFalse(x, Heed.wantsProgram(x))
+        assertTrue(Heed.saysPage("Fais une page avec mon programme")); assertFalse(Heed.saysPage("Fais mon programme"))
+        assertTrue(Heed.showsProgram("Montre-moi mon programme")); assertFalse(Heed.showsProgram("Ouvre la page mon programme"))
+    }
 }
