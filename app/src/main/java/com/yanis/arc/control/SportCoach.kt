@@ -19,7 +19,7 @@ object SportCoach {
     private val fields = mapOf(
         "light" to emptyList(), "planned" to emptyList(), "origin" to emptyList(), "keep" to emptyList(), "undo" to emptyList(),
         "shorten" to listOf("week"), "restore" to listOf("week"), "set" to listOf("reps", "kg", "feel"),
-        "measure" to listOf("weight", "waist", "arm", "hips"), "answer" to listOf("yes", "target"), "claude" to listOf("json")
+        "measure" to listOf("weight", "waist", "arm", "hips"), "answer" to listOf("yes", "target"), "claude" to listOf("json"), "build" to listOf("week")
     )
 
     fun url(op: String, id: String, values: Map<String, String> = emptyMap()): String? {
@@ -58,9 +58,14 @@ object SportCoach {
         val muscles = report.optJSONArray("muscles").objects()
         val picked = muscles.firstOrNull { m -> val n = norm(m.txt("name")); n.isNotEmpty() && (n in w || n.trimEnd('s') in w) } ?: muscles.firstOrNull { alias(w) == it.txt("key") }
         val text = when {
+            Regex("programme|planification").containsMatchIn(w) -> program(report)
+            Regex("objectif|\\bbut\\b").containsMatchIn(w) -> goal(report)
             picked != null -> muscle(picked)
             Regex("bilan|proposition|claude|propose").containsMatchIn(w) -> review(report)
-            Regex("plan|phase|suite|juin|programme").containsMatchIn(w) -> plan(report)
+            Regex("echeance|dates? |rendez").containsMatchIn(w) -> deadlines(report)
+            Regex("ajout").containsMatchIn(w) -> adds(report) ?: session(report)
+            Regex("semaine").containsMatchIn(w) -> weeks(report)
+            Regex("plan|phase|suite|juin").containsMatchIn(w) -> program(report)
             Regex("seance|charge|serie|change|exercice").containsMatchIn(w) -> session(report)
             Regex("mesure|poids|taille|bras").containsMatchIn(w) -> measures(report)
             else -> overview(report)
@@ -111,6 +116,48 @@ object SportCoach {
     private fun plan(r: JSONObject): String = listOfNotNull(phase(r), r.optJSONArray("upcoming").objects().takeIf { it.isNotEmpty() }?.joinToString(" ", "Ensuite : ") {
         "${it.txt("name")}, dès le ${day(it.txt("from"))}, ${it.optInt("weeks")} semaine${if (it.optInt("weeks") > 1) "s" else ""}${if (it.optBoolean("needsYes")) ", seulement avec son accord" else ""}."
     }, waiting(r)).joinToString(" ")
+    private fun short(iso: String): String = runCatching { LocalDate.parse(iso).format(DateTimeFormatter.ofPattern("d MMMM", Locale.FRANCE)) }.getOrDefault(iso).replace(Regex("^1 "), "1er ")
+    private fun listed(a: List<String>) = if (a.size < 2) a.joinToString("") else a.dropLast(1).joinToString(", ") + " et " + a.last()
+    private fun count(n: Int) = "$n semaine${if (n > 1) "s" else ""}"
+    private fun goal(r: JSONObject): String {
+        val g = r.txt("goal").ifEmpty { return "Fitness ne m'a pas transmis d'objectif." }
+        val p = r.optJSONObject("program")
+        val left = p?.optInt("weeksLeft") ?: 0
+        return listOf("Ton objectif : ${g.replaceFirstChar { it.lowercase(Locale.FRANCE) }}", if (left > 0) "Il reste ${count(left)}, jusqu'au ${short(p!!.txt("goalDate"))}." else "", phase(r)).filter { it.isNotEmpty() }.joinToString(" ")
+    }
+    private fun deadlines(r: JSONObject): String {
+        val p = r.optJSONObject("program") ?: return waiting(r) ?: "Aucune échéance transmise."
+        val d = p.optJSONArray("reviews").texts()
+        val yes = p.optJSONArray("steps").objects().filter { it.optBoolean("needsYes") }
+        return listOfNotNull(if (d.isEmpty()) "Aucun bilan prévu pour l'instant." else "Tes bilans : ${listed(d.map { "le " + short(it) })}.",
+            yes.takeIf { it.isNotEmpty() }?.let { s -> "Je te demanderai ton accord avant : ${listed(s.map { "${it.txt("name").lowercase(Locale.FRANCE)}, le ${short(it.txt("from"))}" })}." },
+            p.txt("goalDate").takeIf { it.isNotEmpty() }?.let { "Arrivée le ${short(it)}." }).joinToString(" ")
+    }
+    private fun adds(r: JSONObject): String? {
+        val a = r.optJSONObject("program")?.optJSONObject("adds") ?: return null
+        val m = a.optJSONArray("muscles").objects().ifEmpty { return null }
+        val ex = a.optJSONArray("exercises").texts()
+        return "Semaine du ${short(a.txt("from"))}, séries par muscle : ${listed(m.map { "${it.txt("name").lowercase(Locale.FRANCE)}, ${it.optInt("after")} au lieu de ${it.optInt("before")}" })}." +
+            (if (ex.isEmpty()) "" else " Exercice${if (ex.size > 1) "s ajoutés" else " ajouté"} : ${listed(ex.map { it.lowercase(Locale.FRANCE) })}.") + " Le reste de ton programme ne bouge pas."
+    }
+    private fun weeks(r: JSONObject): String {
+        val w = r.optJSONObject("program")?.optJSONArray("weeks").objects()
+        if (w.isEmpty()) return "Aucune séance prévue dans les deux semaines qui viennent."
+        return w.joinToString(" ") { x -> "Semaine du ${short(x.txt("from"))}${if (x.optBoolean("light")) ", déjà légère" else ""} : " + x.optJSONArray("days").objects().joinToString(" ; ") { "${day(it.txt("date")).substringBefore(' ')}, ${it.txt("name")}" } + "." }
+    }
+    /** Tout le chemin jusqu'à la date visée : but, phases, échéances. Une ancienne version de Fitness donne l'essentiel. */
+    private fun program(r: JSONObject): String {
+        val steps = r.optJSONObject("program")?.optJSONArray("steps").objects().ifEmpty { return plan(r) }
+        val left = r.getJSONObject("program").optInt("weeksLeft")
+        val path = steps.mapIndexed { i, s ->
+            val lead = when { i == 0 -> "D'abord"; i == steps.lastIndex -> "Pour finir"; else -> "Puis" }
+            "$lead, ${s.txt("name").replaceFirstChar { it.lowercase(Locale.FRANCE) }}, du ${short(s.txt("from"))} au ${short(s.txt("to"))}${if (s.optInt("weeks") > 1) ", ${count(s.optInt("weeks"))}" else ""} : ${s.txt("what").replaceFirstChar { it.lowercase(Locale.FRANCE) }}" +
+                (if (s.optBoolean("refused")) " Ici, tu gardes ton programme d'origine." else if (s.optBoolean("needsYes")) " Seulement si tu dis oui, sinon on continue la construction." else "")
+        }
+        return listOf("Voici ce que je te propose. Objectif : ${r.txt("goal").replaceFirstChar { it.lowercase(Locale.FRANCE) }}", if (left > 0) "Il reste ${count(left)}." else "",
+            path.joinToString(" "), deadlines(r).substringBefore(" Je te demanderai"), waitingNow(r).orEmpty(), "Tu peux me demander ta semaine, ce que j'ajoute, ou l'avis de Claude.").filter { it.isNotEmpty() }.joinToString(" ")
+    }
+    private fun waitingNow(r: JSONObject): String? = if (r.optJSONObject("claude") != null || r.txt("due").isNotEmpty()) waiting(r) else null
     private fun session(r: JSONObject): String {
         val w = r.optJSONObject("workout")
         if (w != null) {
@@ -173,5 +220,6 @@ object SportCoach {
         "Puis une ligne « DÉTAIL : ». Si tu proposes un bilan ou un changement, elle contient uniquement cet objet JSON, sans autre texte : " +
         "{\"title\":\"titre court\",\"why\":\"raison en deux phrases\",\"changes\":[{\"type\":\"muscle\",\"key\":\"clé du compte rendu\",\"sets\":2},{\"type\":\"phase\",\"kind\":\"focus\",\"weeks\":4}]}. " +
         "sets : séries en plus ou en moins par semaine, entre -2 et 2, trois muscles au plus. Une seule phase au plus, qui commencera lundi prochain : build (construction, 3 à 10 semaines), focus (bras, épaules et abdos ; fessiers et ventre pour Émilie ; 2 à 6), cut (sèche douce, 4 à 8), maintain (maintien, 1 à 4), light (semaine légère, 1). " +
+        "Si la question demande son programme, présente celui du compte rendu (program : but, phases, bilans, ajouts) en 140 mots au plus, dis franchement ce que tu en penses, et ne propose un changement que s'il est utile. " +
         "Ne propose une phase que si elle est meilleure que la suite déjà prévue (upcoming). changes vide si rien ne doit changer. Si la question demande seulement une explication, écris l'explication après « DÉTAIL : », sans JSON."
 }

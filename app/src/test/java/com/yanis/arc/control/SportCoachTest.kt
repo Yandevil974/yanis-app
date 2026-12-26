@@ -45,6 +45,25 @@ class SportCoachTest {
         assertTrue(say("bilan").contains("Pas de bilan en attente"))
     }
 
+    /** Compte rendu réel de Fitness 1.37 pour un programme type, le 26 décembre 2026. */
+    private val full = JSONObject("""{"v": 1, "ready": true, "active": true, "date": "2026-12-26", "profile": "Yanis", "id": "elite", "goal": "Plus musclé et dessiné, abdos et biceps en priorité, avec des changements visibles fin juin 2027.", "phase": {"kind": "before", "name": "Pas encore commencé", "starts": "2026-12-28"}, "nextReview": "2027-01-24", "upcoming": [{"name": "Construction", "from": "2026-12-28", "weeks": 12, "needsYes": false}, {"name": "Semaine légère et bilan", "from": "2027-03-22", "weeks": 1, "needsYes": false}, {"name": "Bras, épaules, abdos", "from": "2027-03-29", "weeks": 4, "needsYes": true}], "program": {"goalDate": "2027-06-27", "weeksLeft": 27, "steps": [{"name": "Construction", "what": "Prendre du muscle, haut du corps en priorité.", "from": "2026-12-28", "to": "2027-03-21", "weeks": 12, "needsYes": false, "refused": false}, {"name": "Semaine légère et bilan", "what": "Moitié moins de séries, puis on mesure.", "from": "2027-03-22", "to": "2027-03-28", "weeks": 1, "needsYes": false, "refused": false}, {"name": "Bras, épaules, abdos", "what": "Plus de travail ici, le reste est entretenu.", "from": "2027-03-29", "to": "2027-04-25", "weeks": 4, "needsYes": true, "refused": false}, {"name": "Sèche douce", "what": "Mêmes charges, un peu moins de séries. 1 % du poids par semaine au maximum.", "from": "2027-04-26", "to": "2027-06-20", "weeks": 8, "needsYes": true, "refused": false}, {"name": "Bilan", "what": "Photos et mesures, avant et après.", "from": "2027-06-21", "to": "2027-06-27", "weeks": 1, "needsYes": false, "refused": false}], "reviews": ["2027-01-24", "2027-02-21", "2027-03-28", "2027-04-25", "2027-05-23", "2027-06-27"], "weeks": [{"from": "2026-12-21", "light": false, "days": [{"date": "2026-12-26", "name": "METCON elliptique + piscine"}]}, {"from": "2026-12-28", "light": true, "days": [{"date": "2026-12-28", "name": "Jambes"}, {"date": "2026-12-29", "name": "Pectoraux & dos"}, {"date": "2026-12-31", "name": "Bras & épaules"}]}], "adds": {"from": "2027-01-04", "muscles": [{"name": "Biceps", "before": 8, "after": 10}, {"name": "Triceps", "before": 8, "after": 13}, {"name": "Épaules", "before": 0, "after": 3}, {"name": "Abdos", "before": 4, "after": 5}], "exercises": ["Élévations latérales haltères", "Extensions triceps poulie"]}}, "muscles": []}""")
+
+    @Test fun theGoalAndTheWholeProgramAreSpoken() {
+        fun ask(what: String) = SportCoach.spoken(full, what, "2026-12-26").text.also { println("[$what] $it") }
+        for (q in listOf("objectif", "mon objectif pour fin juin", "objectif abdos et biceps")) assertTrue(q, ask(q).let { "abdos et biceps en priorité" in it && "27 semaines" in it })
+        for (q in listOf("programme", "programme jusqu'à fin juin", "plan", "phases", "planification du travail et échéances")) {
+            val t = ask(q)
+            for (w in listOf("construction, du 28 décembre au 21 mars, 12 semaines", "sèche douce, du 26 avril au 20 juin", "Seulement si tu dis oui", "Tes bilans : le 24 janvier", "27 juin")) assertTrue("$q / $w : $t", w in t)
+            assertFalse(t, "null" in t || ".." in t)
+        }
+        assertTrue(ask("échéances").let { "le 21 février" in it && "ton accord avant : bras, épaules, abdos, le 29 mars et sèche douce" in it })
+        assertTrue(ask("ajouts").let { "triceps, 13 au lieu de 8" in it && "Exercices ajoutés" in it })
+        assertTrue(ask("semaine").let { "déjà légère" in it && "lundi, Jambes" in it })
+        // Une ancienne version de Fitness n'envoie pas le programme : on lit l'essentiel, sans rien inventer.
+        assertTrue(say("programme").contains("Construction, semaine 6 sur 10"))
+        assertEquals("yanisfit://cmd/coach?do=build&id=abcd&week=next", SportCoach.url("build", "abcd", mapOf("week" to "next", "kg" to "3")))
+    }
+
     @Test fun nothingIsInventedWithoutFitness() {
         assertFalse(SportCoach.spoken(null, "", day).ok); assertFalse(SportCoach.spoken(JSONObject("""{"ready":true,"active":false}"""), "", day).ok)
         assertTrue(SportCoach.spoken(report(), "", "2027-02-20").text.startsWith("Ces informations datent"))

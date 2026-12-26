@@ -1071,7 +1071,7 @@ GeminiTools.HANDISPORT_RECORD -> {
                 else send("set", mapOf("reps" to reps.toString(), "kg" to number("weight"), "feel" to coach.feel(args.optString("feel"))))
             }
             "keep", "light", "planned", "origin", "undo" -> send(action)
-            "shorten", "restore" -> send(action, mapOf("week" to if (args.optString("week") == "next") "next" else "this"))
+            "shorten", "restore", "build" -> send(action, mapOf("week" to if (args.optString("week") == "next") "next" else "this"))
             "measure" -> {
                 val v = mapOf("weight" to number("body_weight"), "waist" to number("waist"), "arm" to number("arm"), "hips" to number("hips")).filterValues { it.isNotEmpty() }
                 if (v.isEmpty()) return no("Il me faut au moins une mesure. Demande-la.")
