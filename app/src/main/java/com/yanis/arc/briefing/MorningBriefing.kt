@@ -213,6 +213,8 @@ object MorningBriefing {
                 val time = next?.let { java.text.SimpleDateFormat("HH:mm", Locale.FRANCE).format(java.util.Date(it.startMs)) }
                 parts.add(SportPlan.spoken(next, time))
             }
+            if (!arrival) runCatching { com.yanis.arc.control.SportCoach.morning(com.yanis.arc.control.SportBridge.coach(app), com.yanis.arc.control.SportBridge.todayKey(),
+                ZonedDateTime.now().dayOfWeek == java.time.DayOfWeek.SUNDAY) }.getOrNull()?.takeIf { it.isNotBlank() }?.let { parts.add("Côté coach : $it") }
         }
         if (c.reminders) runCatching { controller.listReminders() }.getOrNull()?.let { parts.add("Rappels : ${it.spoken}") }
         if (c.phone) runCatching { controller.deviceStatus() }.getOrNull()?.let { parts.add("Téléphone : ${it.spoken}") }

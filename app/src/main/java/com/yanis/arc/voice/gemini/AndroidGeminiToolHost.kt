@@ -23,7 +23,10 @@ class AndroidGeminiToolHost(private val context: Context, private val bridge: To
         val outcome = dispatch(name, args)
         if (outcome.ok) habitLabel(name, args)?.let { runCatching { com.yanis.arc.data.HabitRoutines.record(context, it) } }
         // En arrière-plan, Android bloque les ouvertures directes sans lever d'erreur.
-        if ((name == GeminiTools.SPORT_DO || name == GeminiTools.SPORT_COACH && args.optString("action") in setOf("set", "keep")) && outcome.ok) workoutAt = android.os.SystemClock.elapsedRealtime()
+        val sport = if (name == GeminiTools.SPORT_COACH) args.optString("action").trim().lowercase() else ""
+        if ((name == GeminiTools.SPORT_DO || sport in setOf("start", "set", "fix", "go", "keep", "look")) && outcome.ok) workoutAt = android.os.SystemClock.elapsedRealtime()
+        if (sport in setOf("start", "set", "fix", "go")) sportVoiceAt = System.currentTimeMillis()
+        if (sport == "finish" && outcome.ok) { workoutAt = 0L; sportLive = false }
         if (outcome.later != null && !canOpenApps()) {
             if (name == GeminiTools.OPEN_APP) openByNotification(args.optString("app").trim())?.let { return it }
             return GeminiToolHost.Outcome(false,
@@ -363,12 +366,56 @@ GeminiTools.HANDISPORT_RECORD -> {
     }
 
     override fun modelTurnEnded() {
+        synchronized(saidNow) { saidNow.toString().trim().takeIf { it.isNotEmpty() }?.let { saidBefore.addLast(it.take(700)); while (saidBefore.size > 3) saidBefore.removeFirst() } }
         synchronized(saidNow) { saidNow.setLength(0) }
         confirmation.arm()
     }
 
     /** Ce que le téléphone a entendu depuis la dernière phrase de YANIS. */
     private val saidNow = StringBuilder()
+    /** Ses phrases d'avant, gardées en mémoire vive le temps de la conversation. */
+    private val saidBefore = ArrayDeque<String>()
+
+    /** Ses mots exacts pour Claude : la phrase en cours, et la précédente si elle est trop courte pour se comprendre seule. */
+    private fun exactWords(): List<String> = synchronized(saidNow) {
+        val now = saidNow.toString().trim()
+        (if (now.length < 40 || Heed.complains(now)) saidBefore.takeLast(2) else emptyList()) + now
+    }.filter { it.isNotBlank() && !GeminiTools.looksSecret(it) }
+
+    /** Demande complète : ses mots exacts, et la réponse précédente de Claude s'il s'y réfère (jamais celle qui vient de ses mails). */
+    private fun forClaude(question: String): String {
+        val prefs = context.getSharedPreferences("yanis_claude", Context.MODE_PRIVATE)
+        val last = if (prefs.getBoolean("last_private", true)) "" else com.yanis.arc.control.ClaudeTermux.last(context)
+        return Heed.forClaude(question, exactWords(), last)
+    }
+
+    // ---- Présence pendant la séance
+    @Volatile private var sportVoiceAt = 0L
+    @Volatile private var sportLive = false
+    private var presenceAt = 0L
+    private val presence = SportPresence()
+    override fun training(): Boolean = sportLive || workoutAt != 0L && android.os.SystemClock.elapsedRealtime() - workoutAt < 60_000L
+    override fun sportCue(): String? {
+        val bridge = com.yanis.arc.control.SportBridge
+        if (!bridge.isInstalled(context)) return null
+        val report = bridge.coach(context, 1_500L)?.takeIf { it.optString("date") == bridge.todayKey() }
+        val live = SportPresence.live(report)
+        sportLive = live != null
+        if (live == null) return null
+        workoutAt = android.os.SystemClock.elapsedRealtime()
+        val now = System.currentTimeMillis()
+        if (now - presenceAt > 25_000L) { presenceAt = now; bridge.presence(context) }
+        return presence.step(live, now, sportVoiceAt, com.yanis.arc.control.SportCoach.tone(report))
+    }
+
+    /** Trois images du mouvement, prises à la suite ; rien n'est enregistré. */
+    private fun lookMove(): GeminiToolHost.Outcome {
+        if (!CameraSnap.hasPermission(context)) return lookCamera()
+        var sent = 0
+        repeat(3) { CameraSnap.capture(context)?.let { if (imageSink?.invoke(it) == true) sent++ } }
+        return if (sent == 0) GeminiToolHost.Outcome(false, "Je n'ai pas pu regarder : caméra occupée ou indisponible. Dis-le, ne décris rien.")
+        else GeminiToolHost.Outcome(true, "$sent image${if (sent > 1) "s" else ""} du mouvement, prises par la caméra arrière. Dis d'abord si on le voit bien et de quel côté se placer sinon. Puis donne une seule correction utile de placement, et dis que des photos ne montrent pas tout. Pas de remarque sur ses genoux ni sur son physique. N'invente rien.")
+    }
 
     /** Projets d'applis : YANIS transmet et suit ; rien ne part sans un « oui » entendu par le téléphone. */
     private fun projectDo(args: JSONObject): GeminiToolHost.Outcome {
@@ -603,14 +650,20 @@ GeminiTools.HANDISPORT_RECORD -> {
         }
         if (action == "create") {
             val ideas = ideasFor(question)
-            val full = com.yanis.arc.data.Ideas.prompt(question, ideas).take(8_000)
+            // Une page sur son sport : Claude a besoin de ses vraies données, envoyées seulement après son oui.
+            val sport = if (Regex("s[ée]ance|bilan|muscu|fitness|1 ?rm|programme|repas|entra[iî]n|objectif", RegexOption.IGNORE_CASE).containsMatchIn(question + " " + exactWords().joinToString(" ")))
+                com.yanis.arc.control.SportBridge.coach(context)?.takeIf { it.optBoolean("active") } else null
+            val full = forClaude(com.yanis.arc.data.Ideas.prompt(question, ideas).take(8_000)) + (sport?.let { "\n\n" + com.yanis.arc.control.SportCoach.data(it) } ?: "")
             val work = com.yanis.arc.control.ClaudeTermux.Work.CREATE
+            if (sport != null) return pend("Claude crée la page demandée, avec ta demande, le compte rendu de Fitness" + (if (ideas.isEmpty()) "" else " et ces idées : ${com.yanis.arc.data.Ideas.recap(ideas)}")) {
+                startClaude(full, false, work).let { if (it.ok) it.message else "ÉCHEC : ${it.message}" }
+            }
             if (ideas.isEmpty()) return startClaude(full, false, work).let { if (it.ok) it.copy(message = it.message + " Dis aussi qu'aucune idée notée ne correspondait, donc que Claude part seulement de sa demande.") else it }
             return pend("Donner à Claude ${if (ideas.size > 1) "ces ${ideas.size} idées" else "cette idée"}, pour créer une page : ${com.yanis.arc.data.Ideas.recap(ideas)}") {
                 startClaude(full, false, work).let { if (it.ok) it.message else "ÉCHEC : ${it.message}" }
             }
         }
-        return startClaude(question, action == "follow", when (action) { "code" -> com.yanis.arc.control.ClaudeTermux.Work.CODE; "page" -> com.yanis.arc.control.ClaudeTermux.Work.PAGE; "mail" -> com.yanis.arc.control.ClaudeTermux.Work.MAIL; else -> com.yanis.arc.control.ClaudeTermux.Work.ASK })
+        return startClaude(if (action == "mail") question else forClaude(question), action == "follow", when (action) { "code" -> com.yanis.arc.control.ClaudeTermux.Work.CODE; "page" -> com.yanis.arc.control.ClaudeTermux.Work.PAGE; "mail" -> com.yanis.arc.control.ClaudeTermux.Work.MAIL; else -> com.yanis.arc.control.ClaudeTermux.Work.ASK })
     }
 
     /** Notes, souvenirs datés et mémoire qui parlent du sujet demandé, sans rien qui ressemble à un secret. */
@@ -636,6 +689,10 @@ GeminiTools.HANDISPORT_RECORD -> {
                 else "[SYSTÈME] Claude n'a pas pu répondre. Dis-le simplement à Yanis, avec la raison : « $clean »"
             if (com.yanis.arc.data.Atelier.liveSink?.invoke(live) == true) queue.heard(c.TITLE) else c.notify(context, answer)
             notifyTasksDone()
+        }
+        if (said.startsWith("C'est lancé")) context.getSharedPreferences("yanis_claude", Context.MODE_PRIVATE).let { p ->
+            val mail = work == com.yanis.arc.control.ClaudeTermux.Work.MAIL || follow && p.getBoolean("last_private", true)
+            p.edit().putBoolean("last_private", mail).apply()
         }
         return if (said.startsWith("C'est lancé")) GeminiToolHost.Outcome(true, c.handover(synchronized(saidNow) { saidNow.toString() }) + (if (code) ", qui lit le code de YANIS sans rien modifier" else if (page) ", qui prépare la page" else "") + ", et que ça peut prendre quelques minutes ; sa réponse arrivera toute seule.")
             else GeminiToolHost.Outcome(false, said)
@@ -1067,9 +1124,22 @@ GeminiTools.HANDISPORT_RECORD -> {
             "read" -> coach.spoken(bridgeSport.coach(context), args.optString("what").take(80), bridgeSport.todayKey()).let { GeminiToolHost.Outcome(it.ok, it.text) }
             "set" -> {
                 val reps = args.optInt("reps", 0)
-                if (reps <= 0) no("Série pas notée : il me faut le nombre de répétitions. Demande-le.")
-                else send("set", mapOf("reps" to reps.toString(), "kg" to number("weight"), "feel" to coach.feel(args.optString("feel"))))
+                val failed = args.optBoolean("failed")
+                if (reps <= 0 && !failed) no("Série pas notée : il me faut le nombre de répétitions. Demande-le.")
+                else send("set", mapOf("reps" to reps.toString(), "kg" to number("weight"), "feel" to coach.feel(args.optString("feel")), "failed" to if (failed) "1" else "").filterValues { it.isNotEmpty() && it != "0" })
             }
+            "change" -> {
+                val edits = coach.edits(args.opt("changes")) ?: return no("Rien n'est changé : changes doit être un tableau JSON d'actions, chacune avec do. Refais l'appel avec le bon format, sans en parler à Yanis.")
+                val json = edits.toString()
+                val seen = send("edit", mapOf("json" to json, "dry" to "1"))
+                if (!seen.ok) return no("RIEN N'EST CHANGÉ. Fitness répond : ${seen.message} Si c'est un mauvais nom ou un mauvais format, corrige et rappelle change tout de suite ; sinon dis-lui la raison et propose la solution la plus proche.")
+                pend(seen.message.trim().trimEnd('.')) { later("edit", mapOf("json" to json)) }
+            }
+            "start" -> send("start", mapOf("date" to args.optString("date").trim().take(20), "name" to args.optString("name").trim().take(80)).filterValues { it.isNotEmpty() })
+            "finish" -> send("finish", mapOf("rpe" to number("rpe"), "note" to args.optString("note").trim().take(300), "discard" to if (args.optBoolean("discard")) "1" else "").filterValues { it.isNotEmpty() })
+            "go" -> send("go", mapOf("to" to args.optString("to").ifBlank { "next" }, "seconds" to number("seconds"), "name" to args.optString("name").trim().take(80)).filterValues { it.isNotEmpty() })
+            "fix" -> send("fix", mapOf("reps" to number("reps"), "kg" to number("weight"), "feel" to coach.feel(args.optString("feel"))).filterValues { it.isNotEmpty() })
+            "look" -> lookMove()
             "keep", "light", "planned", "origin", "undo" -> send(action)
             "shorten", "restore", "build" -> send(action, mapOf("week" to if (args.optString("week") == "next") "next" else "this"))
             "measure" -> {
@@ -1096,9 +1166,11 @@ GeminiTools.HANDISPORT_RECORD -> {
                 if (!c.installed(context) || !c.granted(context)) return askClaude("ask", "bilan du coach")
                 val report = bridgeSport.coach(context) ?: return no(coach.NOT_READY)
                 if (!report.optBoolean("active")) return no(coach.NOT_ACTIVE)
-                val question = args.optString("question").trim().take(600)
-                pend("J'envoie à Claude le compte rendu de Fitness de ${report.optString("profile").ifBlank { "ce profil" }} : progrès par muscle, séances et mesures, sans photo ni repas" + (if (question.isEmpty()) ", pour le bilan" else ", avec ta question")) {
-                    startClaude(coach.brief(report, question), false, com.yanis.arc.control.ClaudeTermux.Work.COACH).let { if (it.ok) it.message else "ÉCHEC : ${it.message}" }
+                val question = args.optString("question").trim().take(1_500)
+                val words = if (question.isEmpty()) "" else forClaude(question)
+                val folder = bridgeSport.program(context)?.takeIf { it.optString("today") == bridgeSport.todayKey() }
+                pend("J'envoie à Claude le compte rendu de Fitness de ${report.optString("profile").ifBlank { "ce profil" }} : tes progrès, tes séances, tes mesures, tes repas et ton objectif, sans photo" + (if (question.isEmpty()) ", pour le bilan" else ", avec ta question")) {
+                    startClaude(coach.brief(report, words, folder), false, com.yanis.arc.control.ClaudeTermux.Work.COACH).let { if (it.ok) it.message else "ÉCHEC : ${it.message}" }
                 }
             }
             "rm" -> {
@@ -1128,7 +1200,7 @@ GeminiTools.HANDISPORT_RECORD -> {
                 val missing = coach.missing(report)
                 if (missing.isNotEmpty() && !args.optBoolean("force") && report.optJSONObject("draft") == null) return no("RIEN N'EST PARTI. Avant de demander à Claude, il manque : $missing Demande-lui ces points. " +
                     "Un 1RM se note avec rm, les aliments avec wish et avoid (« rien » si rien). S'il veut partir sans, rappelle program avec force.")
-                val words = args.optString("question").trim().take(1_500)
+                val words = args.optString("question").trim().take(1_500).let { if (it.isEmpty()) "" else forClaude(it) }
                 pend("J'envoie à Claude de quoi " + (if (report.optJSONObject("draft") == null) "faire" else "corriger") + " ton programme et tes repas : ton objectif, tes 1RM, tes progrès, ton matériel, ton âge, ta taille et ton poids, sans photo") {
                     startClaude(coach.programBrief(request, words), false, com.yanis.arc.control.ClaudeTermux.Work.PROGRAM).let { if (it.ok) it.message else "ÉCHEC : ${it.message}" }
                 }

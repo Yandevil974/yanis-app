@@ -55,7 +55,7 @@ object SportBridge {
         val moved = listOfNotNull(moved(ctx), runCatching { SportCoach.note(coach(ctx, 400L)) }.getOrNull())
         val s = ((fetchWithin(ctx, 400L) as? Fetch.Ok) ?: recent())?.summary ?: return moved
         if (!s.ready || s.isStale(todayKey())) return moved
-        val sport = "Appli de sport au début de cette conversation : ${s.spoken(todayKey()).take(380)} Réponds à partir de ceci avec tes propres mots, sans outil, sauf séance en cours"
+        val sport = "Appli de sport au début de cette conversation : ${s.spoken(todayKey()).take(380)} Pour une simple question, réponds à partir de ceci avec tes propres mots ; après un changement ou pendant une séance, relis avec sport_coach read"
         val meals = s.planFor(todayKey())?.let { "Repas du jour, d'après l'appli de sport : " + s.mealsDay(todayKey(), 0).take(1_100) + " Pour une question sur les repas d'aujourd'hui, réponds à partir de ceci, sans outil" }
         return moved + listOfNotNull(sport, meals)
     }
@@ -67,6 +67,9 @@ object SportBridge {
 
     /** Le dossier préparé par Fitness pour que Claude fasse le programme. null si l'appli est absente ou trop ancienne. */
     fun program(ctx: Context): org.json.JSONObject? = json(ctx, "program", LIMIT_MS)?.takeIf { it.has("exercises") }
+
+    /** YANIS accompagne la séance : Fitness lui laisse la voix. Sans effet si l'appli n'est pas à l'écran. */
+    fun presence(ctx: Context) { runCatching { ctx.contentResolver.call(PROVIDER, "command", SportCoach.url("presence", "p" + java.lang.Long.toString(System.currentTimeMillis(), 36), mapOf("on" to "1")), null) } }
 
     private fun json(ctx: Context, method: String, ms: Long): org.json.JSONObject? {
         val app = ctx.applicationContext

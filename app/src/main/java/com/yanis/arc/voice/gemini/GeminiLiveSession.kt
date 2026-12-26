@@ -87,6 +87,10 @@ class GeminiLiveSession(
     /** Une demande a vraiment été traitée par l'atelier depuis la dernière phrase ; et une seule correction par minute. */
     private var projectActed = false
     private var correctedAt = -60_000L
+    /** Un outil a été appelé depuis sa dernière phrase ; ses phrases récentes ; une seule reprise par phrase. */
+    private var toolCalled = false
+    private val asked = ArrayDeque<String>()
+    private var heeded = ""
 
     data class Diagnostics(
         val interruptions: Int, val queuedMs: Long, val maxAudioGapMs: Long,
@@ -200,6 +204,8 @@ class GeminiLiveSession(
                     VoiceJournal.note(VoiceJournal.Kind.AUDIO_GAP, if (gap >= 400L) "la connexion" else "le téléphone", gap)
                 }
                 heard.append(event.inputText)
+                if (event.inputText.isNotEmpty()) userAt = android.os.SystemClock.elapsedRealtime()
+                if (event.toolCalls.isNotEmpty()) toolCalled = true
                 // Retour en arrière reconnu par le téléphone : marche même si le nouveau modèle comprend mal.
                 if (event.inputText.isNotEmpty() && HangUp.wantsOldModel(heard.toString()) && GeminiModels.isFour(lastStart?.model.orEmpty())) {
                     val used = lastStart?.model.orEmpty()
@@ -218,6 +224,17 @@ class GeminiLiveSession(
                     correctedAt = clock
                     connection?.sendText(SayOnce.NOT_SENT)
                 }
+                if (event.turnComplete && tools != null && heard.isNotBlank()) {
+                    val now = heard.toString().trim()
+                    // Une phrase restée sans acte : le téléphone la redonne mot pour mot, une seule fois.
+                    if (now != heeded && !stall.toolRunning && tools?.waitingForYes() != true)
+                        Heed.nudge(now, said.toString(), toolCalled || projectActed, asked.toList(), tools?.actedRecently() == true)?.let {
+                            heeded = now; VoiceJournal.note(VoiceJournal.Kind.TOOL_FAIL, "demande reprise")
+                            connection?.sendText(it)
+                        }
+                    asked.addLast(now.take(500)); while (asked.size > 5) asked.removeFirst()
+                }
+                if (event.turnComplete) toolCalled = false
                 if (event.turnComplete || event.interrupted) { if (heard.isNotBlank()) projectActed = false; flushTurn() }
                 for (call in event.toolCalls) runTool(id, call)
                 if (event.turnComplete) {
@@ -460,6 +477,7 @@ class GeminiLiveSession(
         if (sound.start()) {
             soundReady = true
             update(State.LISTENING, null)
+            sportTick(generation)
             openingText?.let { text -> openingText = null; connection?.sendText(text) }
             idle.active(android.os.SystemClock.elapsedRealtime())
             main.postDelayed({ watchSilence(id) }, 1_000L)
@@ -468,6 +486,29 @@ class GeminiLiveSession(
 
     /** Raccroché à la voix : tout s'arrête, une action qui attendait un « oui » est abandonnée, l'écran revient au repos. */
     /** Résultat arrivé plus tard : dit dès que YANIS et Yanis se taisent, au plus tard après douze secondes. */
+    /** Présence du coach : tant que la conversation est ouverte, regarde la séance et dit le mot utile au bon moment. */
+    private var sportPool: java.util.concurrent.ExecutorService? = null
+    private var userAt = 0L
+    private fun sportTick(id: Long) {
+        val host = tools ?: return
+        main.postDelayed({
+            if (generation != id) return@postDelayed
+            val now = android.os.SystemClock.elapsedRealtime()
+            // Jamais par-dessus lui, une réponse, un outil ou une question en attente.
+            val calm = state == State.LISTENING && (audio?.queuedMilliseconds() ?: 0L) <= 0L && !stall.toolRunning && now - userAt > 3_000L && said.isBlank() && !host.waitingForYes()
+            if (!calm) { sportTick(id); return@postDelayed }
+            val pool = sportPool ?: java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "yanis-seance").apply { isDaemon = true } }.also { sportPool = it }
+            pool.execute {
+                val cue = runCatching { host.sportCue() }.getOrNull()
+                main.post {
+                    if (generation != id) return@post
+                    if (cue != null) deliverWhenQuiet(id, cue, 0) {}
+                    sportTick(id)
+                }
+            }
+        }, if (host.training()) 2_500L else 15_000L)
+    }
+
     private fun deliverWhenQuiet(id: Long, text: String, attempt: Int, done: (Boolean) -> Unit) {
         if (generation != id || state != State.LISTENING) { done(false); return }
         idle.active(android.os.SystemClock.elapsedRealtime())
