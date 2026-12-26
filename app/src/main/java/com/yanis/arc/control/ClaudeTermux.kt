@@ -138,6 +138,35 @@ object ClaudeTermux {
         return (listOf("-c", "mkdir -p \"\$HOME/yanis/coach\" && cd \"\$HOME/yanis/coach\" && exec $BIN/claude \"\$@\"", "yanis") + claude).toTypedArray()
     }
 
+    /** Le programme complet : aucun outil non plus, un dossier à part. */
+    fun programArguments(): Array<String> {
+        val claude = listOf("-p", "Réponds à la demande donnée en entrée.", "--output-format", "json", "--model", "sonnet",
+            "--permission-mode", "dontAsk", "--max-turns", "3", "--strict-mcp-config", "--disable-slash-commands", "--no-chrome",
+            "--append-system-prompt", SportCoach.PROGRAM_ROLE, "--disallowedTools", "mcp__*", "--tools", "")
+        return (listOf("-c", "mkdir -p \"\$HOME/yanis/programme\" && cd \"\$HOME/yanis/programme\" && exec $BIN/claude \"\$@\"", "yanis") + claude).toTypedArray()
+    }
+
+    /** Fitness vérifie le programme. S'il est refusé, Claude a une seule chance de corriger ; sinon la raison est dite. */
+    private fun programAnswer(ctx: Context, first: Answer): Answer {
+        val request = SportBridge.program(ctx)
+        val profile = SportBridge.coach(ctx)?.optString("id").orEmpty()
+        val open = com.yanis.arc.voice.WakeWordService.activityVisible
+        fun give(a: Answer): SportCoach.Reply = SportCoach.programJson(a.detail, profile)?.let { SportBridge.coachCommand(ctx, "program", mapOf("json" to it), open = open) }
+            ?: SportCoach.Reply(false, "Le programme de Claude est incomplet.")
+        val r = give(first)
+        if (r.ok) return first.copy(say = first.say + " " + if (r.text == SportBridge.WAITS) "Ouvre Fitness pour le vérifier et le voir en entier." else r.text)
+        // Un refus de l'appli se corrige ; un problème de liaison, non.
+        if (listOf("Fitness n'", "Je n'ai pas pu", "Yanis Fitness", "Ce programme est pour").none { r.text.startsWith(it) }) {
+            val again = request?.let { run(ctx, programArguments(), SportCoach.programBrief(it, "", r.text), "YANIS demande à Claude", CODE_MS) }?.let(::parse)
+            if (again?.ok == true) {
+                val r2 = give(again)
+                if (r2.ok) return again.copy(say = again.say + " " + if (r2.text == SportBridge.WAITS) "Ouvre Fitness pour le vérifier et le voir en entier." else r2.text)
+                return Answer(false, "Claude a fait un programme, mais Fitness l'a refusé deux fois. ${r2.text}")
+            }
+        }
+        return Answer(false, "Claude a répondu, mais le programme n'est pas entré dans Fitness. ${r.text}")
+    }
+
     /** La proposition va dans Fitness, qui vérifie ses limites et attend le oui. Sans proposition : simple réponse. */
     private fun coachAnswer(ctx: Context, a: Answer): Answer {
         val profile = SportBridge.coach(ctx)?.optString("id").orEmpty()
@@ -233,7 +262,7 @@ object ClaudeTermux {
 
     fun version(ctx: Context): String = run(ctx, arrayOf("-c", "exec $BIN/claude --version"), "", "YANIS essai", 12_000L)?.out?.trim()?.lines()?.lastOrNull().orEmpty()
 
-    enum class Work { ASK, CODE, PAGE, MAIL, CREATE, COACH }
+    enum class Work { ASK, CODE, PAGE, MAIL, CREATE, COACH, PROGRAM }
 
     /** CODE : Claude examine le code de YANIS. PAGE : tableau comparatif gardé sur le téléphone. Une suite reprend le même genre de travail. */
     fun ask(ctx: Context, question: String, follow: Boolean, kind: Work = Work.ASK): Answer {
@@ -244,8 +273,8 @@ object ClaudeTermux {
         val build = buildNumber(com.yanis.arc.BuildConfig.VERSION_NAME)
         if (expert && build.isEmpty()) return Answer(false, "Je ne connais pas le numéro de ma version, donc je ne peux pas donner mon code à Claude.")
         prefs.edit().putString("last_work", work.name).apply()
-        val raw = run(ctx, if (expert) codeArguments(build, follow) else if (work == Work.MAIL) mailArguments(follow) else if (work == Work.CREATE) createArguments(follow) else if (work == Work.COACH) coachArguments(follow) else arguments(follow, work == Work.PAGE), question, "YANIS demande à Claude", if (expert || work == Work.CREATE) CODE_MS else ASK_MS)
-            ?: return Answer(false, "Claude n'a pas répondu en ${if (expert || work == Work.CREATE) "vingt" else "dix"} minutes, ou Android a coupé Termux.")
+        val raw = run(ctx, if (expert) codeArguments(build, follow) else if (work == Work.MAIL) mailArguments(follow) else if (work == Work.CREATE) createArguments(follow) else if (work == Work.COACH) coachArguments(follow) else if (work == Work.PROGRAM) programArguments() else arguments(follow, work == Work.PAGE), question, "YANIS demande à Claude", if (expert || work == Work.CREATE || work == Work.PROGRAM) CODE_MS else ASK_MS)
+            ?: return Answer(false, "Claude n'a pas répondu en ${if (expert || work == Work.CREATE || work == Work.PROGRAM) "vingt" else "dix"} minutes, ou Android a coupé Termux.")
         return finish(ctx, question, parse(raw), work)
     }
 
@@ -253,6 +282,7 @@ object ClaudeTermux {
     private fun finish(ctx: Context, question: String, a: Answer, work: Work): Answer {
         if (!a.ok) return a
         // Le compte rendu contient ses mesures : seule la réponse est gardée, pas la demande.
+        if (work == Work.PROGRAM) return programAnswer(ctx, a).also { keep(ctx, "", it) }
         if (work == Work.COACH) return coachAnswer(ctx, a).also { keep(ctx, "", it) }
         if (work == Work.CREATE) {
             val made = fetchPage(ctx)?.let { com.yanis.arc.data.Creations.save(ctx, it) }

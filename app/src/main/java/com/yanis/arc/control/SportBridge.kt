@@ -65,6 +65,9 @@ object SportBridge {
     /** Compte rendu du coach, avec une attente courte. null : Fitness absente, trop ancienne ou muette. */
     fun coach(ctx: Context, ms: Long = LIMIT_MS): org.json.JSONObject? = json(ctx, "coach", ms)?.takeIf { it.optBoolean("ready") }
 
+    /** Le dossier préparé par Fitness pour que Claude fasse le programme. null si l'appli est absente ou trop ancienne. */
+    fun program(ctx: Context): org.json.JSONObject? = json(ctx, "program", LIMIT_MS)?.takeIf { it.has("exercises") }
+
     private fun json(ctx: Context, method: String, ms: Long): org.json.JSONObject? {
         val app = ctx.applicationContext
         val job = pool.submit(java.util.concurrent.Callable {

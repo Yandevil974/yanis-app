@@ -64,6 +64,29 @@ class SportCoachTest {
         assertEquals("yanisfit://cmd/coach?do=build&id=abcd&week=next", SportCoach.url("build", "abcd", mapOf("week" to "next", "kg" to "3")))
     }
 
+    @Test fun claudeMakesTheWholeProgramme() {
+        for ((said, key) in listOf("développé couché" to "bench", "squat bulgare" to "bulgarian", "Back squat" to "squat", "soulevé de terre roumain" to "rdl", "soulevé de terre" to "", "curl barre" to "curl", "tractions" to "pullup", "natation" to ""))
+            assertEquals(said, key, SportCoach.lift(said))
+        val request = JSONObject("""{"today":"2026-12-26","exercises":{},"goal":"g"}""")
+        assertTrue(SportCoach.programBrief(request, "plus de biceps").contains("plus de biceps"))
+        assertTrue(SportCoach.programBrief(request, "", "Trop peu de jambes.").contains("refusée par l'appli : Trop peu de jambes."))
+        val detail = "```json\n{\"title\":\"T\",\"why\":\"W\",\"cmd\":\"x\",\"phases\":[{\"name\":\"A\"}],\"menus\":[]}\n```"
+        val j = JSONObject(SportCoach.programJson(detail, "elite")!!)
+        assertEquals("elite", j.getString("profile")); assertFalse(j.has("cmd")); assertEquals(1, j.getJSONArray("phases").length())
+        assertNull(SportCoach.programJson("{\"title\":\"T\"}", "elite")); assertNull(SportCoach.programJson("{coupé", "elite"))
+        val a = ClaudeTermux.programArguments().toList()
+        assertEquals("", a[a.indexOf("--tools") + 1]); assertFalse(a.any { "bypass" in it })
+        for (w in listOf("GB Performance", "collation", "jambes comprises", "lightWeeks", "Pas de sèche pour Émilie", "À DIRE")) assertTrue(w, w in SportCoach.PROGRAM_ROLE)
+    }
+
+    @Test fun theWaitingProgrammeAndTheOldOneAreSpoken() {
+        val r = report(""","draft":{"title":"T","text":"26 semaines, dès lundi 28 décembre.","notes":["J'ai retiré une semaine légère."]},"missing":[{"key":"rm","text":"Tes 1RM."}],"planName":"Programme d'origine",
+            "strength":[{"lift":"Développé couché barre","kg":100}],"keptPlans":[{"name":"Mon programme d'origine","week":20,"weeks":52}]""")
+        for (q in listOf("programme", "lis la proposition")) assertTrue(q, say(q, r).let { "26 semaines" in it && "semaine légère" in it && "s'il l'accepte" in it })
+        assertTrue(say("ce qui manque pour le programme", r).contains("Tes 1RM.")); assertTrue(say("mes 1RM", r).contains("développé couché barre, 100 kilos"))
+        assertTrue(say("mon ancien programme", r).contains("semaine 20 sur 52")); assertTrue(SportCoach.note(r)!!.contains("attend sa réponse"))
+    }
+
     @Test fun nothingIsInventedWithoutFitness() {
         assertFalse(SportCoach.spoken(null, "", day).ok); assertFalse(SportCoach.spoken(JSONObject("""{"ready":true,"active":false}"""), "", day).ok)
         assertTrue(SportCoach.spoken(report(), "", "2027-02-20").text.startsWith("Ces informations datent"))
