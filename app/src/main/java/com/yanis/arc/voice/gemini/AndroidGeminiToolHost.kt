@@ -170,6 +170,7 @@ GeminiTools.HANDISPORT_RECORD -> {
                 "Mode discret : ne lis aucun message à voix haute. Dis-lui de regarder ses notifications, ou de dire « mode normal » pour l'entendre.")
                 else GeminiToolHost.Outcome(true, com.yanis.arc.data.MessageAlert.readLast())
         }
+        GeminiTools.PLAN_2027 -> plan2027.run(args)
         GeminiTools.SPORT_STATUS -> direct("sport_status", JSONObject())
         GeminiTools.SPORT_DO -> if (args.optString("action") == "postpone") moveSport(args)
             else if (args.optString("action") == "start") sportCoach(JSONObject().put("action", "start"))
@@ -1083,9 +1084,31 @@ GeminiTools.HANDISPORT_RECORD -> {
 
     private val memory by lazy { MemoryStore(context) }
 
+    private val plan2027 by lazy { Plan2027Voice(context) { summary, run -> pendPlan(summary, run) } }
+
+    /** Un changement de plan attend un vrai oui, comme une série de sport. */
+    private fun pendPlan(summary: String, run: () -> String): GeminiToolHost.Outcome {
+        dropSportAsk()
+        if (confirmation.summary()?.let { SayOnce.same(it, summary) } == true) return GeminiToolHost.Outcome(true, "Déjà lu : attends son oui.")
+        lastOutcome = null
+        confirmation.create(summary, clearYes = true, run = run)
+        onPendingChanged?.invoke(summary)
+        return GeminiToolHost.Outcome(true, "RIEN N'EST ENCORE CHANGÉ. Dis : « $summary. Je valide ? » puis attends son oui. N'appelle confirm_pending qu'après sa réponse. S'il corrige, rappelle l'outil.", recap = summary)
+    }
+
+    /** Ce que YANIS sait de Mon 2027 au début de chaque conversation. */
+    private fun planNotes(): List<String> = runCatching {
+        val s = com.yanis.arc.data.Plan2027Store.load(context)
+        if (!s.started) return@runCatching emptyList<String>()
+        val today = java.time.LocalDate.now()
+        listOf("Mon 2027. " + com.yanis.arc.data.Plan2027.summary(s, today),
+            "Carnet Mon 2027 : " + s.notes.takeLast(20).joinToString(" ; ") { "${it.date} ${it.text}" }.ifEmpty { "vide" }.takeLast(1_200),
+            "Suivi récent : " + com.yanis.arc.data.Plan2027.history(s, today).ifEmpty { "aucun" })
+    }.getOrDefault(emptyList())
+
     override fun recentTalk(): String = runCatching { com.yanis.arc.data.ConversationLog.recap(context) }.getOrDefault("")
 
-    override fun memoryNotes(): List<String> = memory.all().map { (k, v) ->
+    override fun memoryNotes(): List<String> = planNotes() + memory.all().map { (k, v) ->
         if (v.startsWith(k, ignoreCase = true)) v else "$k : $v"
     } + runCatching { com.yanis.arc.control.SportBridge.note(context) }.getOrDefault(emptyList()) + styleNote() + runCatching { com.yanis.arc.data.HabitRoutines.dueNote(context) }.getOrDefault(emptyList())
 

@@ -129,7 +129,9 @@ fun YanisAssistantOverlay(
      * (l'écran extérieur a sa propre mise en page, YanisCoverCockpit),
      * mais la transcription et le plein écran restent disponibles.
      */
-    compactConsole: Boolean = false
+    compactConsole: Boolean = false,
+    /** Écran de veille : seul le bouton YANIS reste (demande de Yanis). */
+    standby: Boolean = false
 ) {
     val y = LocalYanis.current
     val textMode = assistant.keyboardOpen
@@ -348,7 +350,7 @@ fun YanisAssistantOverlay(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AssistantRoundButton(
+                if (!standby) AssistantRoundButton(
                     kind = ConsoleBtnKind.KEYBOARD,
                     active = textMode,
                     btnSize = 42.dp,
@@ -361,13 +363,13 @@ fun YanisAssistantOverlay(
                     onClick = { assistant.onMicTap() },
                     orbSize = 98.dp
                 )
-                AssistantRoundButton(
+                if (!standby) AssistantRoundButton(
                     kind = ConsoleBtnKind.TRANSCRIPT,
                     active = assistant.conversationOpen,
                     btnSize = 42.dp,
                     onClick = { assistant.toggleConversation() }
                 )
-                AssistantRoundButton(
+                if (!standby) AssistantRoundButton(
                     kind = ConsoleBtnKind.SETTINGS,
                     active = assistant.settingsOpen,
                     btnSize = 42.dp,

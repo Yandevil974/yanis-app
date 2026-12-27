@@ -958,6 +958,7 @@ fun YanisApp(
                     assistant,
                     Modifier.fillMaxSize(),
                     showConsole = !shieldDashboard,
+                    standby = !shieldDashboard,
                     // écran extérieur + centre de commande : le cockpit a déjà
                     // son orbe et ses boutons, la console du bas ferait doublon
                     compactConsole = shieldDashboard && isCoverDisplay()
@@ -1128,16 +1129,6 @@ private fun EdithHoloScreen(
             if (!compact) BasicText("◈ YANIS", style = YanisType.labelSm.copy(color = y.holo))
             BasicText(clock.second, style = YanisType.labelSm.copy(color = y.ink))
             if (!compact) BasicText("${sys.tempC}°C", style = YanisType.labelSm.copy(color = y.inkDim))
-            Spacer(Modifier.width(6.dp))
-            if (!compact) listOf(
-                EdithApp("Navigateur", packages = listOf("com.brave.browser", "com.android.chrome", "com.sec.android.app.sbrowser", "org.mozilla.firefox")),
-                EdithApp("Caméra", packages = listOf("com.sec.android.app.camera", "com.samsung.android.camera", "com.android.camera")),
-                EdithApp("Musique", packages = listOf("com.spotify.music", "com.google.android.apps.youtube.music", "com.sec.android.app.music")),
-                EdithApp("Maps", packages = listOf("com.google.android.apps.maps")),
-                EdithApp("WhatsApp", packages = listOf("com.whatsapp"))
-            ).forEach { app ->
-                EdithAppButton(app, size = 28.dp, onClick = { onApp(app) })
-            }
             Spacer(Modifier.width(10.dp))
             BasicText("▦ APPS",
                 Modifier.clickable { onOpenAppDrawer() }
@@ -1145,13 +1136,6 @@ private fun EdithHoloScreen(
                     .border(1.dp, y.holo.copy(.5f), RoundedCornerShape(2.dp))
                     .padding(horizontal = 6.dp, vertical = 2.dp),
                 style = YanisType.labelSm.copy(color = y.holo))
-            // v17 — bouton COMMS (notifications réelles)
-            BasicText("◈ COMMS${if (notifs.isNotEmpty()) " (${notifs.size})" else ""}",
-                Modifier.clickable { onOpenComms() }
-                    .background(y.core.copy(.15f), RoundedCornerShape(2.dp))
-                    .border(1.dp, y.core.copy(.6f), RoundedCornerShape(2.dp))
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                style = YanisType.labelSm.copy(color = y.core))
         }
         }
 
@@ -1164,7 +1148,9 @@ private fun EdithHoloScreen(
         // Conversation vocale en cours : la vidéo s'arrête (elle quitte la composition), fond noir et hologramme 3D.
         val live = assistant?.geminiLive == true || (opening && assistant != null)
         val atelier by com.yanis.arc.data.Atelier.project.collectAsState()
-        if (!live) Box(
+        val planView by com.yanis.arc.data.Plan2027Store.view.collectAsState()
+        LaunchedEffect(Unit) { com.yanis.arc.data.Plan2027Store.load(ctx) }
+        if (!live && planView == null) Box(
             Modifier
                 .fillMaxWidth(if (compact) 0.94f else 0.55f)
                 .fillMaxHeight(if (compact) 0.52f else if (landscape) 0.74f else 0.88f)
@@ -1208,9 +1194,13 @@ private fun EdithHoloScreen(
             com.yanis.arc.ui.hud.ProjectPill(it, Modifier.align(Alignment.TopCenter).padding(top = 52.dp))
         }
 
-        // Panneau MÉTÉO en bas à gauche
-        if (!compact && !live) Box(Modifier.align(Alignment.BottomStart).padding(start = if (landscape) 30.dp else 86.dp, bottom = 96.dp)) {
-            WeatherPanel(weather)
+        // Panneau MÉTÉO en bas à gauche, et Mon 2027 à sa droite
+        if (!live) Row(
+            Modifier.align(Alignment.BottomStart).padding(start = if (compact) 8.dp else if (landscape) 30.dp else 86.dp, bottom = if (compact) 170.dp else 96.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom
+        ) {
+            if (!compact) WeatherPanel(weather)
+            com.yanis.arc.ui.hud.Plan2027Box()
         }
 
         // Panneau MUSIC en bas à droite
@@ -1246,15 +1236,10 @@ private fun EdithHoloScreen(
             zone?.let { z -> AppMenu(z, onApp, onClose) }
         }
 
-        Box(
-            Modifier
-                .align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 78.dp)
-                .background(y.holo.copy(.10f), CircleShape)
-                .border(1.dp, y.holo.copy(.5f), CircleShape)
-                .clickable(onClick = onLock)
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-        ) {
-            BasicText("VERROUILLER", style = YanisType.labelSm.copy(color = y.holo))
+        // Panneau Mon 2027 : ouvert et fermé à la voix
+        planView?.let {
+            com.yanis.arc.ui.hud.Plan2027Panel(it,
+                Modifier.fillMaxSize().padding(top = 52.dp).padding(bottom = if (compact) 150.dp else 176.dp))
         }
         }
 

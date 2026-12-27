@@ -167,7 +167,7 @@ fun IronHologram(
                 detectTapGestures { p ->
                     val nx = p.x / size.width
                     val ny = p.y / size.height
-                    ZONES.firstOrNull { (_, r) ->
+                    ZONES.filter { it.first == BodyZone.WAIST }.firstOrNull { (_, r) ->
                         nx >= r.left && nx <= r.right && ny >= r.top && ny <= r.bottom
                     }?.let { onZone(it.first) }
                 }
@@ -295,7 +295,7 @@ fun IronHologram(
             }
 
             /* ---------- lignes d'annotation vers chaque zone ---------- */
-            ZONES.forEach { (z, r) ->
+            ZONES.filter { it.first == BodyZone.WAIST }.forEach { (z, r) ->
                 val on = selected == z
                 val c = if (on) hot else y.accent.copy(alpha=.28f)
                 val toRight = (r.left+r.right)/2f > 0.5f

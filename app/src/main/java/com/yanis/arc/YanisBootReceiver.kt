@@ -50,6 +50,7 @@ class YanisBootReceiver : BroadcastReceiver() {
             runCatching { com.yanis.arc.briefing.ProactiveHome.register(appCtx) }
             runCatching { com.yanis.arc.briefing.SportReminder.schedule(appCtx) }
             runCatching { com.yanis.arc.data.Atelier.schedule(appCtx) }
+            runCatching { com.yanis.arc.briefing.Plan2027Reminder.schedule(appCtx) }
             runCatching { com.yanis.arc.accessibility.FillSites.apply(appCtx) }
             runCatching { YanisWidgetProvider.refreshAll(appCtx) }
             runCatching { com.yanis.arc.watch.GearLocalServer.sync(appCtx) }
