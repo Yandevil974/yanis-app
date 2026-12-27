@@ -71,7 +71,7 @@ class SportSummaryTest {
     @Test fun commandLinksAreClosedAndEncoded() {
         assertEquals("yanisfit://cmd/start", SportBridge.commandUrl("start"))
         assertEquals("yanisfit://cmd/open?page=progress", SportBridge.commandUrl("open", "progress"))
-        assertEquals("yanisfit://cmd/say?text=12+r%C3%A9p%C3%A9titions+%C3%A0+40", SportBridge.commandUrl("say", text = "12 répétitions à 40"))
+        assertNull("la phrase libre est partie avec l'ancienne discussion", SportBridge.commandUrl("say", text = "12 répétitions à 40"))
         assertNull(SportBridge.commandUrl("say", text = "   "))
         assertNull(SportBridge.commandUrl("delete"))
     }

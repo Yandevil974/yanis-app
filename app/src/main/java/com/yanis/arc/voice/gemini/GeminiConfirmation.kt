@@ -16,7 +16,7 @@ class GeminiConfirmation(
     enum class Status { NONE, WAITING, CANCELLED, EXPIRED, CONFIRMED }
     data class Result(val status: Status, val message: String = "")
 
-    private class Pending(val summary: String, val run: () -> String, val createdAt: Long)
+    private class Pending(val summary: String, val run: () -> String, val createdAt: Long, val clear: Boolean = false)
 
     private var pending: Pending? = null
     private var armed = false
@@ -24,8 +24,8 @@ class GeminiConfirmation(
     private val heard = StringBuilder()
 
     /** Remplace toute action déjà en attente. */
-    @Synchronized fun create(summary: String, run: () -> String) {
-        pending = Pending(summary, run, now())
+    @Synchronized fun create(summary: String, clearYes: Boolean = false, run: () -> String) {
+        pending = Pending(summary, run, now(), clearYes)
         armed = false
         heard.setLength(0)
     }
@@ -54,7 +54,7 @@ class GeminiConfirmation(
             if (now() - p.createdAt > ttlMs) { clear(); return Result(Status.EXPIRED) }
             val text = heard.toString()
             if (isNo(text)) { clear(); return Result(Status.CANCELLED) }
-            if (!isYes(text)) return Result(Status.WAITING)
+            if (if (p.clear) !isClearYes(text) else !isYes(text)) return Result(Status.WAITING)
             clear()
             p
         }
@@ -69,7 +69,7 @@ class GeminiConfirmation(
         val toRun: Pending = synchronized(this) {
             val p = pending ?: return Result(Status.NONE)
             if (now() - p.createdAt > ttlMs) { clear(); return Result(Status.EXPIRED) }
-            if (!armed || now() - armedAt < minAfterArmMs) return Result(Status.WAITING)
+            if (p.clear || !armed || now() - armedAt < minAfterArmMs) return Result(Status.WAITING)
             if (isNo(heard.toString())) { clear(); return Result(Status.CANCELLED) }
             clear()
             p
@@ -100,6 +100,10 @@ class GeminiConfirmation(
 
         private fun tokens(text: String): Set<String> =
             normalize(text).split(Regex("[^a-z'\\-]+")).filter { it.isNotEmpty() }.toSet()
+
+        /** Une série de sport demande un vrai oui : « ok », « go » ou « parfait » se disent trop facilement dans une salle. */
+        fun isClearYes(text: String): Boolean = tokens(text).any { it in CLEAR_YES } || normalize(text).contains("c'est bon")
+        private val CLEAR_YES = setOf("oui", "ouais", "confirme", "valide", "valides", "valider", "d'accord")
 
         fun isNo(text: String): Boolean = tokens(text).any { it in NO }
 

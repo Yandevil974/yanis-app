@@ -471,6 +471,7 @@ class GeminiLiveSession(
             communicationAudio = communicationAudio,
             noiseFilter = noiseFilter
         )
+        tools?.let { host -> sound.clock = { host.clockSpeaking() } }
         audio = sound
         readyAt = android.os.SystemClock.elapsedRealtime()
         VoiceJournal.note(VoiceJournal.Kind.READY)
@@ -496,10 +497,10 @@ class GeminiLiveSession(
             val now = android.os.SystemClock.elapsedRealtime()
             // Jamais par-dessus lui, une réponse, un outil ou une question en attente.
             val calm = state == State.LISTENING && (audio?.queuedMilliseconds() ?: 0L) <= 0L && !stall.toolRunning && now - userAt > 3_000L && said.isBlank() && !host.waitingForYes()
-            if (!calm) { sportTick(id); return@postDelayed }
+            if (!calm && !host.training()) { sportTick(id); return@postDelayed }
             val pool = sportPool ?: java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "yanis-seance").apply { isDaemon = true } }.also { sportPool = it }
             pool.execute {
-                val cue = runCatching { host.sportCue() }.getOrNull()
+                val cue = runCatching { host.sportCue(calm) }.getOrNull()
                 main.post {
                     if (generation != id) return@post
                     if (cue != null) deliverWhenQuiet(id, cue, 0) {}
@@ -512,7 +513,7 @@ class GeminiLiveSession(
     private fun deliverWhenQuiet(id: Long, text: String, attempt: Int, done: (Boolean) -> Unit) {
         if (generation != id || state != State.LISTENING) { done(false); return }
         idle.active(android.os.SystemClock.elapsedRealtime())
-        if (attempt < 40 && ((audio?.queuedMilliseconds() ?: 0L) > 0L || stall.toolRunning)) {
+        if (attempt < 40 && ((audio?.queuedMilliseconds() ?: 0L) > 0L || stall.toolRunning || tools?.clockSpeaking() == true)) {
             main.postDelayed({ deliverWhenQuiet(id, text, attempt + 1, done) }, 300L); return
         }
         if (text.startsWith(PRIVATE)) privateTurns = 2

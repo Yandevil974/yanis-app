@@ -28,7 +28,7 @@ class SportPresenceTest {
         val done = base.copy(made = 1, set = 2, lastKg = 120.0, lastReps = 6, restUntil = t + 100_000)
         assertTrue(p.step(done, t + 40_000, t + 39_000, "calme")!!.contains("RECORD"))
         assertNull(p.step(done, t + 60_000, 0L, "calme"))
-        assertTrue(p.step(done, t + 90_000, 0L, "calme")!!.contains("repos presque fini"))
+        assertTrue(p.step(done, t + 75_000, 0L, "calme")!!.contains("repos se termine"))
         assertNull(p.step(done, t + 95_000, 0L, "calme"))
     }
     @Test fun pasDeRecordCompareAuMauvaisExercice() {
@@ -40,7 +40,7 @@ class SportPresenceTest {
         val p = SportPresence(); p.step(base, t, 0L, "calme")
         assertNull(p.step(base.copy(suspended = true, made = 1), t + 5_000, 0L, "calme"))
         val end = base.copy(made = 4, finished = true)
-        assertTrue(p.step(end, t + 9_000, 0L, "calme")!!.contains("effort de 1 à 10"))
+        assertTrue(p.step(end, t + 9_000, 0L, "calme")!!.contains("terminer la séance"))
         assertNull(p.step(end, t + 12_000, 0L, "calme"))
         assertNull(SportPresence.live(JSONObject("{}")))
     }
@@ -57,5 +57,44 @@ class SportPresenceTest {
         val r = JSONObject("""{"active":true,"date":"2026-12-27","weekPoint":"Semaine : 3 séances.","insights":[{"key":"record","text":"Un record est à portée, sa meilleure marque est 100.","ask":""}],"shopping":[]}""")
         assertTrue(SportCoach.morning(r, "2026-12-27", true).let { "ta meilleure" in it && "3 séances" in it && it.endsWith("?") })
         assertEquals("", SportCoach.morning(r, "2026-12-28", true))
+    }
+    @Test fun ressentiDemande_seulementQuandFitnessLAttend() {
+        val p = SportPresence(); p.step(base, t, 0L, "calme")
+        val done = base.copy(made = 4, index = 1, exercise = "Curl", ask = "Squat", lastKg = 90.0, lastReps = 6)
+        val cue = p.step(done, t + 20_000, 0L, "calme")!!
+        assertTrue(cue.contains("Squat, c'était comment ?") && cue.contains("feel"))
+        val q = SportPresence(); q.step(base, t, 0L, "calme")
+        assertNull("la dernière question passe avant les félicitations", q.step(base.copy(finished = true, ask = "Squat"), t + 4_000, 0L, "calme"))
+    }
+    @Test fun chargeProposee_attendUnOui() {
+        val cue = SportPresence().step(base.copy(offer = "Je te propose 102,5 kilos au lieu de 100."), t, 0L, "calme")!!
+        assertTrue(cue.contains("pas encore acceptée") && cue.contains("load"))
+    }
+    @Test fun chrono_yanisSeTaitPendantLesAnnonces() {
+        val end = t + 90_000
+        fun at(left: Double) = end - (left * 1000).toLong()
+        for (x in listOf(60.0, 59.0, 30.0, 29.0, 15.0, 13.5, 5.0, 3.0, 0.0, -1.0)) assertTrue("$x", SportClock.speaking(at(x), end))
+        for (x in listOf(80.0, 57.0, 45.0, 25.0, 10.0, -3.0)) assertFalse("$x", SportClock.speaking(at(x), end))
+        for (x in listOf(66.0, 36.0, 21.0, 11.0, 2.0)) assertTrue("trop près : $x", SportClock.near(at(x), end))
+        for (x in listOf(80.0, 50.0, 25.0, -5.0)) assertFalse("$x", SportClock.near(at(x), end))
+        assertFalse(SportClock.speaking(t, 0L)); assertFalse(SportClock.near(t, 0L))
+    }
+    @Test fun uneSerieDemandeUnVraiOui() {
+        for (x in listOf("oui", "Ouais", "oui valide", "c'est bon", "je confirme")) assertTrue(x, GeminiConfirmation.isClearYes(x))
+        for (x in listOf("ok", "go", "parfait", "vas-y", "dix", "allez", "")) assertFalse(x, GeminiConfirmation.isClearYes(x))
+        var now = 0L; var ran = 0
+        val c = GeminiConfirmation(now = { now })
+        c.create("Curl, série 2 sur 4 : 10 répétitions à 14 kilos", clearYes = true) { ran++; "ok" }
+        c.hear("oui"); assertEquals("dit avant la relecture", GeminiConfirmation.Status.WAITING, c.confirm().status)
+        c.arm(); now += 1_000; c.hear("ok go"); assertEquals(GeminiConfirmation.Status.WAITING, c.confirm().status)
+        assertEquals("jamais deviné", GeminiConfirmation.Status.WAITING, c.forceConfirm(0L).status)
+        c.hear("oui"); assertEquals(GeminiConfirmation.Status.CONFIRMED, c.confirm().status); assertEquals(1, ran)
+        c.create("x", clearYes = true) { ran++; "ok" }; c.arm(); now += 1_000; c.hear("non, onze"); assertEquals(GeminiConfirmation.Status.CANCELLED, c.confirm().status); assertEquals(1, ran)
+    }
+    @Test fun commandesDeSerie() {
+        assertEquals("yanisfit://cmd/coach?do=set&id=abcd&reps=10&dry=1", SportCoach.url("set", "abcd", mapOf("reps" to "10", "dry" to "1")))
+        assertEquals("yanisfit://cmd/coach?do=feel&id=abcd&feel=right", SportCoach.url("feel", "abcd", mapOf("feel" to "right")))
+        val rules = GeminiTools.instruction(java.time.ZonedDateTime.now())
+        assertTrue("Je valide" in rules && "RPE" in rules && "vaut accord" !in rules && "sport_do say" !in rules)
     }
 }

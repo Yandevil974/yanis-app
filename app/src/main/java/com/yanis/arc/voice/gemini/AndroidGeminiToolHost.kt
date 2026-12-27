@@ -24,9 +24,8 @@ class AndroidGeminiToolHost(private val context: Context, private val bridge: To
         if (outcome.ok) habitLabel(name, args)?.let { runCatching { com.yanis.arc.data.HabitRoutines.record(context, it) } }
         // En arrière-plan, Android bloque les ouvertures directes sans lever d'erreur.
         val sport = if (name == GeminiTools.SPORT_COACH) args.optString("action").trim().lowercase() else ""
-        if ((name == GeminiTools.SPORT_DO || sport in setOf("start", "set", "fix", "go", "keep", "look")) && outcome.ok) workoutAt = android.os.SystemClock.elapsedRealtime()
-        if (sport in setOf("start", "set", "fix", "go")) sportVoiceAt = System.currentTimeMillis()
-        if (sport == "finish" && outcome.ok) { workoutAt = 0L; sportLive = false }
+        if ((name == GeminiTools.SPORT_DO || sport in setOf("start", "set", "fix", "go", "keep", "look", "feel", "load")) && outcome.ok) workoutAt = android.os.SystemClock.elapsedRealtime()
+        if (sport in setOf("start", "set", "fix", "go", "feel", "load")) sportVoiceAt = System.currentTimeMillis()
         if (outcome.later != null && !canOpenApps()) {
             if (name == GeminiTools.OPEN_APP) openByNotification(args.optString("app").trim())?.let { return it }
             return GeminiToolHost.Outcome(false,
@@ -172,7 +171,10 @@ GeminiTools.HANDISPORT_RECORD -> {
                 else GeminiToolHost.Outcome(true, com.yanis.arc.data.MessageAlert.readLast())
         }
         GeminiTools.SPORT_STATUS -> direct("sport_status", JSONObject())
-        GeminiTools.SPORT_DO -> if (args.optString("action") == "postpone") moveSport(args) else launching("sport_do", JSONObject()
+        GeminiTools.SPORT_DO -> if (args.optString("action") == "postpone") moveSport(args)
+            else if (args.optString("action") == "start") sportCoach(JSONObject().put("action", "start"))
+            else if (args.optString("action") == "say") GeminiToolHost.Outcome(false, "Fitness ne prend plus de phrase libre : utilise sport_coach avec l'action qui convient.")
+            else launching("sport_do", JSONObject()
             .put("action", args.optString("action").take(10)).put("page", args.optString("page").take(40))
             .put("text", args.optString("text").take(300)), "Appli de sport")
         GeminiTools.SPORT_COACH -> sportCoach(args)
@@ -355,7 +357,8 @@ GeminiTools.HANDISPORT_RECORD -> {
                     onPendingChanged?.invoke(null)
                 }
                 GeminiConfirmation.Status.CANCELLED -> {
-                    lastOutcome = GeminiToolHost.Outcome(true, "L'utilisateur a dit non : annulé, rien n'est parti.")
+                    lastOutcome = GeminiToolHost.Outcome(true, if (sportAsk) "Il a dit non : rien n'est enregistré. Demande ce qu'il faut corriger, en une phrase." else "L'utilisateur a dit non : annulé, rien n'est parti.")
+                    dropSportAsk()
                     lastOutcomeAt = System.currentTimeMillis()
                     onPendingChanged?.invoke(null)
                 }
@@ -395,16 +398,22 @@ GeminiTools.HANDISPORT_RECORD -> {
     private var presenceAt = 0L
     private val presence = SportPresence()
     override fun training(): Boolean = sportLive || workoutAt != 0L && android.os.SystemClock.elapsedRealtime() - workoutAt < 60_000L
-    override fun sportCue(): String? {
+    /** Fin du repos en cours, et chrono parlé ou non : rafraîchi à chaque regard sur la séance. */
+    @Volatile private var restUntil = 0L
+    override fun clockSpeaking(): Boolean = SportClock.speaking(System.currentTimeMillis(), restUntil)
+    override fun sportCue(calm: Boolean): String? {
         val bridge = com.yanis.arc.control.SportBridge
         if (!bridge.isInstalled(context)) return null
         val report = bridge.coach(context, 1_500L)?.takeIf { it.optString("date") == bridge.todayKey() }
         val live = SportPresence.live(report)
         sportLive = live != null
+        restUntil = live?.takeIf { it.clock }?.restUntil ?: 0L
         if (live == null) return null
         workoutAt = android.os.SystemClock.elapsedRealtime()
         val now = System.currentTimeMillis()
         if (now - presenceAt > 25_000L) { presenceAt = now; bridge.presence(context) }
+        // Pas de phrase qui chevaucherait une annonce du chrono, ni pendant qu'il parle ou répond.
+        if (!calm || SportClock.near(now, restUntil)) return null
         return presence.step(live, now, sportVoiceAt, com.yanis.arc.control.SportCoach.tone(report))
     }
 
@@ -470,12 +479,29 @@ GeminiTools.HANDISPORT_RECORD -> {
         }
     }
 
+    /** Ce que Yanis valide pendant la séance : un vrai oui, et une correction remplace toujours la demande d'avant. */
+    @Volatile private var sportAsk = false
+    private fun pendSport(summary: String, run: () -> String): GeminiToolHost.Outcome {
+        lastOutcome = null
+        confirmation.create(summary, clearYes = true) { sportAsk = false; sportVoiceAt = System.currentTimeMillis(); run() }
+        sportAsk = true
+        onPendingChanged?.invoke(summary)
+        return GeminiToolHost.Outcome(true, "RIEN N'EST ENREGISTRÉ. Dis exactement : « $summary. Je valide ? » puis tais-toi et attends son oui. N'appelle confirm_pending qu'après sa réponse. S'il corrige, rappelle l'outil avec la bonne valeur.", recap = summary)
+    }
+    /** Il a dit non, ou la demande est abandonnée : l'écran de Fitness ne doit plus l'afficher. */
+    private fun dropSportAsk() {
+        if (!sportAsk) return
+        sportAsk = false
+        Thread { com.yanis.arc.control.SportBridge.presence(context, clear = true) }.start()
+    }
+
     private fun pend(summary: String, run: () -> String): GeminiToolHost.Outcome {
+        dropSportAsk()
         // La même demande renvoyée pendant l'attente du « oui » : ne pas repartir de zéro ni la relire.
         if (confirmation.summary()?.let { SayOnce.same(it, summary) } == true) return GeminiToolHost.Outcome(true,
             "Cette demande attend déjà son oui et tu l'as déjà lue. Ne la relis pas sauf s'il le demande, n'ajoute rien, attends sa réponse.")
         lastOutcome = null // le résultat d'une action précédente ne répond pas à celle-ci
-        confirmation.create(summary, run)
+        confirmation.create(summary, run = run)
         onPendingChanged?.invoke(summary)
         return GeminiToolHost.Outcome(true,
             "RIEN N'EST ENCORE PARTI. Lis à voix haute : « $summary ». Demande « Tu confirmes ? » puis attends son oui. " +
@@ -1035,9 +1061,9 @@ GeminiTools.HANDISPORT_RECORD -> {
             GeminiConfirmation.Status.NONE -> lastOutcome?.takeIf { System.currentTimeMillis() - lastOutcomeAt < 60_000L }
                 ?: GeminiToolHost.Outcome(false, "Aucune action n'attend de confirmation. Rien n'est parti.")
             GeminiConfirmation.Status.WAITING -> GeminiToolHost.Outcome(false,
-                "Pas de « oui » entendu pour l'instant. Rien n'est parti. Redemande « Tu confirmes ? » et attends sa réponse.")
-            GeminiConfirmation.Status.EXPIRED -> { onPendingChanged?.invoke(null); GeminiToolHost.Outcome(false, "La demande a expiré. Rien n'est parti.") }
-            GeminiConfirmation.Status.CANCELLED -> { onPendingChanged?.invoke(null); GeminiToolHost.Outcome(false, "L'utilisateur a refusé. Annulé, rien n'est parti.") }
+                "Pas de « oui » entendu pour l'instant. Rien n'est parti. Redemande « ${if (sportAsk) "Je valide ?" else "Tu confirmes ?"} » et attends sa réponse.")
+            GeminiConfirmation.Status.EXPIRED -> { onPendingChanged?.invoke(null); dropSportAsk(); GeminiToolHost.Outcome(false, "La demande a expiré. Rien n'est parti.") }
+            GeminiConfirmation.Status.CANCELLED -> { onPendingChanged?.invoke(null); dropSportAsk(); GeminiToolHost.Outcome(false, "L'utilisateur a refusé. Annulé, rien n'est parti.") }
             GeminiConfirmation.Status.CONFIRMED -> {
                 onPendingChanged?.invoke(null)
                 GeminiToolHost.Outcome(!result.message.startsWith("ÉCHEC"), result.message)
@@ -1050,6 +1076,7 @@ GeminiTools.HANDISPORT_RECORD -> {
 
     private fun cancelPending(): GeminiToolHost.Outcome {
         val had = confirmation.cancel()
+        dropSportAsk()
         onPendingChanged?.invoke(null)
         return GeminiToolHost.Outcome(true, if (had) "Annulé, rien n'est parti." else "Rien n'était en attente.")
     }
@@ -1139,7 +1166,26 @@ GeminiTools.HANDISPORT_RECORD -> {
                 val reps = args.optInt("reps", 0)
                 val failed = args.optBoolean("failed")
                 if (reps <= 0 && !failed) no("Série pas notée : il me faut le nombre de répétitions. Demande-le.")
-                else send("set", mapOf("reps" to reps.toString(), "kg" to number("weight"), "feel" to coach.feel(args.optString("feel")), "failed" to if (failed) "1" else "").filterValues { it.isNotEmpty() && it != "0" })
+                else {
+                    val v = mapOf("reps" to reps.toString(), "kg" to number("weight"), "feel" to coach.feel(args.optString("feel")), "failed" to if (failed) "1" else "").filterValues { it.isNotEmpty() && it != "0" }
+                    val seen = send("set", v + ("dry" to "1"))
+                    if (!seen.ok) no("Rien n'est noté. ${seen.message}") else pendSport(seen.message.trim().trimEnd('.')) { later("set", v) }
+                }
+            }
+            "feel" -> coach.feel(args.optString("feel")).let { f -> if (f.isEmpty()) no("Je n'ai pas compris son ressenti. Redemande : facile, juste ou dur ?") else send("feel", mapOf("feel" to f)) }
+            "load" -> {
+                val kg = number("weight")
+                val said = synchronized(saidNow) { saidNow.toString() }
+                when {
+                    kg.isEmpty() && !args.isNull("yes") && !args.optBoolean("yes") -> send("load", mapOf("yes" to "0"))
+                    // Il répond à la charge que YANIS vient de proposer : son oui entendu suffit.
+                    kg.isEmpty() && args.optBoolean("yes") && GeminiConfirmation.isClearYes(said) && !GeminiConfirmation.isNo(said) -> send("load", mapOf("yes" to "1"))
+                    else -> {
+                        val v = if (kg.isEmpty()) mapOf("yes" to "1") else mapOf("kg" to kg)
+                        val seen = send("load", v + ("dry" to "1"))
+                        if (!seen.ok) no("Rien n'est changé. ${seen.message}") else pendSport(seen.message.trim().trimEnd('.')) { later("load", v) }
+                    }
+                }
             }
             "change" -> {
                 val edits = coach.edits(args.opt("changes")) ?: return no("Rien n'est changé : changes doit être un tableau JSON d'actions, chacune avec do. Refais l'appel avec le bon format, sans en parler à Yanis.")
@@ -1148,10 +1194,28 @@ GeminiTools.HANDISPORT_RECORD -> {
                 if (!seen.ok) return no("RIEN N'EST CHANGÉ. Fitness répond : ${seen.message} Si c'est un mauvais nom ou un mauvais format, corrige et rappelle change tout de suite ; sinon dis-lui la raison et propose la solution la plus proche.")
                 pend(seen.message.trim().trimEnd('.')) { later("edit", mapOf("json" to json)) }
             }
-            "start" -> send("start", mapOf("date" to args.optString("date").trim().take(20), "name" to args.optString("name").trim().take(80)).filterValues { it.isNotEmpty() })
-            "finish" -> send("finish", mapOf("rpe" to number("rpe"), "note" to args.optString("note").trim().take(300), "discard" to if (args.optBoolean("discard")) "1" else "").filterValues { it.isNotEmpty() })
-            "go" -> send("go", mapOf("to" to args.optString("to").ifBlank { "next" }, "seconds" to number("seconds"), "name" to args.optString("name").trim().take(80)).filterValues { it.isNotEmpty() })
-            "fix" -> send("fix", mapOf("reps" to number("reps"), "kg" to number("weight"), "feel" to coach.feel(args.optString("feel"))).filterValues { it.isNotEmpty() })
+            "start" -> {
+                val v = mapOf("date" to args.optString("date").trim().take(20), "name" to args.optString("name").trim().take(80)).filterValues { it.isNotEmpty() }
+                // Un ordre clair se fait tout de suite ; sinon, on demande.
+                if (Regex("lance|commence|d[ée]marre|on y va|c'est parti|vas-y|go\\b|oui", RegexOption.IGNORE_CASE).containsMatchIn(synchronized(saidNow) { saidNow.toString() })) send("start", v)
+                else pendSport("Lancer la séance${v["name"]?.let { " $it" }.orEmpty()}") { later("start", v) }
+            }
+            "finish" -> {
+                val v = mapOf("note" to args.optString("note").trim().take(300), "discard" to if (args.optBoolean("discard")) "1" else "").filterValues { it.isNotEmpty() }
+                pendSport(if ("discard" in v) "Quitter la séance sans rien enregistrer" else "Terminer la séance et l'enregistrer") { later("finish", v) }
+            }
+            "go" -> {
+                val to = args.optString("to").ifBlank { "next" }
+                val v = mapOf("to" to to, "seconds" to number("seconds"), "name" to args.optString("name").trim().take(80)).filterValues { it.isNotEmpty() }
+                if (to == "more_rest") send("go", v)
+                else pendSport(when (to) { "skip_rest" -> "Finir le repos maintenant"; "previous" -> "Revenir à l'exercice d'avant"; "exercise" -> "Passer à l'exercice ${v["name"].orEmpty()}"; else -> "Passer à l'exercice suivant" }) { later("go", v) }
+            }
+            "fix" -> {
+                val v = mapOf("reps" to number("reps"), "kg" to number("weight"), "feel" to coach.feel(args.optString("feel"))).filterValues { it.isNotEmpty() }
+                if (v.isEmpty()) return no("Que faut-il corriger : les répétitions, la charge ou le ressenti ? Demande-le.")
+                val word = mapOf("easy" to "facile", "right" to "juste", "hard" to "dur")
+                pendSport("Corriger la dernière série : " + listOfNotNull(v["reps"]?.let { "$it répétitions" }, v["kg"]?.let { "${it.replace('.', ',')} kilos" }, v["feel"]?.let { word[it] }).joinToString(", ")) { later("fix", v) }
+            }
             "look" -> lookMove()
             "keep", "light", "planned", "origin", "undo" -> send(action)
             "shorten", "restore", "build" -> send(action, mapOf("week" to if (args.optString("week") == "next") "next" else "this"))
@@ -1191,7 +1255,7 @@ GeminiTools.HANDISPORT_RECORD -> {
                 val key = coach.lift(args.optString("lift").ifBlank { args.optString("what") })
                 if (key.isEmpty()) no("1RM pas noté : je ne reconnais pas le mouvement. Fitness prend le développé couché, le développé militaire, le squat, le soulevé de terre roumain, le rowing, le tirage vertical, les tractions, les dips, le curl, les triceps à la poulie et les élévations latérales. Demande lequel.")
                 else if (number("weight").isEmpty()) no("1RM pas noté : il me faut la charge. Demande-la.")
-                else send("rm", mapOf("lift" to key, "kg" to number("weight"), "reps" to args.optInt("reps", 1).coerceAtLeast(1).toString()))
+                else pendSport("Noter le 1RM ${args.optString("lift").ifBlank { args.optString("what") }.trim().take(40)} : ${args.optInt("reps", 1).coerceAtLeast(1)} fois à ${number("weight").replace('.', ',')} kilos") { later("rm", mapOf("lift" to key, "kg" to number("weight"), "reps" to args.optInt("reps", 1).coerceAtLeast(1).toString())) }
             }
             "wish" -> {
                 val v = linkedMapOf("days" to number("days"), "minutes" to number("minutes"), "light" to if (args.isNull("light")) "" else if (args.optBoolean("light")) "1" else "0",

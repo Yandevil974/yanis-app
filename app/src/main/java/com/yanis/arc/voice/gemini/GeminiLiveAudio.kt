@@ -244,12 +244,18 @@ class GeminiLiveAudio(
         )
     }
 
+    /** Vrai pendant une annonce du chrono de Fitness. Lu à chaque morceau : doit rester immédiat. */
+    @Volatile var clock: () -> Boolean = { false }
+    private var ducked = false
+
     /** Ne jamais appeler sur le thread audio UI pour attendre un réseau. */
     private fun capture(mic: AudioRecord) {
         val buffer = ByteArray(1280) // 40 ms, PCM 16 kHz / 16 bits / mono
         while (running.get()) {
             val count = try { mic.read(buffer, 0, buffer.size) } catch (_: Exception) { -1 }
             if (!running.get()) break
+            // Le chrono parle dans le haut-parleur : ce son n'est pas la voix de Yanis. Avec un casque, le micro reste ouvert.
+            if (count > 0 && route.kind != VoiceRoute.Kind.CALL && clock()) buffer.fill(0, 0, count)
             if (count > 0) micLevelValue = level(buffer, count)
             val sent = if (count > 0 && count % 2 == 0) {
                 try {
@@ -290,6 +296,9 @@ class GeminiLiveAudio(
             }
             if (next == null) continue
             val (epoch, chunk) = next
+            // YANIS parlait déjà quand le chrono annonce : sa voix passe derrière, sans rien couper.
+            val low = clock()
+            if (low != ducked) { ducked = low; synchronized(outputLock) { runCatching { track?.setVolume(if (low) 0.15f else 1f) } } }
             outLevelValue = level(chunk, chunk.size)
             outLevelAt = android.os.SystemClock.elapsedRealtime()
             var offset = 0

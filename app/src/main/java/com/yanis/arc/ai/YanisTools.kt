@@ -396,10 +396,10 @@ object YanisTools {
         )
         ,
         ToolSpec("sport_status", "Où en est l'appli de sport Yanis Fitness : séance du jour, bilan, pesée. Lecture seule.", JSONObject()),
-        ToolSpec("sport_do", "Pilote l'appli de sport Yanis Fitness : start (lance la séance), open (ouvre page), say (transmet text, les mots exacts de l'utilisateur), postpone (reporte la séance : days_from_today, hour, minute), quiet (plus de rappel sport aujourd'hui).",
-            JSONObject().put("action", enum(listOf("start", "open", "say", "postpone", "quiet"), "Action."))
+        ToolSpec("sport_do", "Pilote l'appli de sport Yanis Fitness : start (lance la séance), open (ouvre page), postpone (reporte la séance : days_from_today, hour, minute), quiet (plus de rappel sport aujourd'hui).",
+            JSONObject().put("action", enum(listOf("start", "open", "postpone", "quiet"), "Action."))
                 .put("days_from_today", JSONObject().put("type", "integer").put("description", "0 aujourd'hui, 1 demain.")).put("hour", JSONObject().put("type", "integer").put("description", "Heure.")).put("minute", JSONObject().put("type", "integer").put("description", "Minute."))
-                .put("page", str("Page à ouvrir, pour open.")).put("text", str("Phrase exacte, pour say.")), listOf("action")),
+                .put("page", str("Page à ouvrir, pour open.")), listOf("action")),
         ToolSpec("sport_coach", "Coach de Yanis Fitness : read (progrès, bilan, objectif, programme, échéances ; what = sujet), set (série faite : reps, weight, feel), keep (garde l'ancienne charge), light (allège aujourd'hui), undo (annule le dernier changement), build (commence la construction sans attendre).",
             JSONObject().put("action", enum(listOf("read", "set", "keep", "light", "undo", "build"), "Action.")).put("what", str("Objectif, programme, échéances, semaine, ajouts, muscle, bilan ou séance."))
                 .put("reps", int("Répétitions dites.")).put("weight", JSONObject().put("type", "number").put("description", "Charge en kilos, si dite.")).put("feel", str("facile, juste ou dur, si dit.")), listOf("action")),

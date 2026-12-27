@@ -69,7 +69,8 @@ object SportBridge {
     fun program(ctx: Context): org.json.JSONObject? = json(ctx, "program", LIMIT_MS)?.takeIf { it.has("exercises") }
 
     /** YANIS accompagne la séance : Fitness lui laisse la voix. Sans effet si l'appli n'est pas à l'écran. */
-    fun presence(ctx: Context) { runCatching { ctx.contentResolver.call(PROVIDER, "command", SportCoach.url("presence", "p" + java.lang.Long.toString(System.currentTimeMillis(), 36), mapOf("on" to "1")), null) } }
+    fun presence(ctx: Context, clear: Boolean = false) { runCatching { ctx.contentResolver.call(PROVIDER, "command", SportCoach.url("presence", "p" + java.lang.Long.toString(System.currentTimeMillis(), 36),
+        mapOf("on" to "1") + (if (clear) mapOf("clear" to "1") else emptyMap())), null) } }
 
     private fun json(ctx: Context, method: String, ms: Long): org.json.JSONObject? {
         val app = ctx.applicationContext
@@ -144,7 +145,6 @@ object SportBridge {
     fun commandUrl(action: String, page: String = "", text: String = ""): String? = when (action) {
         "start" -> "yanisfit://cmd/start"
         "open" -> "yanisfit://cmd/open?page=" + URLEncoder.encode(page.ifBlank { "dashboard" }, "UTF-8")
-        "say" -> text.trim().takeIf { it.isNotEmpty() }?.let { "yanisfit://cmd/say?text=" + URLEncoder.encode(it.take(300), "UTF-8") }
         else -> null
     }
 
