@@ -434,6 +434,15 @@ fun YanisApp(
     // v39 : une puce qui pointe vers une appli absente -> le tiroir s'ouvre
     // tout seul (décision Yanis : jamais bloqué, jamais de message sec)
     LaunchedEffect(Unit) { onAppMissing = { appDrawer = true } }
+    // Cahier : Android demande une seule fois le droit d'écrire dans l'agenda.
+    val agendaActivity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+    val agendaAsk by com.yanis.arc.voice.gemini.AgendaBookVoice.askPermission.collectAsState()
+    LaunchedEffect(agendaAsk) {
+        if (agendaAsk && agendaActivity != null) {
+            com.yanis.arc.voice.gemini.AgendaBookVoice.askPermission.value = false
+            runCatching { agendaActivity.requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR), 7312) }
+        }
+    }
 
     // v17 — panneau COMMS (notifications réelles)
     var commsOpen by remember { mutableStateOf(false) }

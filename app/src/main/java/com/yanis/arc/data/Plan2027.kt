@@ -27,7 +27,7 @@ object Plan2027 {
     data class Reminder(val on: Boolean = true, val minutes: Int = 19 * 60, val days: Set<Int> = (1..7).toSet(), val skip: String = "")
     data class State(
         val goals: List<Goal> = emptyList(), val blocks: List<Block> = emptyList(), val logs: Map<String, Log> = emptyMap(),
-        val notes: List<Note> = emptyList(), val reminder: Reminder = Reminder()
+        val notes: List<Note> = emptyList(), val reminder: Reminder = Reminder(), val ideas: List<Note> = emptyList()
     ) {
         val started: Boolean get() = goals.isNotEmpty()
         fun log(date: LocalDate): Log = logs[date.toString()] ?: Log()
@@ -124,6 +124,17 @@ object Plan2027 {
         return s.copy(notes = kept) to (s.notes.size - kept.size)
     }
 
+    fun idea(s: State, date: LocalDate, text: String): State =
+        s.copy(ideas = (s.ideas.filter { plain(it.text) != plain(text) } + Note(date.toString(), text.trim().take(240))).takeLast(60))
+
+    /** Retire les idées qui parlent de [about]. */
+    fun ideaDone(s: State, about: String): Pair<State, Int> {
+        val t = plain(about)
+        if (t.length < 3) return s to 0
+        val kept = s.ideas.filterNot { t in plain(it.text) }
+        return s.copy(ideas = kept) to (s.ideas.size - kept.size)
+    }
+
     // ---- comptes ----
 
     fun weekDates(today: LocalDate): List<LocalDate> {
@@ -140,7 +151,7 @@ object Plan2027 {
         "l'eau".takeIf { log.water == 0 }, "la lecture".takeIf { log.pages == 0 }, "le sommeil".takeIf { log.sleep.isEmpty() }
     )
 
-    fun reminderDue(s: State, today: LocalDate): Boolean = s.started && s.reminder.on && today.dayOfWeek.value in s.reminder.days &&
+    fun reminderDue(s: State, today: LocalDate): Boolean = (s.started || today.dayOfWeek.value == 7 && s.ideas.isNotEmpty()) && s.reminder.on && today.dayOfWeek.value in s.reminder.days &&
         s.reminder.skip != today.toString() && (today.dayOfWeek.value == 7 || missing(s.log(today)).isNotEmpty())
 
     /** Résumé lu par la voix (et donné à Gemini au début de la conversation). */
@@ -173,6 +184,7 @@ object Plan2027 {
             s.logs.forEach { (k, l) -> o.put(k, JSONObject().put("water", l.water).put("pages", l.pages).put("sleep", l.sleep).put("prep", l.prep).put("sport", l.sport)) }
         })
         .put("notes", JSONArray(s.notes.map { JSONObject().put("date", it.date).put("text", it.text) }))
+        .put("ideas", JSONArray(s.ideas.map { JSONObject().put("date", it.date).put("text", it.text) }))
         .put("reminder", JSONObject().put("on", s.reminder.on).put("minutes", s.reminder.minutes)
             .put("days", JSONArray(s.reminder.days.sorted())).put("skip", s.reminder.skip))
         .toString()
@@ -193,6 +205,7 @@ object Plan2027 {
                 Log(l.optInt("water"), l.optInt("pages"), l.optString("sleep"), l.optBoolean("prep"), l.optBoolean("sport"))
             },
             notes = o.optJSONArray("notes").objects().map { Note(it.optString("date"), it.optString("text")) },
+            ideas = o.optJSONArray("ideas").objects().map { Note(it.optString("date"), it.optString("text")) },
             reminder = if (r == null) Reminder() else Reminder(
                 r.optBoolean("on", true), r.optInt("minutes", 19 * 60),
                 r.optJSONArray("days")?.let { a -> (0 until a.length()).map { a.optInt(it) }.toSet() } ?: (1..7).toSet(), r.optString("skip")

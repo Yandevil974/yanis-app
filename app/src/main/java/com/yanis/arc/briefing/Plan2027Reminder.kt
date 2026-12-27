@@ -41,7 +41,7 @@ object Plan2027Reminder {
         val s = Plan2027Store.load(app)
         val pi = intent(app, REQ_ALARM, false)
         (app.getSystemService(Context.ALARM_SERVICE) as? AlarmManager)?.cancel(pi)
-        if (s.started && s.reminder.on) arm(app, SportReminder.nextTrigger(ZonedDateTime.now(), s.reminder.minutes).toInstant().toEpochMilli(), pi)
+        if ((s.started || s.ideas.isNotEmpty()) && s.reminder.on) arm(app, SportReminder.nextTrigger(ZonedDateTime.now(), s.reminder.minutes).toInstant().toEpochMilli(), pi)
     }
 
     /** « Dans 30 minutes ». */
@@ -59,7 +59,7 @@ object Plan2027Reminder {
         if (calling || training) { later(app, 45); return }
         val missing = Plan2027.missing(s.log(today))
         val sunday = today.dayOfWeek.value == 7
-        val text = (if (sunday) "Bilan de la semaine Mon 2027. " else "Point du soir Mon 2027. ") +
+        val text = if (!s.started) "Bilan de la semaine : tes idées à trier." else (if (sunday) "Bilan de la semaine Mon 2027. " else "Point du soir Mon 2027. ") +
             if (missing.isEmpty()) "Tout est noté." else "Il manque : ${missing.joinToString(", ")}."
         MorningBriefing.postVoice(app, CHANNEL, "Mon 2027 (point du soir)", NOTIF, REQ_OPEN, "YANIS — Mon 2027", text,
             MorningBriefing.MARK_2027 + text, wake = false)

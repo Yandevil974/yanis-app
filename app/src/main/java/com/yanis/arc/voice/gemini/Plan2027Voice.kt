@@ -27,7 +27,7 @@ class Plan2027Voice(
         return when (text("action")) {
             "status" -> { runCatching { Plan2027Store.syncSport(context) }; val p = Plan2027Store.load(context)
                 yes(Plan2027.summary(p, today) + " Jours précédents : " + Plan2027.history(p, today).ifEmpty { "aucun" } +
-                    ". Carnet : " + p.notes.joinToString(" ; ") { "${it.date} ${it.text}" }.ifEmpty { "vide" } + ".") }
+                    ". Carnet : " + p.notes.joinToString(" ; ") { "${it.date} ${it.text}" }.ifEmpty { "vide" } + ". Idées à trier : " + p.ideas.joinToString(" ; ") { "${it.date} ${it.text}" }.ifEmpty { "aucune" } + ".") }
             "show" -> {
                 if (!s.started) return no("Mon 2027 n'est pas encore rempli : pose-lui d'abord la question de départ.")
                 runCatching { Plan2027Store.syncSport(context) }
@@ -115,8 +115,24 @@ class Plan2027Voice(
                 save { Plan2027.note(it, today, note) }
                 yes("Gardé dans le carnet.")
             }
+            "idea" -> {
+                val idea = text("note")
+                if (idea.isEmpty()) return no("Quelle idée ?")
+                if (GeminiTools.looksSecret(idea)) return no("Je ne garde pas les mots de passe ni les numéros de carte.")
+                save { Plan2027.idea(it, today, idea) }
+                Plan2027Reminder.schedule(context)
+                yes("Idée gardée pour le bilan de dimanche.")
+            }
+            "idea_done" -> {
+                val (next, n) = Plan2027.ideaDone(s, text("note"))
+                if (n == 0) return no("Aucune idée de ce nom.")
+                save { next }
+                yes("Retirée des idées à trier.")
+            }
             "forget" -> {
-                val (next, n) = Plan2027.forget(s, text("note"))
+                val (noted, a) = Plan2027.forget(s, text("note"))
+                val (next, b) = Plan2027.ideaDone(noted, text("note"))
+                val n = a + b
                 if (n == 0) return no("Rien de tel dans le carnet.")
                 save { next }
                 yes("Oublié : $n ligne(s) du carnet.")

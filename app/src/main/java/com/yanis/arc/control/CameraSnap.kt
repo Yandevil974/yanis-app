@@ -28,7 +28,7 @@ object CameraSnap {
     fun hasPermission(ctx: Context): Boolean =
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
-    fun capture(ctx: Context): ByteArray? {
+    fun capture(ctx: Context, maxSide: Int = 1280): ByteArray? {
         if (!hasPermission(ctx)) return null
         val manager = ctx.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return null
         val id = try {
@@ -38,7 +38,7 @@ object CameraSnap {
         } catch (_: Exception) { null } ?: return null
         val chars = manager.getCameraCharacteristics(id)
         val sizes = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)?.getOutputSizes(ImageFormat.YUV_420_888) ?: return null
-        val size = sizes.filter { it.width <= 1280 && it.height <= 1280 }.maxByOrNull { it.width * it.height }
+        val size = sizes.filter { it.width <= maxSide && it.height <= maxSide }.maxByOrNull { it.width * it.height }
             ?: sizes.minByOrNull { it.width * it.height } ?: return null
         val rotation = chars.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
 
