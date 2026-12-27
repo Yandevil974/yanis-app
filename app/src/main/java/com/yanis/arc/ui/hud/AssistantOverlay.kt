@@ -324,8 +324,8 @@ fun YanisAssistantOverlay(
             // --- envoi ou action qui attend un « oui »
             if (!assistant.conversationOpen) PendingConfirmation(assistant)
 
-            // --- état réel + moteur + mot d'activation
-            Row(
+            // --- état réel + moteur + mot d'activation (pas sur l'écran de veille : il recouvrait Mon 2027)
+            if (!standby) Row(
                 Modifier.padding(top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {

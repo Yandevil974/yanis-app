@@ -119,6 +119,12 @@ fun SystemBars(sys: SystemSnapshot) {
     ) {
         BasicText("SYSTEM STATUS", style = YanisType.labelSm.copy(color = y.holo), maxLines = 1)
         Spacer(Modifier.height(1.dp))
+        val low = sys.batteryPct <= 20
+        BasicText("BATTERIE", style = YanisType.labelSm.copy(color = y.ink), maxLines = 1)
+        BasicText("${sys.batteryPct} %", style = YanisType.label.copy(color = if (low) y.alert else y.holo, fontSize = 20.sp), maxLines = 1)
+        Box(Modifier.fillMaxWidth().height(4.dp).background(y.inkFaint.copy(.15f))) {
+            Box(Modifier.fillMaxWidth((sys.batteryPct / 100f).coerceIn(0f, 1f)).fillMaxHeight().background(if (low) y.alert else y.holo))
+        }
         StatusRow("DISK", 0.38f, y.holo)
         StatusRow("CPU", (sys.ramFrac*1.2f).coerceAtMost(1f), y.accent2)
         StatusRow("TEMP", (sys.tempC/50f).coerceIn(0f, 1f), y.alert)

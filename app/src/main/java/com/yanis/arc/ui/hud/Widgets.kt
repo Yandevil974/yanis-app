@@ -68,7 +68,6 @@ fun BigDial(sys: SystemSnapshot, music: MusicNow, weather: WeatherNow, notifCoun
         }
         drawCircle(y.bg0, radius = R*.22f)
         drawCircle(y.holo.copy(alpha = .6f), radius = R*.22f, style = Stroke(u(2f)))
-        drawCircle(y.core, radius = R*.08f)
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

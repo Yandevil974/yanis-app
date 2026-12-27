@@ -1101,18 +1101,6 @@ private fun EdithHoloScreen(
             SystemBars(sys)
         }
 
-        // Jaques verticales (BAT/RAM/CPU/TMP) — déplacées un peu plus haut
-        if (!compact) Column(
-            Modifier.align(Alignment.CenterStart).padding(start = 8.dp)
-                .fillMaxHeight(0.38f).width(70.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            VerticalGauge("BAT", sys.batteryPct / 100f, y.core)
-            VerticalGauge("RAM", sys.ramFrac, y.holo)
-            VerticalGauge("CPU", 0.46f, y.accent2)
-            VerticalGauge("TMP", (sys.tempC / 50f).coerceIn(0f, 1f), y.alert)
-        }
-
         // Barre haute (déjà présente) — v35 : masquée en paysage, tap pour révéler 5 s
         androidx.compose.animation.AnimatedVisibility(
             visible = showChrome,
@@ -1132,6 +1120,12 @@ private fun EdithHoloScreen(
             Spacer(Modifier.width(10.dp))
             BasicText("▦ APPS",
                 Modifier.clickable { onOpenAppDrawer() }
+                    .background(y.holo.copy(.15f), RoundedCornerShape(2.dp))
+                    .border(1.dp, y.holo.copy(.5f), RoundedCornerShape(2.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                style = YanisType.labelSm.copy(color = y.holo))
+            BasicText("⚙ RÉGLAGES",
+                Modifier.clickable { assistant?.openSettings() }
                     .background(y.holo.copy(.15f), RoundedCornerShape(2.dp))
                     .border(1.dp, y.holo.copy(.5f), RoundedCornerShape(2.dp))
                     .padding(horizontal = 6.dp, vertical = 2.dp),
@@ -1194,12 +1188,12 @@ private fun EdithHoloScreen(
             com.yanis.arc.ui.hud.ProjectPill(it, Modifier.align(Alignment.TopCenter).padding(top = 52.dp))
         }
 
-        // Panneau MÉTÉO en bas à gauche, et Mon 2027 à sa droite
-        if (!live) Row(
-            Modifier.align(Alignment.BottomStart).padding(start = if (compact) 8.dp else if (landscape) 30.dp else 86.dp, bottom = if (compact) 170.dp else 96.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom
-        ) {
-            if (!compact) WeatherPanel(weather)
+        // Panneau MÉTÉO en bas à gauche
+        if (!compact && !live) Box(Modifier.align(Alignment.BottomStart).padding(start = if (landscape) 30.dp else 86.dp, bottom = 96.dp)) {
+            WeatherPanel(weather)
+        }
+        // Mon 2027 centré, juste au-dessus du bouton YANIS
+        if (!live) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = if (compact) 170.dp else 130.dp)) {
             com.yanis.arc.ui.hud.Plan2027Box()
         }
 
