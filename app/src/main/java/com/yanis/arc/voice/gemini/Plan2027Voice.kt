@@ -35,7 +35,7 @@ class Plan2027Voice(
                 yes("Le panneau est affiché. Dis-le en quelques mots, sans tout lire.")
             }
             "hide" -> { Plan2027Store.view.value = null; yes("Panneau fermé.") }
-            "set_plan" -> {
+            "save" -> {
                 val goals = Plan2027.goals(text("goals"))
                 if (goals.isEmpty()) return no("Il manque les objectifs : goals doit être une liste JSON [{\"title\",\"why\",\"steps\"}].")
                 val blocks = Plan2027.blocks(text("blocks"), today)

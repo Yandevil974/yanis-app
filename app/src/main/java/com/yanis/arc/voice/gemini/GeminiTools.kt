@@ -133,7 +133,7 @@ object GeminiTools {
 
     private fun allDeclarations(): JSONArray = JSONArray()
         .put(tool(PLAN_2027, "Mon 2027 : ses objectifs de l'année, sa semaine, son suivi du jour, ton carnet et le point du soir. " +
-            "Actions : status (tout relire), show (afficher le panneau : view today, goals ou week), hide, set_plan (enregistrer goals et blocks), add_goal, remove_goal, step_done, step_undone, " +
+            "Actions : status (tout relire), show (afficher le panneau : view today, goals ou week), hide, save (enregistrer goals et blocks), add_goal, remove_goal, step_done, step_undone, " +
             "add_block, move_block, remove_block, log (noter eau, pages, sommeil, demain préparé, séance), note (garder ce que tu as compris ou décidé avec lui), forget, reminder.",
             listOf(Param("action", "STRING", "Une des actions", true),
                 Param("view", "STRING", "today, goals ou week", false),
@@ -373,7 +373,7 @@ object GeminiTools {
     /** Le coach de vie « Mon 2027 ». */
     const val PLAN_RULES =
         "MON 2027 (outil plan_2027) : tu es aussi son coach de l'année. S'il dit « on prépare 2027 », pose UNE seule question ouverte : ce qu'il veut vraiment accomplir en 2027. " +
-        "Puis cherche le pourquoi avant de compter quoi que ce soit, propose 3 objectifs au plus (avec étapes) et une semaine réaliste, lis-les, et appelle set_plan : rien n'entre sans son oui. " +
+        "Puis cherche le pourquoi avant de compter quoi que ce soit, propose 3 objectifs au plus (avec étapes) et une semaine réaliste, lis-les, et appelle plan_2027 avec action save : rien n'entre sans son oui. " +
         "Compte ce qui dépend de lui, jamais la réponse des autres. Sois franc : dis les obstacles, les risques et ce qui dépend d'autrui, sans flatter ni faire la morale. Il décide. " +
         "Il dit ce qu'il a bu, lu ou dormi : log, tout de suite, et ne commente jamais son sommeil. « Montre ma journée / mes objectifs / ma semaine » : show ; « ferme » : hide. " +
         "Fais évoluer son plan : quand tu remarques un bloc souvent manqué, un voyage qui arrive, un objectif atteint ou qui n'avance plus, propose une adaptation (une à la fois) ou demande si l'objectif compte encore. " +
