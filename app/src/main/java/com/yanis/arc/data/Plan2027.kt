@@ -142,7 +142,8 @@ object Plan2027 {
         val monday = weekDates(today).first()
         val last = weekDates(monday.minusDays(7))
         val planned = last.sumOf { s.blocksOn(it).size }
-        if (planned == 0 || s.logs.keys.none { it < monday.toString() }) return false
+        // seulement s'il suivait déjà sa semaine dès ses premiers jours
+        if (planned == 0 || s.logs.keys.none { it <= last[2].toString() }) return false
         return last.sumOf { s.log(it).done.size } * 2 < planned && last.count { s.log(it).sport } < 2
     }
 
