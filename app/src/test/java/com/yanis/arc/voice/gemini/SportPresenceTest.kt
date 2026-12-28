@@ -128,4 +128,13 @@ class SportPresenceTest {
         for (q in listOf("fini, dix", "c'est fait, 8 répétitions", "dix à quatorze")) assertFalse(q, SportVoice.isQuestion(q))
         assertFalse("sa propre question n'est pas un oui", GeminiConfirmation.isClearYes("8 répétitions je valide ?"))
     }
+
+    @Test fun unOuiCoupeEnDeuxEstEntendu_etLaSerieAttendPlusLongtemps() {
+        var now = 0L; var ran = 0
+        val c = GeminiConfirmation(now = { now })
+        c.create("Squat : 8 répétitions à 100 kilos", clearYes = true, ttl = 240_000L) { ran++; "ok" }
+        c.arm(); now += 150_000; c.hear("ou"); c.hear("i")
+        assertEquals(GeminiConfirmation.Status.CONFIRMED, c.confirm().status); assertEquals(1, ran)
+        assertTrue(com.yanis.arc.control.SportCoach.url("complete", "abcd", mapOf("name" to "bilan", "dry" to "1"))!!.contains("do=complete"))
+    }
 }

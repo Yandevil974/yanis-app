@@ -520,13 +520,14 @@ GeminiTools.HANDISPORT_RECORD -> {
 
     /** Ce que Yanis valide pendant la séance : un vrai oui, et une correction remplace toujours la demande d'avant. */
     @Volatile private var sportAsk = false
+    private var finishAsked = ""
     private fun pendSport(summary: String, run: () -> String): GeminiToolHost.Outcome {
         // Le modèle redemande la même série : elle n'est lue qu'une fois.
         if (sportAsk && confirmation.summary()?.let { SayOnce.same(it, summary) } == true)
             return GeminiToolHost.Outcome(true, "Déjà lu à voix haute : ne répète rien, attends son oui en silence.")
         lastOutcome = null
         sportAskAt = System.currentTimeMillis()
-        confirmation.create(summary, clearYes = true) { sportAsk = false; sportVoiceAt = System.currentTimeMillis(); run() }
+        confirmation.create(summary, clearYes = true, ttl = 240_000L) { sportAsk = false; sportVoiceAt = System.currentTimeMillis(); run() }
         sportAsk = true
         onPendingChanged?.invoke(summary)
         return GeminiToolHost.Outcome(true, "RIEN N'EST ENREGISTRÉ. Dis exactement : « $summary. Je valide ? » puis tais-toi et attends son oui. N'appelle confirm_pending qu'après sa réponse. S'il corrige, rappelle l'outil avec la bonne valeur.", recap = summary)
@@ -1280,8 +1281,21 @@ GeminiTools.HANDISPORT_RECORD -> {
                 if (Regex("lance|commence|d[ée]marre|on y va|c'est parti|vas-y|go\\b|oui", RegexOption.IGNORE_CASE).containsMatchIn(synchronized(saidNow) { saidNow.toString() })) send("start", v)
                 else pendSport("Lancer la séance${v["name"]?.let { " $it" }.orEmpty()}") { later("start", v) }
             }
+            "complete" -> {
+                val v = mapOf("name" to args.optString("name").trim().take(80), "date" to args.optString("date").trim().take(20),
+                    "json" to (args.opt("changes")?.takeIf { it != JSONObject.NULL }?.toString()?.trim()?.take(3_000) ?: "")).filterValues { it.isNotEmpty() }
+                val seen = send("complete", v + ("dry" to "1"))
+                if (!seen.ok) no("Rien n'est noté. ${seen.message}") else pendSport(seen.message.trim().trimEnd('.')) { later("complete", v) }
+            }
             "finish" -> {
                 val v = mapOf("note" to args.optString("note").trim().take(300), "discard" to if (args.optBoolean("discard")) "1" else "").filterValues { it.isNotEmpty() }
+                // Des séries manquent : on ne clôt pas en « partielle » sans lui avoir demandé.
+                val live = if ("discard" in v) null else com.yanis.arc.control.SportBridge.coach(context, 1_500L)?.optJSONObject("live")
+                val left = live?.let { it.optInt("all") - it.optInt("made") } ?: 0
+                if (live != null && left > 0 && finishAsked != live.optString("id")) {
+                    finishAsked = live.optString("id")
+                    return no("Pas encore clos : il reste $left série(s) non notée(s). Demande-lui : « Tu les as faites ? ». Si oui, appelle sport_coach avec action complete. Si non, rappelle finish.")
+                }
                 pendSport(if ("discard" in v) "Quitter la séance sans rien enregistrer" else "Terminer la séance et l'enregistrer") { later("finish", v) }
             }
             "go" -> {

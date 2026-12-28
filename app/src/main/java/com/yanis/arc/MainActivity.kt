@@ -277,6 +277,8 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        // Bouton Accueil : on quitte Mon 2027.
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) com.yanis.arc.data.Plan2027Store.view.value = null
         if (wantsVoice(intent)) {
             YanisQuickAccess.skipGreeting = true
             YanisQuickAccess.pendingWakeText = intent.getStringExtra(EXTRA_WAKE_TEXT)

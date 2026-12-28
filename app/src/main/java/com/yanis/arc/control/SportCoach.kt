@@ -21,7 +21,7 @@ object SportCoach {
         "shorten" to listOf("week"), "restore" to listOf("week"), "set" to listOf("reps", "kg", "feel", "failed", "dry"), "feel" to listOf("feel"), "load" to listOf("kg", "yes", "dry"),
         "measure" to listOf("weight", "waist", "arm", "hips"), "answer" to listOf("yes", "target"), "claude" to listOf("json"), "build" to listOf("week"),
         "program" to listOf("json"), "wish" to listOf("days", "minutes", "light", "avoid", "note"), "rm" to listOf("lift", "kg", "reps"), "switch" to listOf("which", "restart"),
-        "edit" to listOf("json", "dry"), "presence" to listOf("on", "clear"), "start" to listOf("date", "name"), "finish" to listOf("rpe", "note", "discard"), "go" to listOf("to", "seconds", "name"), "fix" to listOf("reps", "kg", "feel")
+        "edit" to listOf("json", "dry"), "presence" to listOf("on", "clear"), "start" to listOf("date", "name"), "finish" to listOf("rpe", "note", "discard"), "go" to listOf("to", "seconds", "name"), "fix" to listOf("reps", "kg", "feel"), "complete" to listOf("name", "date", "json", "dry")
     )
 
     fun url(op: String, id: String, values: Map<String, String> = emptyMap()): String? {

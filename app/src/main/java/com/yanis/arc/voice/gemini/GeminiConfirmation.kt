@@ -16,7 +16,10 @@ class GeminiConfirmation(
     enum class Status { NONE, WAITING, CANCELLED, EXPIRED, CONFIRMED }
     data class Result(val status: Status, val message: String = "")
 
-    private class Pending(val summary: String, val run: () -> String, val createdAt: Long, val clear: Boolean = false)
+    private class Pending(val summary: String, val run: () -> String, val createdAt: Long, val clear: Boolean = false, val ttl: Long = 0L)
+    private fun expired(p: Pending) = now() - p.createdAt > maxOf(ttlMs, p.ttl)
+    /** Les morceaux tels que reçus : un mot coupé en deux par la transcription reste lisible. */
+    private val raw = StringBuilder()
 
     private var pending: Pending? = null
     private var armed = false
@@ -24,10 +27,10 @@ class GeminiConfirmation(
     private val heard = StringBuilder()
 
     /** Remplace toute action déjà en attente. */
-    @Synchronized fun create(summary: String, clearYes: Boolean = false, run: () -> String) {
-        pending = Pending(summary, run, now(), clearYes)
+    @Synchronized fun create(summary: String, clearYes: Boolean = false, ttl: Long = 0L, run: () -> String) {
+        pending = Pending(summary, run, now(), clearYes, ttl)
         armed = false
-        heard.setLength(0)
+        heard.setLength(0); raw.setLength(0)
     }
 
     /** Appelé à la fin du tour de YANIS : à partir de là, ce que dit l'utilisateur est une réponse. */
@@ -37,10 +40,10 @@ class GeminiConfirmation(
 
     @Synchronized fun hear(text: String) {
         // Les premiers instants après la voix de YANIS peuvent contenir son écho : ignorés.
-        if (pending != null && armed && now() - armedAt >= echoGuardMs && text.isNotBlank()) heard.append(' ').append(text)
+        if (pending != null && armed && now() - armedAt >= echoGuardMs && text.isNotBlank()) { heard.append(' ').append(text); raw.append(text) }
     }
 
-    @Synchronized fun summary(): String? = pending?.takeIf { now() - it.createdAt <= ttlMs }?.summary
+    @Synchronized fun summary(): String? = pending?.takeIf { !expired(it) }?.summary
 
     @Synchronized fun cancel(): Boolean {
         val had = pending != null
@@ -51,10 +54,10 @@ class GeminiConfirmation(
     fun confirm(): Result {
         val toRun: Pending = synchronized(this) {
             val p = pending ?: return Result(Status.NONE)
-            if (now() - p.createdAt > ttlMs) { clear(); return Result(Status.EXPIRED) }
+            if (expired(p)) { clear(); return Result(Status.EXPIRED) }
             val text = heard.toString()
             if (isNo(text)) { clear(); return Result(Status.CANCELLED) }
-            if (if (p.clear) !isClearYes(text) else !isYes(text)) return Result(Status.WAITING)
+            if (if (p.clear) !(isClearYes(text) || isClearYes(raw.toString())) else !isYes(text)) return Result(Status.WAITING)
             clear()
             p
         }
@@ -68,7 +71,7 @@ class GeminiConfirmation(
     fun forceConfirm(minAfterArmMs: Long = 1_500L): Result {
         val toRun: Pending = synchronized(this) {
             val p = pending ?: return Result(Status.NONE)
-            if (now() - p.createdAt > ttlMs) { clear(); return Result(Status.EXPIRED) }
+            if (expired(p)) { clear(); return Result(Status.EXPIRED) }
             if (p.clear || !armed || now() - armedAt < minAfterArmMs) return Result(Status.WAITING)
             if (isNo(heard.toString())) { clear(); return Result(Status.CANCELLED) }
             clear()
@@ -80,7 +83,7 @@ class GeminiConfirmation(
     private fun clear() {
         pending = null
         armed = false
-        heard.setLength(0)
+        heard.setLength(0); raw.setLength(0)
     }
 
     companion object {
@@ -107,7 +110,7 @@ class GeminiConfirmation(
             val t = normalize(text).replace(Regex("(je|tu) valides? ?\\?|tu valides"), " ")
             return tokens(t).any { it in CLEAR_YES } || t.contains("c'est bon")
         }
-        private val CLEAR_YES = setOf("oui", "ouais", "confirme", "valide", "valides", "valider", "d'accord")
+        private val CLEAR_YES = setOf("oui", "ouais", "ouai", "ouaip", "ouep", "exact", "confirme", "valide", "valides", "valider", "d'accord")
 
         fun isNo(text: String): Boolean = tokens(text).any { it in NO }
 

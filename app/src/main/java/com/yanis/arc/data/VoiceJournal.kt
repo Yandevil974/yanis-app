@@ -31,7 +31,8 @@ object VoiceJournal {
         "web_search" -> "la recherche sur le Web"
         "read_notifications", "alert_do", "reply_notification" -> "les messages"
         "open_app", "app_search", "web_site" -> "l'ouverture d'une appli"
-        "send_sms", "call_now", "confirm_pending" -> "l'envoi ou l'appel"
+        "send_sms", "call_now" -> "l'envoi ou l'appel"
+        "confirm_pending" -> "la validation (« oui » pas entendu)"
         "screen_read", "screen_click", "screen_type", "screen_nav", "look_screen", "current_app" -> "la lecture de l'écran"
         "project_do" -> "l'atelier des projets"
         "ask_claude" -> "Claude dans Termux"
@@ -44,7 +45,7 @@ object VoiceJournal {
     }
 
     private fun sentence(e: Event): String = when (e.kind) {
-        Kind.TOOL_FAIL -> "${toolName(e.detail)} n'a pas marché"
+        Kind.TOOL_FAIL -> if (e.detail == "demande reprise") "" else "${toolName(e.detail)} n'a pas marché"
         Kind.TOOL_TIMEOUT -> "${toolName(e.detail)} n'a pas répondu en ${e.ms / 1000} secondes"
         Kind.NUDGE -> "Gemini tardait à répondre, je l'ai relancé"
         Kind.GAVE_UP -> "Gemini est resté muet malgré ma relance"

@@ -274,7 +274,7 @@ class GeminiLiveAudio(
     /** Le Bluetooth joue avec un léger retard : l'écho dure un peu plus que la file. */
     private fun speaking(): Boolean {
         val now = android.os.SystemClock.elapsedRealtime()
-        if (queuedMilliseconds() > 0L) { playingUntil = now + if (route.kind == VoiceRoute.Kind.MEDIA) 900L else 0L; return true }
+        if (queuedMilliseconds() > 0L) { playingUntil = now + if (route.kind == VoiceRoute.Kind.MEDIA) 500L else 0L; return true }
         return now < playingUntil
     }
 
