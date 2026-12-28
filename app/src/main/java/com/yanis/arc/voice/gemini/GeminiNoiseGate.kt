@@ -17,6 +17,7 @@ class GeminiNoiseGate {
         const val LEARN_CHUNKS = 20 // 800 ms de voix pour mesurer l'écho
         const val ECHO_RATIO = 1.6
         const val ECHO_MAX = 16_000.0
+        const val ECHO_OPEN_CHUNKS = 7 // sur enceinte, 280 ms de voix avant de couper YANIS
     }
 
     private var floor = 0.0
@@ -28,12 +29,16 @@ class GeminiNoiseGate {
         set(value) { field = value; echo = 0.0; learning = LEARN_CHUNKS }
     private var echo = 0.0
     private var learning = LEARN_CHUNKS
+    private var quiet = 0
 
     val threshold: Double get() = (floor * FLOOR_RATIO).coerceIn(MIN_THRESHOLD, MAX_THRESHOLD)
 
     /** Renvoie les blocs à envoyer, dans l'ordre. `playing` : une réponse est en cours de lecture. */
     fun process(chunk: ByteArray, playing: Boolean): List<ByteArray> {
         val level = rms(chunk)
+        // Sur enceinte, l'écho est remesuré au début de chaque nouvelle réponse (après une vraie pause).
+        if (echoPath && playing && quiet >= 50) learning = maxOf(learning, LEARN_CHUNKS / 2)
+        quiet = if (playing) 0 else quiet + 1
         if (!playing) {
             // Le bruit de fond descend vite et monte lentement, pour ne pas apprendre la parole.
             floor += (level - floor) * if (level < floor) 0.3 else 0.01
@@ -60,7 +65,7 @@ class GeminiNoiseGate {
             return silent
         }
         held.add(chunk)
-        if (held.size < OPEN_CHUNKS) return emptyList()
+        if (held.size < if (echoPath) ECHO_OPEN_CHUNKS else OPEN_CHUNKS) return emptyList()
         // Vraie prise de parole : envoyer aussi son début.
         val start = held.toList()
         held.clear()

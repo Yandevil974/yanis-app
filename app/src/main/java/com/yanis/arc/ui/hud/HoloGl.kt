@@ -176,8 +176,10 @@ private class HoloGlView(ctx: Context, private val guardian: Boolean, private va
             val color = COLORS[0].copyOf(); val mix = floatArrayOf(1f, 0f, 0f, 0f)
             var speed = SPEEDS[0]; var phase = 0f; var lv = 0f; var wake = 0f; var time = 0f
             var quality = 1f; var slow = 0; var before = System.nanoTime()
+            var warm = 0
             while (alive) {
-                if (!shown || w < 8 || h < 8) { sleep(120); before = System.nanoTime(); continue }
+                // Encore caché (ouverture) : trois images pour se préparer, puis repos, pour laisser tourner les réacteurs.
+                if (!shown || w < 8 || h < 8 || (!awake && warm++ >= 3)) { sleep(if (awake) 120 else 30); before = System.nanoTime(); continue }
                 val start = System.nanoTime(); val raw = (start - before) / 1e9f; before = start
                 val dt = min(.05f, raw); val m = mode.coerceIn(0, 3); val vw = w; val vh = h
                 // Trop lent : on baisse la finesse plutôt que la fluidité.

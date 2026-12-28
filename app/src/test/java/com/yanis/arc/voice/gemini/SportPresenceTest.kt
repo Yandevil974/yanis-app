@@ -28,7 +28,7 @@ class SportPresenceTest {
         val done = base.copy(made = 1, set = 2, lastKg = 120.0, lastReps = 6, restUntil = t + 100_000)
         assertTrue(p.step(done, t + 40_000, t + 39_000, "calme")!!.contains("RECORD"))
         assertNull(p.step(done, t + 60_000, 0L, "calme"))
-        assertTrue(p.step(done, t + 75_000, 0L, "calme")!!.contains("repos se termine"))
+        assertNull(p.step(done, t + 75_000, 0L, "calme"))
         assertNull(p.step(done, t + 95_000, 0L, "calme"))
     }
     @Test fun pasDeRecordCompareAuMauvaisExercice() {
@@ -96,5 +96,34 @@ class SportPresenceTest {
         assertEquals("yanisfit://cmd/coach?do=feel&id=abcd&feel=right", SportCoach.url("feel", "abcd", mapOf("feel" to "right")))
         val rules = GeminiTools.instruction(java.time.ZonedDateTime.now())
         assertTrue("Je valide" in rules && "RPE" in rules && "vaut accord" !in rules && "sport_do say" !in rules)
+    }
+
+    @Test fun chronoDit_uneFoisChacun() {
+        val v = SportVoice(); v.update(t + 120_000, "Leg curl, série 2 sur 4.", null, t)
+        assertNull(v.due(t + 10_000))
+        assertTrue(v.due(t + 30_000)!!.contains("une minute trente"))
+        assertNull(v.due(t + 31_000))
+        assertTrue(v.due(t + 60_000)!!.contains("une minute."))
+        assertTrue(v.due(t + 90_000)!!.contains("trente secondes"))
+        assertTrue(v.due(t + 105_000)!!.contains("Il te reste 15 secondes. Vas-y, prépare-toi pour l'exercice."))
+        assertTrue(v.due(t + 120_000)!!.contains("C'est parti. Leg curl"))
+        assertNull(v.due(t + 121_000))
+        val short = SportVoice(); short.update(t + 45_000, "", null, t)
+        assertNull("repos court : pas d'annonce impossible", short.due(t + 1_000))
+    }
+    @Test fun echauffement_decrit_puis_suivant() {
+        val d = JSONObject("""{"id":"d1","title":"Échauffement","steps":[{"name":"Vélo","instruction":"Facile","seconds":60,"endsAt":${t + 60_000}},{"name":"Cercles","instruction":"Lents","seconds":30,"endsAt":${t + 90_000}}]}""")
+        val v = SportVoice(); v.update(0L, "", d, t)
+        assertTrue(v.due(t + 1_000)!!.contains("Vélo"))
+        assertNull(v.due(t + 2_000))
+        v.update(0L, "", null, t + 30_000) // Fitness en arrière-plan : on continue
+        assertTrue(v.due(t + 61_000)!!.let { "on passe au suivant" in it && "Cercles" in it })
+        assertTrue(v.due(t + 91_000)!!.contains("terminé"))
+        assertNull(v.due(t + 92_000))
+    }
+    @Test fun uneQuestionNEstPasUneSerie() {
+        for (q in listOf("combien de répétitions je dois faire ?", "combien de séries", "quelle charge ?")) assertTrue(q, SportVoice.isQuestion(q))
+        for (q in listOf("fini, dix", "c'est fait, 8 répétitions", "dix à quatorze")) assertFalse(q, SportVoice.isQuestion(q))
+        assertFalse("sa propre question n'est pas un oui", GeminiConfirmation.isClearYes("8 répétitions je valide ?"))
     }
 }

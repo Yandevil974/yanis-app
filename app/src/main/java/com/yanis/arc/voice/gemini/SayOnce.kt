@@ -34,6 +34,9 @@ object SayOnce {
         val r = words(recap)
         return r.isNotEmpty() && numbers(said).containsAll(numbers(recap)) && words(said).intersect(r).size >= (if (project(recap)) 0.85 else 1.0) * r.size
     }
+    /** La série vient d'être dite : les mêmes chiffres sont déjà sortis. */
+    fun coversNumbers(said: String, recap: String): Boolean = numbers(recap).let { it.size >= 2 && numbers(said).containsAll(it) }
+    const val ASK_SPORT = "RIEN N'EST ENCORE NOTÉ. Tu viens de dire cette série à voix haute : ne la relis pas. Demande seulement « Je valide ? », puis attends son oui."
     const val ASK_ONLY = "RIEN N'EST ENCORE PARTI. Tu viens de lire cette demande à voix haute : ne la relis pas. Demande seulement « Tu confirmes ? », puis attends son oui."
 
     /** « C'est transmis à l'atelier » dit alors que rien n'est parti. Une question ou une condition n'est pas une affirmation. */

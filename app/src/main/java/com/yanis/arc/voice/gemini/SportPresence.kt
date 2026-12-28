@@ -13,7 +13,6 @@ class SportPresence {
     private var id = ""
     private var made = -1
     private var index = -1
-    private var restSaid = 0L
     private var stuckSaid = -1
     private var finishedSaid = false
     private var changedAt = 0L
@@ -21,7 +20,7 @@ class SportPresence {
     /** [voiceAt] : dernière commande de séance dite à la voix ; son résultat a déjà été annoncé. */
     @Synchronized fun step(l: Live, now: Long, voiceAt: Long, tone: String): String? {
         if (l.id != id) {
-            id = l.id; made = l.made; index = l.index; restSaid = 0L; stuckSaid = -1; finishedSaid = false; changedAt = now
+            id = l.id; made = l.made; index = l.index; stuckSaid = -1; finishedSaid = false; changedAt = now
             return if (now - voiceAt < 15_000L) null else say(tone, "la séance « ${l.name} » est ouverte. À faire : ${line(l)}", "Annonce-le et dis-lui de commencer quand il est prêt.")
         }
         if (l.suspended) return null
@@ -45,10 +44,8 @@ class SportPresence {
             return if (byVoice) null else say(tone, "il passe à : ${line(l)}", "Annonce-le.")
         }
         val left = l.restUntil - now
-        if (l.restUntil > 0L && l.restUntil != restSaid && left in 18_000L..28_500L) {
-            restSaid = l.restUntil; changedAt = l.restUntil
-            return say(tone, "le repos se termine bientôt. À suivre : ${line(l)}", "Annonce la série et la charge, avec ${if (l.set == 1 && l.tip.isNotEmpty()) "ce conseil si utile : ${l.tip}" else "un mot pour le lancer"}. Une phrase, puis tais-toi : le chrono fait le décompte.")
-        }
+        // Les temps du repos sont dits par SportVoice.
+        if (l.restUntil > 0L) changedAt = maxOf(changedAt, l.restUntil)
         // Longtemps sans série après le repos : peut-être oubliée, peut-être une pause. Une seule question par série.
         if (left <= 0L && stuckSaid != l.made && now - maxOf(changedAt, l.restUntil) > 210_000L) {
             stuckSaid = l.made

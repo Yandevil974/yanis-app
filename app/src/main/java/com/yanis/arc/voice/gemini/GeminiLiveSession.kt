@@ -137,14 +137,22 @@ class GeminiLiveSession(
                 extras = false; extrasRetried = true; resumeHandle = null
                 reconnect(p); return
             }
-            if (retryable && state == State.LISTENING) {
-                if (android.os.SystemClock.elapsedRealtime() - readyAt > 60_000L) reconnects = 0
-                if (reconnects < 3) {
+            val sport = tools?.training() == true
+            if (retryable && (state == State.LISTENING || sport && state == State.CONNECTING && readyAt != 0L)) {
+                if (state == State.LISTENING && android.os.SystemClock.elapsedRealtime() - readyAt > 60_000L) reconnects = 0
+                if (reconnects < if (sport) 20 else 3) {
                     // La demande en cours n'est pas perdue avec la connexion.
                     if (stall.waiting && stall.question.isNotBlank() && openingText == null)
                         openingText = GeminiStallWatch.nudge(stall.question, false)
                     VoiceJournal.note(VoiceJournal.Kind.CUT, message); VoiceJournal.note(VoiceJournal.Kind.RECONNECT, "essai ${reconnects + 1}")
-                    reconnects++; reconnect(p); return
+                    reconnects++
+                    if (!sport) { reconnect(p); return }
+                    // En séance : on revient, même après une coupure de réseau d'une minute.
+                    openingText = openingText ?: "[SYSTÈME] La connexion a coupé puis est revenue pendant la séance. Dis seulement « Je suis de retour. »"
+                    closeResources(); state = State.CONNECTING
+                    val g = generation
+                    main.postDelayed({ if (generation == g && state == State.CONNECTING) { state = State.IDLE; startInternal(p.secret, p.model, p.voice, true, p.smooth, p.reduce, p.comm, p.noise) } }, if (reconnects == 1) 0L else 4_000L)
+                    return
                 }
             }
             if (!retryable && state == State.CONNECTING && readyAt == 0L && GeminiModels.isFour(p.model)) {
@@ -262,6 +270,8 @@ class GeminiLiveSession(
         if (generation != id) return
         val timeout = Runnable {
             if (generation == id && state == State.CONNECTING) {
+                // Coupure en pleine séance : on réessaie au lieu de se taire.
+                if (readyAt != 0L && tools?.training() == true) { handleClose("reconnexion trop longue", true); return@Runnable }
                 if (readyAt == 0L && GeminiModels.isFour(model)) {
                     fail("démarrage trop long", silent = true)
                     onModelRefused?.invoke(model, "il n'a pas démarré en vingt secondes"); return@Runnable
@@ -380,6 +390,7 @@ class GeminiLiveSession(
                 if (later != null) singleLaunch = SayOnce.single(heard.toString())
                 if (outcome.ok && (real.name == GeminiTools.PROJECT_DO || real.name == GeminiTools.CONFIRM_PENDING)) projectActed = true
                 if (outcome.recap != null && SayOnce.covers(said.toString(), outcome.recap)) { reply(call, true, SayOnce.ASK_ONLY, real.name); return@post }
+                if (outcome.recap != null && real.name == GeminiTools.SPORT_COACH && SayOnce.coversNumbers(said.toString(), outcome.recap)) { reply(call, true, SayOnce.ASK_SPORT, real.name); return@post }
                 reply(call, outcome.ok, outcome.message + (if (announced) SayOnce.ALREADY else ""), real.name, later == null && !quiet)
             }
         }
@@ -475,14 +486,20 @@ class GeminiLiveSession(
         audio = sound
         readyAt = android.os.SystemClock.elapsedRealtime()
         VoiceJournal.note(VoiceJournal.Kind.READY)
-        if (sound.start()) {
-            soundReady = true
-            update(State.LISTENING, null)
-            sportTick(generation)
-            openingText?.let { text -> openingText = null; connection?.sendText(text) }
-            idle.active(android.os.SystemClock.elapsedRealtime())
-            main.postDelayed({ watchSilence(id) }, 1_000L)
-        }
+        Thread({
+            val started = sound.start()
+            main.post {
+                // Raccroché pendant l'ouverture : on referme ce qui vient de s'ouvrir.
+                if (generation != id || audio !== sound) { sound.stop(); return@post }
+                if (!started) return@post
+                soundReady = true
+                update(State.LISTENING, null)
+                sportTick(generation)
+                openingText?.let { text -> openingText = null; connection?.sendText(text) }
+                idle.active(android.os.SystemClock.elapsedRealtime())
+                main.postDelayed({ watchSilence(id) }, 1_000L)
+            }
+        }, "yanis-gemini-ouverture").start()
     }
 
     /** Raccroché à la voix : tout s'arrête, une action qui attendait un « oui » est abandonnée, l'écran revient au repos. */
@@ -495,6 +512,8 @@ class GeminiLiveSession(
         main.postDelayed({
             if (generation != id) return@postDelayed
             val now = android.os.SystemClock.elapsedRealtime()
+            // Les temps du chrono d'abord : ils n'attendent pas un moment calme.
+            (host.sportMark() ?: host.sportReminder()?.takeIf { now - userAt > 3_000L })?.let { deliverWhenQuiet(id, it, 0) {} }
             // Jamais par-dessus lui, une réponse, un outil ou une question en attente.
             val calm = state == State.LISTENING && (audio?.queuedMilliseconds() ?: 0L) <= 0L && !stall.toolRunning && now - userAt > 3_000L && said.isBlank() && !host.waitingForYes()
             if (!calm && !host.training()) { sportTick(id); return@postDelayed }
@@ -507,7 +526,7 @@ class GeminiLiveSession(
                     sportTick(id)
                 }
             }
-        }, if (host.training()) 2_500L else 15_000L)
+        }, minOf(if (host.training()) 2_500L else 15_000L, host.sportMarkIn()?.plus(60L) ?: Long.MAX_VALUE).coerceAtLeast(250L))
     }
 
     private fun deliverWhenQuiet(id: Long, text: String, attempt: Int, done: (Boolean) -> Unit) {

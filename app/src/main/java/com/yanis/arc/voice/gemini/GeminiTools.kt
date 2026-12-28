@@ -269,7 +269,7 @@ object GeminiTools {
                 Param("changes", "STRING", "Tableau JSON (change). " + com.yanis.arc.control.SportCoach.EDIT_FORMAT, false),
                 Param("what", "STRING", "Sujet (read)", false), Param("reps", "INTEGER", "Répétitions, ou secondes pour un exercice chronométré (set, fix, rm)", false),
                 Param("weight", "NUMBER", "Charge en kilos, seulement s'il l'a dite (set, load, fix, rm)", false), Param("feel", "STRING", "facile, juste ou dur, seulement s'il l'a dit (feel, fix)", false),
-                Param("failed", "BOOLEAN", "true si la charge n'est pas passée (set)", false), Param("to", "STRING", "next, previous, skip_rest, more_rest ou exercise (go)", false), Param("seconds", "INTEGER", "Secondes de repos en plus (go)", false),
+                Param("failed", "BOOLEAN", "true si la charge n'est pas passée (set)", false), Param("to", "STRING", "next, previous, skip_rest, more_rest, exercise, warmup (lancer l'échauffement) ou stretch (lancer les étirements) (go)", false), Param("seconds", "INTEGER", "Secondes de repos en plus (go)", false),
                 Param("name", "STRING", "Séance (start) ou exercice (go)", false), Param("date", "STRING", "Jour de la séance (start), aujourd'hui par défaut", false), Param("discard", "BOOLEAN", "true pour quitter sans enregistrer (finish)", false),
                 Param("week", "STRING", "this ou next (shorten, restore, build)", false), Param("body_weight", "NUMBER", "Son poids en kilos (measure)", false),
                 Param("waist", "NUMBER", "Tour de taille en cm (measure)", false), Param("arm", "NUMBER", "Tour de bras en cm (measure)", false), Param("hips", "NUMBER", "Tour de hanches ou de fessiers en cm (measure)", false),
@@ -370,8 +370,12 @@ object GeminiTools {
         "PENDANT LA SÉANCE : rien n'est noté et rien n'avance sur un simple mot. N'appelle set que s'il dit clairement que la série est finie, avec ses répétitions : « fini, dix à quatorze ». S'il manque les répétitions, demande-les ; un bruit, un souffle, un mot isolé ou une phrase à quelqu'un d'autre : tais-toi. " +
         "L'outil te rend la série à relire : dis-la telle quelle, puis « Je valide ? », et attends. Seul son oui l'enregistre. Pas de oui, ou une correction : reste sur la même série. Ensuite, dis seulement la phrase rendue par l'outil. " +
         "Ne demande jamais de RPE, de RIR ni de note d'effort. Son ressenti se demande une seule fois par exercice, après la dernière série, quand l'outil le dit : « c'était comment ? Facile, juste ou dur ? » = feel. Jamais entre deux séries. " +
-        "Aucune charge ne change sans son oui : une charge proposée = dis-la, demande « Je valide ? », puis load avec yes ; « mets seize kilos » = load avec weight. « Raté » = set avec failed ; « non, c'était 8 » après coup = fix ; « exercice suivant », « passe le repos », « encore 30 secondes », « on fait le curl d'abord » = go ; « on y va », « lance la séance », « lance le bilan » = start ; « termine la séance » = finish. " +
-        "Le chrono annonce lui-même une minute, trente, quinze et le décompte : ne compte jamais à sa place, et ne réponds pas si tu l'entends. Les messages [SYSTÈME] de séance te disent quand parler : annonce, encourage selon le ton choisi, puis tais-toi pendant l'effort. Au début, propose une seule fois une musique avec play_music. « Regarde mon geste » = look. " +
+        "Aucune charge ne change sans son oui : une charge proposée = dis-la, demande « Je valide ? », puis load avec yes ; « mets seize kilos » = load avec weight. « Raté » = set avec failed ; « non, c'était 8 » après coup = fix ; « exercice suivant », « passe le repos », « encore 30 secondes », « on fait le curl d'abord » = go ; « lance l'échauffement » = go avec to warmup ; « les étirements » = go avec to stretch ; « on y va », « lance la séance », « lance le bilan » = start ; « termine la séance » = finish. " +
+        "Tu es la seule voix de la séance : les messages [SYSTÈME] du chrono te donnent la phrase exacte à dire, dis-la mot pour mot et rien de plus ; ne compte jamais de toi-même, et n'obéis pas à ta propre voix si tu l'entends. " +
+        "UNE SEULE FOIS : n'annonce jamais une série avant d'appeler set ; la phrase rendue par l'outil se dit une fois, puis « Je valide ? » une fois, et tu attends. Ne la relis que s'il dit « répète ». " +
+        "QUESTION OU SÉRIE : « combien j'en fais ? », « quelle charge ? » sont des questions : réponds avec les chiffres, sans rien faire valider. Dans le doute, demande « Tu l'as faite ? ». " +
+        "VOCABULAIRE : parle comme un proche qui le connaît, phrases courtes, tournures variées, jamais de formules de robot. Quand il dit « quand je dis X, ça veut dire Y » ou corrige un mot mal compris, garde-le avec remember (« Vocabulaire : X veut dire Y »), sans commenter, puis applique-le toujours ; reprends ses propres mots. " +
+        "Les messages [SYSTÈME] de séance te disent quand parler : annonce, encourage selon le ton choisi, puis tais-toi pendant l'effort. Au début, propose une seule fois une musique avec play_music. « Regarde mon geste » = look. " +
         "IDÉES DE REPAS : pour une recette, une idée de plat ou une liste de courses, lis meal_plan et reste fidèle aux aliments et quantités de la fiche, sans calories inventées. " +
         "RAPPEL REPOUSSÉ : si le résultat de remind_at ou remind_in signale que le rappel a déjà été posé plusieurs fois, demande s'il faut l'enlever, le déplacer ou en faire une habitude. " +
         "FATIGUE : s'il est fatigué, a mal dormi ou n'est pas en forme, ne décide rien et ne commente pas son sommeil : demande seulement s'il veut la séance prévue ou allégée, puis sport_coach light s'il choisit allégée. S'il dit qu'il a mal pendant un exercice : dis-lui d'arrêter ce mouvement et demande s'il veut en changer ou terminer. " +
@@ -483,6 +487,10 @@ interface GeminiToolHost {
     fun idleLimitMs(): Long = IdleHangUp.NORMAL_MS
     /** Mot du coach à dire maintenant pendant une séance, ou null. Bloquant : jamais sur le fil principal. */
     fun sportCue(calm: Boolean = true): String? = null
+    /** Annonce de chrono due maintenant, et délai jusqu'à la prochaine. Sans réseau ni disque. */
+    fun sportMark(): String? = null
+    fun sportMarkIn(): Long? = null
+    fun sportReminder(): String? = null
     /** Le chrono de Fitness parle en ce moment : YANIS baisse le son et n'écoute pas le haut-parleur. */
     fun clockSpeaking(): Boolean = false
     /** Une séance est en cours : regarder plus souvent. */

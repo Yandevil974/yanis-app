@@ -89,7 +89,7 @@ class GeminiLiveAudio(
     /** Usage unique : ne démarrer qu'après permission et confirmation setupComplete. */
     @Suppress("MissingPermission")
     @Synchronized
-    fun start(): Boolean {
+    @Synchronized fun start(): Boolean {
         check(started.compareAndSet(false, true)) { "Session audio déjà démarrée" }
         if (communicationAudio && (audioManager == null || audioManager.mode != AudioManager.MODE_NORMAL)) {
             onError("Mode communication indisponible : termine l'appel ou l'autre session audio, puis réessaie.")
@@ -274,7 +274,7 @@ class GeminiLiveAudio(
     /** Le Bluetooth joue avec un léger retard : l'écho dure un peu plus que la file. */
     private fun speaking(): Boolean {
         val now = android.os.SystemClock.elapsedRealtime()
-        if (queuedMilliseconds() > 0L) { playingUntil = now + if (route.kind == VoiceRoute.Kind.MEDIA) 500L else 0L; return true }
+        if (queuedMilliseconds() > 0L) { playingUntil = now + if (route.kind == VoiceRoute.Kind.MEDIA) 900L else 0L; return true }
         return now < playingUntil
     }
 
@@ -367,7 +367,7 @@ class GeminiLiveAudio(
     }
 
     @Synchronized
-    fun stop() {
+    @Synchronized fun stop() {
         running.set(false)
         synchronized(outputLock) {
             generation++

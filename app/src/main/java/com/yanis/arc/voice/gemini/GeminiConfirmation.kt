@@ -102,7 +102,11 @@ class GeminiConfirmation(
             normalize(text).split(Regex("[^a-z'\\-]+")).filter { it.isNotEmpty() }.toSet()
 
         /** Une série de sport demande un vrai oui : « ok », « go » ou « parfait » se disent trop facilement dans une salle. */
-        fun isClearYes(text: String): Boolean = tokens(text).any { it in CLEAR_YES } || normalize(text).contains("c'est bon")
+        fun isClearYes(text: String): Boolean {
+            // « Je valide ? » est la question de YANIS : revenue par l'enceinte, elle ne vaut pas un oui.
+            val t = normalize(text).replace(Regex("(je|tu) valides? ?\\?|tu valides"), " ")
+            return tokens(t).any { it in CLEAR_YES } || t.contains("c'est bon")
+        }
         private val CLEAR_YES = setOf("oui", "ouais", "confirme", "valide", "valides", "valider", "d'accord")
 
         fun isNo(text: String): Boolean = tokens(text).any { it in NO }

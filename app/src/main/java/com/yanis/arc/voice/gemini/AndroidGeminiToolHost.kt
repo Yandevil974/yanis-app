@@ -418,18 +418,37 @@ GeminiTools.HANDISPORT_RECORD -> {
     override fun training(): Boolean = sportLive || workoutAt != 0L && android.os.SystemClock.elapsedRealtime() - workoutAt < 60_000L
     /** Fin du repos en cours, et chrono parlé ou non : rafraîchi à chaque regard sur la séance. */
     @Volatile private var restUntil = 0L
-    override fun clockSpeaking(): Boolean = SportClock.speaking(System.currentTimeMillis(), restUntil)
+    override fun clockSpeaking(): Boolean = !yanisVoice && SportClock.speaking(System.currentTimeMillis(), restUntil)
+    /** Fitness 1.42 se tait quand YANIS est là ; avec une version plus ancienne, c'est encore son chrono qui parle. */
+    @Volatile private var yanisVoice = false
+    private val sportSpeech = SportVoice()
+    override fun sportMark(): String? = if (yanisVoice) sportSpeech.due(System.currentTimeMillis()) else null
+    override fun sportMarkIn(): Long? = if (yanisVoice) sportSpeech.nextIn(System.currentTimeMillis()) else null
+    /** Une validation de série restée sans réponse : un seul rappel. */
+    @Volatile private var sportAskAt = 0L
+    override fun sportReminder(): String? {
+        val at = sportAskAt
+        if (!sportAsk || at == 0L || confirmation.summary() == null || System.currentTimeMillis() - at < 25_000L) return null
+        sportAskAt = 0L
+        return "[SYSTÈME] Séance : sa série attend toujours. Demande seulement « Tu valides ? », sans relire la série."
+    }
     override fun sportCue(calm: Boolean): String? {
         val bridge = com.yanis.arc.control.SportBridge
         if (!bridge.isInstalled(context)) return null
         val report = bridge.coach(context, 1_500L)?.takeIf { it.optString("date") == bridge.todayKey() }
         val live = SportPresence.live(report)
-        sportLive = live != null
+        val drill = report?.optJSONObject("drill")
+        yanisVoice = report?.optBoolean("yanisVoice") == true
         restUntil = live?.takeIf { it.clock }?.restUntil ?: 0L
-        if (live == null) return null
+        sportSpeech.update(restUntil, live?.let { if (it.finished) "" else "${it.exercise}, série ${it.set} sur ${it.sets}." }.orEmpty(), drill, System.currentTimeMillis())
+        sportLive = live != null || drill != null || sportSpeech.running
+        if (live == null) {
+            if (sportLive && System.currentTimeMillis() - presenceAt > 20_000L) { presenceAt = System.currentTimeMillis(); bridge.presence(context) }
+            return null
+        }
         workoutAt = android.os.SystemClock.elapsedRealtime()
         val now = System.currentTimeMillis()
-        if (now - presenceAt > 25_000L) { presenceAt = now; bridge.presence(context) }
+        if (now - presenceAt > 20_000L) { presenceAt = now; bridge.presence(context) }
         // Pas de phrase qui chevaucherait une annonce du chrono, ni pendant qu'il parle ou répond.
         if (!calm || SportClock.near(now, restUntil)) return null
         return presence.step(live, now, sportVoiceAt, com.yanis.arc.control.SportCoach.tone(report))
@@ -500,7 +519,11 @@ GeminiTools.HANDISPORT_RECORD -> {
     /** Ce que Yanis valide pendant la séance : un vrai oui, et une correction remplace toujours la demande d'avant. */
     @Volatile private var sportAsk = false
     private fun pendSport(summary: String, run: () -> String): GeminiToolHost.Outcome {
+        // Le modèle redemande la même série : elle n'est lue qu'une fois.
+        if (sportAsk && confirmation.summary()?.let { SayOnce.same(it, summary) } == true)
+            return GeminiToolHost.Outcome(true, "Déjà lu à voix haute : ne répète rien, attends son oui en silence.")
         lastOutcome = null
+        sportAskAt = System.currentTimeMillis()
         confirmation.create(summary, clearYes = true) { sportAsk = false; sportVoiceAt = System.currentTimeMillis(); run() }
         sportAsk = true
         onPendingChanged?.invoke(summary)
@@ -614,6 +637,8 @@ GeminiTools.HANDISPORT_RECORD -> {
     override fun busy(): Boolean = watch?.running == true || confirmation.summary() != null || YanisControlService.learning() || com.yanis.arc.data.TaskQueue.tasks.value.any {
         it.state == com.yanis.arc.data.TaskQueue.State.RUNNING && it.title != com.yanis.arc.control.ClaudeTermux.TITLE } // Claude peut prendre dix minutes : la conversation peut se fermer, la réponse viendra en notification
     override fun idleLimitMs(): Long {
+        // Séance ouverte dans Fitness : on reste jusqu'au bout.
+        if (sportLive) return 2_700_000L
         val sport = workoutAt != 0L && android.os.SystemClock.elapsedRealtime() - workoutAt < 5_400_000L
         return if (sport || com.yanis.arc.data.MessageAlert.mode(context) == "car") IdleHangUp.HANDS_BUSY_MS else IdleHangUp.NORMAL_MS
     }
@@ -1079,7 +1104,8 @@ GeminiTools.HANDISPORT_RECORD -> {
             GeminiConfirmation.Status.NONE -> lastOutcome?.takeIf { System.currentTimeMillis() - lastOutcomeAt < 60_000L }
                 ?: GeminiToolHost.Outcome(false, "Aucune action n'attend de confirmation. Rien n'est parti.")
             GeminiConfirmation.Status.WAITING -> GeminiToolHost.Outcome(false,
-                "Pas de « oui » entendu pour l'instant. Rien n'est parti. Redemande « ${if (sportAsk) "Je valide ?" else "Tu confirmes ?"} » et attends sa réponse.")
+                if (sportAsk) "Pas de « oui » entendu pour l'instant, rien n'est noté. Ne relis pas la série : attends en silence. S'il a dit autre chose, demande seulement « Tu valides ? »."
+                else "Pas de « oui » entendu pour l'instant. Rien n'est parti. Redemande « Tu confirmes ? » et attends sa réponse.")
             GeminiConfirmation.Status.EXPIRED -> { onPendingChanged?.invoke(null); dropSportAsk(); GeminiToolHost.Outcome(false, "La demande a expiré. Rien n'est parti.") }
             GeminiConfirmation.Status.CANCELLED -> { onPendingChanged?.invoke(null); dropSportAsk(); GeminiToolHost.Outcome(false, "L'utilisateur a refusé. Annulé, rien n'est parti.") }
             GeminiConfirmation.Status.CONFIRMED -> {
@@ -1215,7 +1241,9 @@ GeminiTools.HANDISPORT_RECORD -> {
             "set" -> {
                 val reps = args.optInt("reps", 0)
                 val failed = args.optBoolean("failed")
-                if (reps <= 0 && !failed) no("Série pas notée : il me faut le nombre de répétitions. Demande-le.")
+                if (SportVoice.isQuestion(synchronized(saidNow) { saidNow.toString() }))
+                    no("Rien à noter : c'est une question, pas une série finie. Appelle sport_coach read avec what « en cours », réponds avec les chiffres et ne propose aucune validation.")
+                else if (reps <= 0 && !failed) no("Série pas notée : il me faut le nombre de répétitions. Demande-le.")
                 else {
                     val v = mapOf("reps" to reps.toString(), "kg" to number("weight"), "feel" to coach.feel(args.optString("feel")), "failed" to if (failed) "1" else "").filterValues { it.isNotEmpty() && it != "0" }
                     val seen = send("set", v + ("dry" to "1"))
@@ -1258,6 +1286,7 @@ GeminiTools.HANDISPORT_RECORD -> {
                 val to = args.optString("to").ifBlank { "next" }
                 val v = mapOf("to" to to, "seconds" to number("seconds"), "name" to args.optString("name").trim().take(80)).filterValues { it.isNotEmpty() }
                 if (to == "more_rest") send("go", v)
+                else if (to == "warmup" || to == "stretch") send("go", v).also { if (it.ok) sportSpeech.clearDrill() }
                 else pendSport(when (to) { "skip_rest" -> "Finir le repos maintenant"; "previous" -> "Revenir à l'exercice d'avant"; "exercise" -> "Passer à l'exercice ${v["name"].orEmpty()}"; else -> "Passer à l'exercice suivant" }) { later("go", v) }
             }
             "fix" -> {
