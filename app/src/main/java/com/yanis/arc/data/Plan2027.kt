@@ -56,7 +56,7 @@ object Plan2027 {
 
     // ---- lecture de ce que dit la voix ----
 
-    private fun plain(s: String): String = java.text.Normalizer.normalize(s.trim().lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+    fun plain(s: String): String = java.text.Normalizer.normalize(s.trim().lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
 
     /** « samedi », « Sam », « demain » → 1..7, ou null. */
     fun day(text: String, today: LocalDate): Int? {
