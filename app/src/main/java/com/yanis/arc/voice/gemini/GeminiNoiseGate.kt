@@ -17,7 +17,7 @@ class GeminiNoiseGate {
         const val LEARN_CHUNKS = 20 // 800 ms de voix pour mesurer l'écho
         const val ECHO_RATIO = 1.6
         const val ECHO_MAX = 16_000.0
-        const val ECHO_OPEN_CHUNKS = 7 // sur enceinte, 280 ms de voix avant de couper YANIS
+        const val ECHO_OPEN_CHUNKS = 6 // sur enceinte, 240 ms de voix avant de couper YANIS
     }
 
     private var floor = 0.0
