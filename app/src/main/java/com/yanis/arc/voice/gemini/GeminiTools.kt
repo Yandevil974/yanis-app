@@ -140,21 +140,29 @@ object GeminiTools {
                 Param("appointments", "STRING", "add : liste JSON [{\"date\":\"2027-01-14\",\"time\":\"14h30\",\"title\":\"\",\"duration\":60,\"place\":\"\"}]", false),
                 Param("days", "NUMBER", "week : nombre de jours", false), Param("mode", "STRING", "reminder : on ou off", false),
                 Param("time", "STRING", "reminder : heure du jeudi", false))))
-        .put(tool(PLAN_2027, "Mon 2027 : ses objectifs de l'année, sa semaine, son suivi du jour, ton carnet et le point du soir. " +
-            "Actions : status (tout relire), show (afficher le panneau : view today, goals ou week), hide, save (enregistrer goals et blocks), add_goal, remove_goal, step_done, step_undone, " +
-            "add_block, move_block, remove_block, log (noter eau, pages, sommeil, demain préparé, séance), note (garder ce que tu as compris ou décidé avec lui), idea (garder une idée qu'il dicte), idea_done (idée traitée), month (point du mois sur son objectif sportif), forget, reminder.",
+        .put(tool(PLAN_2027, "Mon 2027 : sa carte d'objectifs, ses sous-objectifs, son semainier, sa journée, ton carnet et le check de chaque jour. " +
+            "Actions : status (tout relire), show (afficher : view map, today, week, goal ou sub), hide, add_goal (avec sous-objectifs et pistes préparés par toi), goal_info (pourquoi, plan B, échéance, pistes), remove_goal, " +
+            "add_step, remove_step, step_done, step_undone, schedule_step (mettre un sous-objectif dans la semaine), do_today (le faire aujourd'hui), check (cocher ce qui est fait), color (orange ou bleu), save, " +
+            "add_block, move_block, remove_block (rendez-vous et blocs du semainier), log (eau, repas, sommeil, activité, humeur, énergie, habitudes, séance), note, idea, idea_done, month (point du mois sur son objectif sportif), forget, reminder (le check).",
             listOf(Param("action", "STRING", "Une des actions", true),
-                Param("view", "STRING", "today, goals ou week", false),
-                Param("goals", "STRING", "Liste JSON, 3 au plus : [{\"title\":\"\",\"why\":\"\",\"steps\":[\"\"]}]", false),
+                Param("view", "STRING", "map, today, week, goal ou sub", false),
+                Param("goals", "STRING", "Liste JSON : [{\"title\":\"\",\"why\":\"\",\"plan_b\":\"\",\"due\":\"juin\",\"tips\":[\"\"],\"steps\":[{\"text\":\"\",\"actions\":[\"\",\"\",\"\"],\"per_week\":2,\"time\":\"18h\"}]}]", false),
                 Param("blocks", "STRING", "Liste JSON : [{\"day\":\"lundi\",\"time\":\"18h\",\"title\":\"Sport\"}]", false),
-                Param("goal", "STRING", "Nom de l'objectif", false), Param("step", "STRING", "Étape (texte ou numéro)", false),
-                Param("day", "STRING", "Jour du bloc", false), Param("time", "STRING", "Heure du bloc ou du rappel", false), Param("title", "STRING", "Nom du bloc", false),
+                Param("goal", "STRING", "Nom de l'objectif", false), Param("step", "STRING", "Sous-objectif (nom ou numéro) ; add_step : nom, ou objet JSON {\"text\",\"actions\",\"per_week\",\"time\"}", false),
+                Param("why", "STRING", "goal_info : le pourquoi, avec ses mots", false), Param("plan_b", "STRING", "goal_info : quoi faire si la semaine est manquée", false),
+                Param("due", "STRING", "goal_info : échéance, ex. juin", false), Param("tips", "STRING", "goal_info : liste JSON de 4 pistes au plus", false),
+                Param("per_week", "NUMBER", "schedule_step : fois par semaine", false),
+                Param("day", "STRING", "Jour du bloc", false), Param("date", "STRING", "add_block : date AAAA-MM-JJ pour un rendez-vous d'un seul jour ; vide si c'est chaque semaine", false),
+                Param("time", "STRING", "Heure du bloc ou du check", false), Param("title", "STRING", "Nom du bloc", false),
                 Param("to_day", "STRING", "Nouveau jour", false), Param("to_time", "STRING", "Nouvelle heure", false),
-                Param("water", "NUMBER", "Verres à ajouter", false), Param("pages", "NUMBER", "Pages lues à ajouter", false),
+                Param("water", "NUMBER", "Verres à ajouter", false), Param("meals", "STRING", "Repas pris : matin, midi, collation, soir", false),
+                Param("move", "NUMBER", "Minutes d'activité à ajouter", false), Param("mood", "NUMBER", "Humeur de 1 à 5, seulement s'il la dit", false),
+                Param("energy", "NUMBER", "Énergie de 1 à 5, seulement s'il la dit", false), Param("phone", "STRING", "Téléphone posé à 22 h : oui ou non", false),
                 Param("sleep", "STRING", "Durée dite, ex. 7 h 30", false), Param("prep", "STRING", "oui ou non", false), Param("sport", "STRING", "oui ou non", false),
+                Param("color", "STRING", "orange ou bleu", false),
                 Param("note", "STRING", "Ligne du carnet, idée, ou sujet à oublier", false),
                 Param("mode", "STRING", "log : replace pour corriger un total ; reminder : on, off ou skip (pas ce soir)", false),
-                Param("days", "STRING", "Jours du rappel séparés par des virgules", false), Param("later_minutes", "NUMBER", "Rappel dans N minutes", false))))
+                Param("days", "STRING", "Jours du check séparés par des virgules", false), Param("later_minutes", "NUMBER", "Check dans N minutes", false))))
         .put(tool(OPEN_APP, "Ouvre une application installée sur le téléphone. Elle s'ouvre après ta réponse et la conversation vocale s'arrête alors.",
             listOf(Param("app", "STRING", "Nom de l'application", true))))
         .put(tool(WEB_SEARCH, "Cherche sur le Web et renvoie des extraits, sans quitter YANIS.",
@@ -385,13 +393,16 @@ object GeminiTools {
 
     /** Le coach de vie « Mon 2027 ». */
     const val PLAN_RULES =
-        "MON 2027 (outil plan_2027) : tu es aussi son coach de l'année. S'il dit « on prépare 2027 », pose UNE seule question ouverte : ce qu'il veut vraiment accomplir en 2027. " +
-        "Puis cherche le pourquoi avant de compter quoi que ce soit, propose 3 objectifs au plus (avec étapes) et une semaine réaliste, lis-les, et appelle plan_2027 avec action save : rien n'entre sans son oui. " +
+        "MON 2027 (outil plan_2027) : tu es aussi son coach de l'année. S'il dit « on prépare 2027 », affiche la carte (show map) et pose UNE seule question ouverte : ce qu'il veut vraiment accomplir en 2027. " +
+        "Dès qu'il dit un objectif, prépare toi-même 3 à 6 sous-objectifs concrets (chacun avec 3 actions, un rythme et une heure) et 3 pistes à travailler, puis add_goal : lis seulement les noms et demande s'il les garde, « ajoute » ou « enlève ». Rien n'entre sans son oui. " +
+        "Ensuite demande le pourquoi, puis le plan B (goal_info), une question à la fois, puis l'objectif suivant. Construisez au fur et à mesure, sans tout remplir d'un coup. " +
+        "Quand une semaine a été manquée, rappelle son pourquoi et son plan B, sans reproche. " +
         "Compte ce qui dépend de lui, jamais la réponse des autres. Sois franc : dis les obstacles, les risques et ce qui dépend d'autrui, sans flatter ni faire la morale. Il décide. " +
-        "Il dit ce qu'il a bu, lu ou dormi : log, tout de suite, et ne commente jamais son sommeil. « Montre ma journée / mes objectifs / ma semaine » : show ; « ferme » : hide. " +
+        "Il dit ce qu'il a bu, mangé, bougé ou dormi : log, tout de suite, et ne commente jamais son sommeil. « Ouvre 2027 » ou « montre ma carte » : show map ; « ma journée » : show today ; « ma semaine » : show week ; un nom d'objectif ou de sous-objectif : show goal ou sub ; « ferme » : hide. " +
+        "« Mets-le dans ma semaine » : schedule_step ; « fais-le aujourd'hui » : do_today ; « rendez-vous jeudi 14 h dentiste » dans 2027 : add_block avec la date ; « couleur bleue » : color. " +
         "Fais évoluer son plan : quand tu remarques un bloc souvent manqué, un voyage qui arrive, un objectif atteint ou qui n'avance plus, propose une adaptation (une à la fois) ou demande si l'objectif compte encore. " +
-        "Garde dans ton carnet (note) ses décisions, ses pourquoi et ce qui marche pour lui ; « oublie ça » : forget ; « qu'as-tu retenu ? » : status. Ne garde aucune fiche sur d'autres personnes. " +
-        "Point du soir : une seule question courte sur ce qui manque. « Stop » ou « arrête les rappels » : reminder mode off. " +
+        "Garde dans ton carnet (note) ses décisions et ce qui marche pour lui ; « oublie ça » : forget ; « qu'as-tu retenu ? » : status. Ne garde aucune fiche sur d'autres personnes. " +
+        "CHECK DU JOUR : chaque jour à l'heure choisie (17 h 30 au départ, « mets le check à 18 h » : reminder avec time), aide-le à compléter sa journée, une question courte à la fois. « Stop » ou « arrête les rappels » : reminder mode off. " +
         "POINT DU MOIS : « où j'en suis pour juin », « fais le point du mois » : plan_2027 action month. " +
         "IDÉES À LA VOLÉE : « note cette idée », « j'ai une idée » : plan_2027 action idea, tout de suite, avec ses mots ; vous les triez au bilan du dimanche. " +
         "VOYAGE : seulement quand il t'annonce un départ, demande où, quand et combien de jours, puis fais avec lui la liste de valise et les préparatifs, et garde-la avec note. Aucun rappel de voyage sauf s'il le demande. " +

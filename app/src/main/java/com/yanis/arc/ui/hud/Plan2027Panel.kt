@@ -1,26 +1,30 @@
 package com.yanis.arc.ui.hud
 
+import android.annotation.SuppressLint
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.yanis.arc.control.PhoneCalendar
 import com.yanis.arc.data.Plan2027
+import com.yanis.arc.data.Plan2027Screen
 import com.yanis.arc.data.Plan2027Store
 import com.yanis.arc.ui.theme.LocalYanis
 import com.yanis.arc.ui.theme.YanisType
 import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Petite case « MON 2027 » à côté de la météo. Elle se lit, elle ne se touche pas : on demande à la voix. */
 @Composable
@@ -40,101 +44,108 @@ fun Plan2027Box() {
         } else {
             val (done, planned) = Plan2027.sport(s, today)
             BasicText("${s.log(today).percent} %", style = YanisType.label.copy(color = y.accent2, fontSize = 20.sp), maxLines = 1)
-            val next = s.blocksOf(today.dayOfWeek.value).firstOrNull()
+            val next = s.blocksOn(today).firstOrNull { Plan2027.key(it.time, it.title) !in s.log(today).done }
             BasicText(next?.let { "${it.time} ${it.title}".uppercase() } ?: "SÉANCES $done/$planned",
                 style = YanisType.labelSm.copy(color = y.inkDim, fontSize = 9.sp), maxLines = 1)
         }
     }
 }
 
-@Composable
-private fun Head(text: String) {
-    val y = LocalYanis.current
-    Spacer(Modifier.height(10.dp))
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(7.dp).background(y.alert))
-        Spacer(Modifier.width(7.dp))
-        BasicText(text, style = YanisType.labelSm.copy(color = y.holo))
+/** Les touches de l'écran. Appelées hors du fil principal ; les index sont revérifiés. */
+private class Plan2027Bridge(private val ctx: android.content.Context) {
+    private fun today() = LocalDate.now()
+    private fun day(change: (Plan2027.Log) -> Plan2027.Log) { Plan2027Store.update(ctx) { Plan2027.edit(it, today(), change) } }
+
+    @JavascriptInterface fun open(view: String) {
+        if (Regex("map|today|week:-?\\d{1,2}|goal:\\d|sub:\\d:\\d").matches(view)) Plan2027Store.view.value = view
     }
-    Spacer(Modifier.height(4.dp))
+    @JavascriptInterface fun week(step: Int) {
+        val now = Plan2027Screen.offset(Plan2027Store.view.value ?: "week:0")
+        Plan2027Store.view.value = "week:${(now + step.coerceIn(-1, 1)).coerceIn(-52, 52)}"
+    }
+    @JavascriptInterface fun color() { Plan2027Store.update(ctx) { it.copy(color = if (it.color == "bleu") "orange" else "bleu") } }
+    @JavascriptInterface fun check(key: String) { Plan2027Store.update(ctx) { Plan2027.toggle(it, today(), key.take(120)) } }
+    @JavascriptInterface fun water(n: Int) = day { it.copy(water = (it.water + n.coerceIn(-1, 1)).coerceIn(0, 40)) }
+    @JavascriptInterface fun meal(i: Int) { if (i in 0..3) day { it.copy(meals = it.meals xor (1 shl i)) } }
+    @JavascriptInterface fun move(n: Int) = day { it.copy(move = (it.move + n.coerceIn(0, 60)).coerceAtMost(600)) }
+    @JavascriptInterface fun mood(n: Int) { if (n in 1..5) day { it.copy(mood = n) } }
+    @JavascriptInterface fun energy(n: Int) { if (n in 1..5) day { it.copy(energy = n) } }
+    @JavascriptInterface fun habit(i: Int) = day {
+        when (i) {
+            0 -> it.copy(move = if (it.move >= 30) 0 else 30)
+            1 -> it.copy(phone = !it.phone)
+            2 -> it.copy(prep = !it.prep)
+            else -> it
+        }
+    }
+    @JavascriptInterface fun note(text: String) { Plan2027Store.update(ctx) { Plan2027.note(it, today(), text) } }
+    @JavascriptInterface fun scheduleStep(goal: Int, step: Int) {
+        val next = Plan2027Store.update(ctx) { s -> s.goals.getOrNull(goal)?.steps?.getOrNull(step)?.let { Plan2027.schedule(s, it) } ?: s }
+        if (next.goals.getOrNull(goal)?.steps?.getOrNull(step) != null) Plan2027Store.view.value = "week:0"
+    }
+    @JavascriptInterface fun addToday(goal: Int, step: Int) {
+        Plan2027Store.update(ctx) { s ->
+            val st = s.goals.getOrNull(goal)?.steps?.getOrNull(step) ?: return@update s
+            if (s.blocksOn(today()).any { it.title == st.text }) s
+            else s.copy(blocks = (s.blocks + Plan2027.Block(today().dayOfWeek.value, st.time, st.text, today().toString())).takeLast(60))
+        }
+    }
+    @JavascriptInterface fun moveBlock(index: Int, column: Int, minutes: Int) {
+        if (column !in 0..6) return
+        val date = Plan2027Screen.monday(Plan2027Store.view.value ?: "week:0", today()).plusDays(column.toLong())
+        Plan2027Store.update(ctx) { Plan2027.move(it, index, date, minutes) }
+    }
 }
 
-@Composable
-private fun Line(left: String, right: String = "", ratio: Float? = null) {
-    val y = LocalYanis.current
-    Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-        Row(Modifier.fillMaxWidth()) {
-            BasicText(left, Modifier.weight(1f), style = YanisType.label.copy(color = y.ink))
-            if (right.isNotEmpty()) BasicText(right, Modifier.padding(start = 8.dp), style = YanisType.label.copy(color = y.accent2))
-        }
-        if (ratio != null) Box(Modifier.fillMaxWidth().padding(top = 3.dp).height(3.dp).background(y.holo.copy(.15f))) {
-            Box(Modifier.fillMaxWidth(ratio.coerceIn(0f, 1f)).fillMaxHeight().background(y.holo))
-        }
-    }
-}
-
-/** Le panneau prend la place du grand décor ; l'heure reste en haut, YANIS en bas. « Ferme » ou un appui le retire. */
+/**
+ * L'écran « Mon 2027 » : la carte, la journée et le semainier. La page est dans l'application
+ * (assets/mon2027) : ni réseau, ni autre page. Il prend la place du grand décor ; YANIS reste en bas.
+ */
+@SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
 @Composable
 fun Plan2027Panel(view: String, modifier: Modifier = Modifier) {
     val y = LocalYanis.current
+    val ctx = LocalContext.current.applicationContext
     val s by Plan2027Store.state.collectAsState()
-    val today = LocalDate.now()
-    BackHandler { Plan2027Store.view.value = null }
-    Box(
-        modifier.background(y.bg0).pointerInput(Unit) { detectTapGestures { Plan2027Store.view.value = null } },
-        contentAlignment = Alignment.TopCenter
-    ) {
-        Column(
-            Modifier.padding(horizontal = 14.dp).widthIn(max = 520.dp).fillMaxWidth()
-                .background(y.bg1.copy(.95f), TechPlate(16f))
-                .border(1.dp, y.holo.copy(.55f), TechPlate(16f))
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 12.dp)
-        ) {
-            val title = when (view) { "goals" -> "OBJECTIFS 2027"; "week" -> "MA SEMAINE"; else -> "AUJOURD'HUI · ${Plan2027.DAYS[today.dayOfWeek.value - 1].uppercase()} ${today.dayOfMonth}" }
-            BasicText("◈ $title", style = YanisType.label.copy(color = y.holo, fontSize = 15.sp))
-            if (!s.started) Line("Dis « on prépare 2027 ».")
-            else when (view) {
-                "goals" -> s.goals.forEach { g ->
-                    Head(g.title.uppercase())
-                    if (g.why.isNotEmpty()) BasicText(g.why, style = YanisType.labelSm.copy(color = y.inkDim))
-                    g.steps.forEach { Line((if (it.done) "■ " else "□ ") + it.text) }
-                    Line("Avancement", "${g.percent} %", g.percent / 100f)
-                }
-                "week" -> {
-                    Plan2027.weekDates(today).forEachIndexed { i, d ->
-                        Head("${Plan2027.DAYS[i].uppercase()} ${d.dayOfMonth}${if (d == today) " · AUJOURD'HUI" else ""}")
-                        val blocks = s.blocksOf(i + 1)
-                        if (blocks.isEmpty()) BasicText("libre", style = YanisType.labelSm.copy(color = y.inkDim))
-                        else blocks.forEach { Line(it.title, it.time) }
-                    }
-                    val logs = Plan2027.weekDates(today).filter { it <= today }.map { s.log(it) }
-                    val (done, planned) = Plan2027.sport(s, today)
-                    Head("SEMAINE EN COURS")
-                    Line("Séances", "$done / $planned")
-                    Line("Eau, en moyenne", "${logs.sumOf { it.water } / logs.size} / ${Plan2027.WATER_GOAL}")
-                    Line("Pages lues", "${logs.sumOf { it.pages }}")
-                }
-                else -> {
-                    val log = s.log(today)
-                    val (done, planned) = Plan2027.sport(s, today)
-                    Line("Ma journée", "${log.percent} %", log.percent / 100f)
-                    Head("SUIVI")
-                    Line("Eau", "${log.water} / ${Plan2027.WATER_GOAL}", log.water.toFloat() / Plan2027.WATER_GOAL)
-                    Line("Lecture", "${log.pages} / ${Plan2027.PAGES_GOAL} p.", log.pages.toFloat() / Plan2027.PAGES_GOAL)
-                    Line("Sommeil", log.sleep.ifEmpty { "-" })
-                    Line("Préparer demain", if (log.prep) "■ fait" else "□")
-                    Line("Séances de la semaine", "$done / $planned")
-                    Head("PLAN DU JOUR")
-                    val blocks = s.blocksOf(today.dayOfWeek.value)
-                    if (blocks.isEmpty()) BasicText("libre", style = YanisType.labelSm.copy(color = y.inkDim))
-                    else blocks.forEach { Line(it.title, it.time) }
-                    Head("OBJECTIFS 2027")
-                    s.goals.forEach { Line(it.title, "${it.percent} %", it.percent / 100f) }
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            BasicText("DIS « FERME » POUR REVENIR", style = YanisType.labelSm.copy(color = y.inkDim, fontSize = 9.sp))
+    var web by remember { mutableStateOf<WebView?>(null) }
+    var ready by remember { mutableStateOf(false) }
+    BackHandler {
+        Plan2027Store.view.value = when {
+            view.startsWith("sub:") -> "goal:" + view.split(':')[1]
+            view == "map" -> null
+            else -> "map"
         }
+    }
+    LaunchedEffect(ready, s, view) {
+        val page = web ?: return@LaunchedEffect
+        if (!ready) return@LaunchedEffect
+        val data = withContext(Dispatchers.IO) {
+            val today = LocalDate.now()
+            val rdv = when {
+                view == "today" -> PhoneCalendar.upcoming(ctx, today, 1)
+                view.startsWith("week:") -> PhoneCalendar.upcoming(ctx, Plan2027Screen.monday(view, today), 7)
+                else -> emptyList()
+            }
+            Plan2027Screen.model(s, view, today, rdv).toString()
+        }
+        page.evaluateJavascript("render($data)", null)
+    }
+    Box(modifier.background(y.bg0)) {
+        AndroidView(factory = { x ->
+            WebView(x).apply {
+                settings.javaScriptEnabled = true
+                settings.blockNetworkLoads = true
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean = true
+                    override fun onPageFinished(v: WebView, url: String) { ready = true }
+                }
+                setBackgroundColor(android.graphics.Color.rgb(22, 22, 23))
+                addJavascriptInterface(Plan2027Bridge(x.applicationContext), "YanisPlan")
+                loadUrl("file:///android_asset/mon2027/index.html")
+                web = this
+            }
+        }, modifier = Modifier.fillMaxSize(), onRelease = { web = null; ready = false; it.destroy() })
     }
 }

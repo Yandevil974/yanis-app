@@ -12,7 +12,7 @@ import java.time.LocalDate
 import java.time.ZonedDateTime
 
 /**
- * Le point du soir de « Mon 2027 » : une notification (19 h par défaut, réglable à la voix).
+ * Le check du jour de « Mon 2027 » : une notification (17 h 30 par défaut, réglable à la voix).
  * YANIS ne parle que si elle est ouverte. Pendant une séance ou un appel, elle attend.
  */
 object Plan2027Reminder {
@@ -58,11 +58,10 @@ object Plan2027Reminder {
         val calling = (app.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.mode.let { it == AudioManager.MODE_IN_CALL || it == AudioManager.MODE_RINGTONE }
         val training = (com.yanis.arc.control.SportBridge.fetch(app) as? com.yanis.arc.control.SportBridge.Fetch.Ok)?.summary?.workoutActive == true
         if (calling || training) { later(app, 45); return }
-        val missing = Plan2027.missing(s.log(today))
         val sunday = today.dayOfWeek.value == 7
-        val text = if (monthly) "Bilan de la semaine et point du mois sur ton objectif." else if (!s.started) "Bilan de la semaine : tes idées à trier." else (if (sunday) "Bilan de la semaine Mon 2027. " else "Point du soir Mon 2027. ") +
-            if (missing.isEmpty()) "Tout est noté." else "Il manque : ${missing.joinToString(", ")}."
-        MorningBriefing.postVoice(app, CHANNEL, "Mon 2027 (point du soir)", NOTIF, REQ_OPEN, "YANIS — Mon 2027", text,
+        val text = if (monthly) "Bilan de la semaine et point du mois sur ton objectif." else if (!s.started) "Bilan de la semaine : tes idées à trier."
+            else (if (sunday) "Bilan de la semaine Mon 2027. " else "") + Plan2027.checkText(s, today)
+        MorningBriefing.postVoice(app, CHANNEL, "Mon 2027 (check du jour)", NOTIF, REQ_OPEN, "YANIS — Mon 2027", text,
             MorningBriefing.MARK_2027 + text, wake = false)
     }
 }

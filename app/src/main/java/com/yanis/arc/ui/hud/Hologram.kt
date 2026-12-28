@@ -163,15 +163,6 @@ fun IronHologram(
                 scaleY = idlePose.scaleY
                 translationY = idlePose.riseDp * density
             }
-            .pointerInput(Unit) {
-                detectTapGestures { p ->
-                    val nx = p.x / size.width
-                    val ny = p.y / size.height
-                    ZONES.filter { it.first == BodyZone.WAIST }.firstOrNull { (_, r) ->
-                        nx >= r.left && nx <= r.right && ny >= r.top && ny <= r.bottom
-                    }?.let { onZone(it.first) }
-                }
-            }
     ) {
         // ---- halo périphérique subtil (sans voile gris derrière l'armure noire) ----
         Canvas(Modifier.fillMaxSize()) {
@@ -292,25 +283,6 @@ fun IronHologram(
                     center = Offset(cx + rad*kotlin.math.cos(a).toFloat(),
                                     cy*0.95f + rad*0.55f*kotlin.math.sin(a).toFloat())
                 )
-            }
-
-            /* ---------- lignes d'annotation vers chaque zone ---------- */
-            ZONES.filter { it.first == BodyZone.WAIST }.forEach { (z, r) ->
-                val on = selected == z
-                val c = if (on) hot else y.accent.copy(alpha=.28f)
-                val toRight = (r.left+r.right)/2f > 0.5f
-                val ay = (r.top+r.bottom)/2f
-                val ax = (if (toRight) r.right else r.left)
-                val ex = if (toRight) 0.985f else 0.015f
-                val axPx = ax*W; val ayPx = ay*H
-                val exPx = ex*W
-                drawLine(c, Offset(axPx, ayPx), Offset(axPx + (if (toRight) W*0.04f else -W*0.04f), ayPx), if(on)u(1.4f) else u(0.9f))
-                drawLine(c, Offset(axPx + (if (toRight) W*0.04f else -W*0.04f), ayPx), Offset(exPx, ayPx), if(on)u(1.4f) else u(0.9f))
-                val bx = if (toRight) exPx-W*0.012f else exPx+W*0.012f
-                drawLine(c, Offset(exPx, ayPx-H*0.014f), Offset(exPx, ayPx+H*0.014f), if(on)u(1.6f) else u(1f))
-                drawLine(c, Offset(exPx, ayPx-H*0.014f), Offset(bx, ayPx-H*0.014f), if(on)u(1.6f) else u(1f))
-                drawLine(c, Offset(exPx, ayPx+H*0.014f), Offset(bx, ayPx+H*0.014f), if(on)u(1.6f) else u(1f))
-                if (on) drawCircle(hot, radius=u(2.6f), center=Offset(axPx, ayPx))
             }
         }
     }

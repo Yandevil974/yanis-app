@@ -34,6 +34,11 @@ import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.yanis.arc.R
+import com.yanis.arc.data.WeatherNow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
@@ -92,7 +97,7 @@ private val REACTORS = arrayOf(
  * [startNanos] : début de la conversation, pour ne pas rejouer l'ouverture en cours de route.
  */
 @Composable
-fun HoloIntro(look: HoloLook.Look, mode: Int, level: Float, startNanos: Long, endNanos: Long, onTap: () -> Unit, modifier: Modifier = Modifier, onFail: () -> Unit) {
+fun HoloIntro(look: HoloLook.Look, mode: Int, level: Float, startNanos: Long, endNanos: Long, onTap: () -> Unit, modifier: Modifier = Modifier, weather: WeatherNow? = null, onFail: () -> Unit) {
     val photo = ImageBitmap.imageResource(id = R.drawable.shield_bg)
     var t by remember(startNanos) { mutableFloatStateOf((System.nanoTime() - startNanos) / 1_000_000_000f) }
     LaunchedEffect(startNanos) { while (true) withFrameNanos { t = (System.nanoTime() - startNanos) / 1_000_000_000f } }
@@ -135,6 +140,8 @@ fun HoloIntro(look: HoloLook.Look, mode: Int, level: Float, startNanos: Long, en
         ) {
             val full = IntSize(size.width.toInt(), size.height.toInt())
             drawImage(photo, dstOffset = IntOffset.Zero, dstSize = full)
+            // la vraie météo couvre celle qui est peinte sur la photo
+            if (weather != null && weather.loaded) drawWeather(weather, k)
             for ((cx, cy, r, way) in REACTORS.map { Quad(it[0] * k, it[1] * k, it[2] * k, it[3]) }) {
                 val c = Offset(cx, cy)
                 clipPath(Path().apply { addOval(Rect(c, r)) }) {
@@ -187,6 +194,36 @@ fun HoloIntro(look: HoloLook.Look, mode: Int, level: Float, startNanos: Long, en
         }
         // La vue 3D ne prend pas les touchers : ce voile les garde pour le micro.
         Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { tap() }) })
+    }
+}
+
+/** En points de l'image 1024 x 576 : le cadre couvre la fausse météo (de 140,446 à 562,562). */
+private fun DrawScope.drawWeather(w: WeatherNow, k: Float) {
+    val top = Offset(140f * k, 446f * k)
+    val size = Size(424f * k, 118f * k)
+    drawRoundRect(Color(0xFF0A0D11), top, size, CornerRadius(8f * k))
+    drawRoundRect(Color(0xFF3A4048), top, size, CornerRadius(8f * k), style = Stroke(1.5f * k))
+    drawIntoCanvas { c ->
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        fun write(text: String, x: Float, y: Float, sizePx: Float, color: Int, max: Float) {
+            paint.textSize = sizePx * k
+            paint.color = color
+            paint.isFakeBoldText = sizePx > 18f
+            val n = paint.breakText(text, true, max * k, null)
+            c.nativeCanvas.drawText(text.take(n), x * k, y * k, paint)
+        }
+        val white = android.graphics.Color.WHITE
+        val orange = android.graphics.Color.rgb(255, 138, 30)
+        val grey = android.graphics.Color.rgb(176, 184, 192)
+        write("● " + w.city, 158f, 470f, 19f, white, 390f)
+        write("${w.tempC}°C", 158f, 514f, 36f, orange, 120f)
+        write(w.condition.replaceFirstChar { it.uppercase() }, 292f, 496f, 16f, white, 260f)
+        write("ressenti ${w.feelsC}° · humidité ${w.humidity} % · vent ${w.windKmh} km/h", 292f, 516f, 13f, grey, 260f)
+        w.forecast.take(3).forEachIndexed { i, d ->
+            val x = 158f + i * 134f
+            write(d.day, x, 540f, 14f, white, 120f)
+            write("${d.max}° / ${d.min}°", x, 556f, 14f, grey, 120f)
+        }
     }
 }
 

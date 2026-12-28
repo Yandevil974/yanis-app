@@ -1152,7 +1152,11 @@ private fun EdithHoloScreen(
         val live = assistant?.geminiLive == true || (opening && assistant != null)
         val atelier by com.yanis.arc.data.Atelier.project.collectAsState()
         val planView by com.yanis.arc.data.Plan2027Store.view.collectAsState()
-        LaunchedEffect(Unit) { com.yanis.arc.data.Plan2027Store.load(ctx) }
+        LaunchedEffect(Unit) {
+            com.yanis.arc.data.Plan2027Store.load(ctx)
+            // une mise à jour efface les alarmes : on réarme le check du jour
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { com.yanis.arc.briefing.Plan2027Reminder.schedule(ctx) } }
+        }
         if (!live && planView == null) Box(
             Modifier
                 .fillMaxWidth(if (compact) 0.94f else 0.55f)
@@ -1198,7 +1202,7 @@ private fun EdithHoloScreen(
                     modifier = heartArea
                 ) else com.yanis.arc.ui.hud.HoloIntro(
                     talkLook, com.yanis.arc.ui.hud.HoloLook.mode(assistant.state), assistant.level, holoClock.start, holoClock.end,
-                    onTap = { assistant.onMicTap() }, modifier = heartArea
+                    onTap = { assistant.onMicTap() }, modifier = heartArea, weather = weather
                 ) { holoFailed = true }
             }
             if (shownProject == null) com.yanis.arc.ui.hud.TaskPills(Modifier.align(Alignment.Center))

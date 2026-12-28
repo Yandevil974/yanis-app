@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 object Plan2027Store {
     private const val PREFS = "yanis_plan2027"
 
-    /** Panneau affiché : « today », « goals », « week », ou null. */
+    /** Écran affiché : « map », « goal:i », « sub:i:j », « today », « week:n », ou null. */
     val view = MutableStateFlow<String?>(null)
     /** Change à chaque écriture, pour que l'écran se redessine. */
     val state = MutableStateFlow(Plan2027.State())

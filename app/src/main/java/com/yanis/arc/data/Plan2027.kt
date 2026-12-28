@@ -10,28 +10,48 @@ import org.json.JSONObject
  */
 object Plan2027 {
     const val WATER_GOAL = 8
-    const val PAGES_GOAL = 20
+    const val MAX_GOALS = 6
+    const val MAX_STEPS = 8
+    /** Le check de chaque jour : 17 h 30, modifiable à la voix. */
+    const val DEFAULT_CHECK = 17 * 60 + 30
     val DAYS = listOf("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
 
-    data class Step(val text: String, val done: Boolean = false)
-    data class Goal(val title: String, val why: String = "", val steps: List<Step> = emptyList()) {
+    /** Un sous-objectif : ce qu'il contient ([actions]) et le rythme proposé. */
+    data class Step(val text: String, val done: Boolean = false, val actions: List<String> = emptyList(), val perWeek: Int = 1, val time: String = "18:00")
+    data class Goal(
+        val title: String, val why: String = "", val steps: List<Step> = emptyList(),
+        val planB: String = "", val due: String = "", val tips: List<String> = emptyList()
+    ) {
         val percent: Int get() = if (steps.isEmpty()) 0 else steps.count { it.done } * 100 / steps.size
     }
-    /** [day] : 1 = lundi … 7 = dimanche. [time] : « HH:mm ». */
-    data class Block(val day: Int, val time: String, val title: String)
-    data class Log(val water: Int = 0, val pages: Int = 0, val sleep: String = "", val prep: Boolean = false, val sport: Boolean = false) {
-        /** Eau, lecture et « préparer demain ». Le sommeil est noté, jamais jugé ; le sport se compte à la semaine. */
-        val percent: Int get() = ((minOf(water, WATER_GOAL) * 100 / WATER_GOAL) + (minOf(pages, PAGES_GOAL) * 100 / PAGES_GOAL) + if (prep) 100 else 0) / 3
+    /** [day] : 1 = lundi … 7 = dimanche. [time] : « HH:mm ». [date] vide : chaque semaine ; sinon ce jour-là seulement. */
+    data class Block(val day: Int, val time: String, val title: String, val date: String = "", val minutes: Int = 60)
+    data class Log(
+        val water: Int = 0, val sleep: String = "", val prep: Boolean = false, val sport: Boolean = false,
+        /** Bits : matin, midi, collation, soir. */
+        val meals: Int = 0, val move: Int = 0, val mood: Int = 0, val energy: Int = 0, val phone: Boolean = false,
+        /** Ce qui est coché dans la journée, sous la forme « HH:mm|titre ». */
+        val done: List<String> = emptyList()
+    ) {
+        val mealCount: Int get() = Integer.bitCount(meals and 15)
+        /** Eau, repas et « préparer demain ». Le sommeil est noté, jamais jugé ; le sport se compte à la semaine. */
+        val percent: Int get() = ((minOf(water, WATER_GOAL) * 100 / WATER_GOAL) + mealCount * 25 + if (prep) 100 else 0) / 3
+        val filled: Boolean get() = this != Log()
     }
     data class Note(val date: String, val text: String)
-    data class Reminder(val on: Boolean = true, val minutes: Int = 19 * 60, val days: Set<Int> = (1..7).toSet(), val skip: String = "")
+    data class Reminder(val on: Boolean = true, val minutes: Int = DEFAULT_CHECK, val days: Set<Int> = (1..7).toSet(), val skip: String = "")
     data class State(
         val goals: List<Goal> = emptyList(), val blocks: List<Block> = emptyList(), val logs: Map<String, Log> = emptyMap(),
-        val notes: List<Note> = emptyList(), val reminder: Reminder = Reminder(), val ideas: List<Note> = emptyList()
+        val notes: List<Note> = emptyList(), val reminder: Reminder = Reminder(), val ideas: List<Note> = emptyList(),
+        val color: String = "orange"
     ) {
         val started: Boolean get() = goals.isNotEmpty()
         fun log(date: LocalDate): Log = logs[date.toString()] ?: Log()
-        fun blocksOf(day: Int): List<Block> = blocks.filter { it.day == day }.sortedBy { it.time }
+        /** Les blocs qui reviennent chaque semaine ce jour-là. */
+        fun blocksOf(day: Int): List<Block> = blocks.filter { it.date.isEmpty() && it.day == day }.sortedBy { it.time }
+        /** Tout ce qui est prévu à cette date : blocs de la semaine et blocs de ce jour précis. */
+        fun blocksOn(date: LocalDate): List<Block> =
+            blocks.filter { if (it.date.isEmpty()) it.day == date.dayOfWeek.value else it.date == date.toString() }.sortedBy { it.time }
     }
 
     // ---- lecture de ce que dit la voix ----
@@ -69,16 +89,65 @@ object Plan2027 {
 
     // ---- changements ----
 
-    /** Objectifs donnés par la voix : [{"title","why","steps":[…]}]. Trois au plus. */
+    /** Objectifs donnés par la voix : [{"title","why","plan_b","due","tips":[…],"steps":[…]}]. */
     fun goals(json: String): List<Goal> {
         val a = runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
         return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { o ->
-            Goal(o.optString("title").trim().take(60), o.optString("why").trim().take(200), steps(o.optJSONArray("steps")))
-        }.filter { it.title.isNotEmpty() }.take(3)
+            Goal(o.optString("title").trim().take(60), o.optString("why").trim().take(200), steps(o.optJSONArray("steps")),
+                o.optString("plan_b").trim().take(200), o.optString("due").trim().take(30), texts(o.optJSONArray("tips"), 4, 100))
+        }.filter { it.title.isNotEmpty() }.take(MAX_GOALS)
     }
 
-    private fun steps(a: JSONArray?): List<Step> = a?.let { s -> (0 until s.length()).map { s.optString(it).trim().take(100) } }
-        .orEmpty().filter { it.isNotEmpty() }.take(6).map { Step(it) }
+    fun texts(a: JSONArray?, max: Int, length: Int): List<String> =
+        a?.let { s -> (0 until s.length()).map { s.optString(it).trim().take(length) } }.orEmpty().filter { it.isNotEmpty() }.take(max)
+
+    /** Un sous-objectif : un simple texte, ou {"text","actions":[…],"per_week":2,"time":"18h"}. */
+    fun step(value: Any?): Step? {
+        if (value is String) return value.trim().take(60).takeIf { it.isNotEmpty() }?.let { Step(it) }
+        val o = value as? JSONObject ?: return null
+        val text = o.optString("text").trim().take(60)
+        if (text.isEmpty()) return null
+        return Step(text, actions = texts(o.optJSONArray("actions"), 6, 90), perWeek = o.optInt("per_week", 1).coerceIn(1, 7),
+            time = minutes(o.optString("time"))?.let { clock(it) } ?: "18:00")
+    }
+
+    private fun steps(a: JSONArray?): List<Step> = a?.let { s -> (0 until s.length()).mapNotNull { step(s.opt(it)) } }.orEmpty().take(MAX_STEPS)
+
+    /** Jours proposés pour un rythme : 1 à 7 fois par semaine. */
+    fun spread(perWeek: Int): List<Int> = when (perWeek.coerceIn(1, 7)) {
+        1 -> listOf(1); 2 -> listOf(2, 5); 3 -> listOf(1, 3, 5); 4 -> listOf(1, 2, 4, 6)
+        else -> (1..perWeek.coerceIn(1, 7)).toList()
+    }
+
+    /** Met un sous-objectif dans la semaine, à son rythme. Remplace ses anciens créneaux. */
+    fun schedule(s: State, step: Step): State {
+        val kept = s.blocks.filterNot { it.date.isEmpty() && plain(it.title) == plain(step.text) }
+        return s.copy(blocks = (kept + spread(step.perWeek).map { Block(it, step.time, step.text) }).take(60))
+    }
+
+    /** Glisser un bloc dans le semainier : nouveau jour et nouvelle heure. */
+    fun move(s: State, index: Int, date: LocalDate, minutes: Int): State {
+        val b = s.blocks.getOrNull(index) ?: return s
+        val next = b.copy(day = date.dayOfWeek.value, time = clock(minutes.coerceIn(0, 24 * 60 - 1)), date = if (b.date.isEmpty()) "" else date.toString())
+        return s.copy(blocks = s.blocks.mapIndexed { i, old -> if (i == index) next else old })
+    }
+
+    fun key(time: String, title: String): String = "$time|$title"
+
+    fun toggle(s: State, date: LocalDate, key: String): State =
+        edit(s, date) { l -> l.copy(done = if (key in l.done) l.done - key else (l.done + key).takeLast(40)) }
+
+    /** Vrai si la semaine précédente a été largement manquée : le plan B est alors rappelé. */
+    fun missedWeek(s: State, today: LocalDate): Boolean {
+        val monday = weekDates(today).first()
+        val last = weekDates(monday.minusDays(7))
+        val planned = last.sumOf { s.blocksOn(it).size }
+        if (planned == 0 || s.logs.keys.none { it < monday.toString() }) return false
+        return last.sumOf { s.log(it).done.size } * 2 < planned && last.count { s.log(it).sport } < 2
+    }
+
+    /** Le pourquoi à rappeler aujourd'hui, un objectif à la fois. */
+    fun whyOf(s: State, today: LocalDate): Goal? = s.goals.filter { it.why.isNotEmpty() }.let { g -> if (g.isEmpty()) null else g[(today.toEpochDay() % g.size).toInt()] }
 
     /** Blocs donnés par la voix : [{"day":"lundi","time":"18h","title":"Sport"}]. Un bloc incomplet est ignoré. */
     fun blocks(json: String, today: LocalDate): List<Block> {
@@ -146,13 +215,25 @@ object Plan2027 {
     fun sport(s: State, today: LocalDate): Pair<Int, Int> =
         weekDates(today).count { s.log(it).sport } to s.blocks.count { plain(it.title).let { t -> "sport" in t || "seance" in t } }
 
-    /** Ce qui n'a pas encore été dit aujourd'hui : le rappel du soir ne demande que ça. */
+    /** Ce qui n'a pas encore été dit aujourd'hui. */
     fun missing(log: Log): List<String> = listOfNotNull(
-        "l'eau".takeIf { log.water == 0 }, "la lecture".takeIf { log.pages == 0 }, "le sommeil".takeIf { log.sleep.isEmpty() }
+        "l'eau".takeIf { log.water == 0 }, "les repas".takeIf { log.meals == 0 }, "le sommeil".takeIf { log.sleep.isEmpty() }
     )
 
-    fun reminderDue(s: State, today: LocalDate): Boolean = (s.started || today.dayOfWeek.value == 7 && s.ideas.isNotEmpty()) && s.reminder.on && today.dayOfWeek.value in s.reminder.days &&
-        s.reminder.skip != today.toString() && (today.dayOfWeek.value == 7 || missing(s.log(today)).isNotEmpty())
+    /** Le check se fait chaque jour choisi, même si une partie est déjà notée. */
+    fun reminderDue(s: State, today: LocalDate): Boolean = (s.started || today.dayOfWeek.value == 7 && s.ideas.isNotEmpty()) && s.reminder.on &&
+        today.dayOfWeek.value in s.reminder.days && s.reminder.skip != today.toString()
+
+    /** Le texte du check : ce qui manque, le pourquoi, et le plan B après une semaine manquée. */
+    fun checkText(s: State, today: LocalDate): String {
+        val missing = missing(s.log(today))
+        val why = whyOf(s, today)
+        val planB = if (missedWeek(s, today)) s.goals.firstOrNull { it.planB.isNotEmpty() } else null
+        return "Check Mon 2027 : viens compléter ta journée." +
+            (if (missing.isEmpty()) "" else " Il manque : ${missing.joinToString(", ")}.") +
+            (why?.let { " Rappel, ${it.title} : ${it.why}." } ?: "") +
+            (planB?.let { " Semaine dernière difficile, plan B : ${it.planB}." } ?: "")
+    }
 
     /** Résumé lu par la voix (et donné à Gemini au début de la conversation). */
     fun summary(s: State, today: LocalDate): String {
@@ -160,28 +241,37 @@ object Plan2027 {
         val log = s.log(today)
         val (done, planned) = sport(s, today)
         val goals = s.goals.joinToString(" ; ") { g ->
-            g.title + (if (g.why.isNotEmpty()) " (pourquoi : ${g.why})" else "") + ", ${g.percent} %" +
+            g.title + (if (g.due.isNotEmpty()) " (pour ${g.due})" else "") + (if (g.why.isNotEmpty()) " (pourquoi : ${g.why})" else "") +
+                (if (g.planB.isNotEmpty()) " (plan B : ${g.planB})" else "") + ", ${g.percent} %" +
                 (if (g.steps.isNotEmpty()) " [" + g.steps.joinToString(", ") { it.text + if (it.done) " : fait" else "" } + "]" else "")
         }
         val week = (1..7).joinToString(" ; ") { d -> DAYS[d - 1] + " : " + s.blocksOf(d).joinToString(", ") { "${it.time} ${it.title}" }.ifEmpty { "libre" } }
-        return "Objectifs : $goals. Semaine : $week. Aujourd'hui ($today) : ${log.water} verres sur $WATER_GOAL, ${log.pages} pages sur $PAGES_GOAL, " +
-            "sommeil ${log.sleep.ifEmpty { "non dit" }}, demain ${if (log.prep) "préparé" else "pas préparé"}, ${log.percent} %. " +
+        val dayList = s.blocksOn(today).joinToString(", ") { "${it.time} ${it.title}" + if (key(it.time, it.title) in log.done) " : fait" else "" }.ifEmpty { "rien" }
+        return "Objectifs : $goals. Semaine : $week. Aujourd'hui ($today) : prévu $dayList ; ${log.water} verres sur $WATER_GOAL, ${log.mealCount} repas sur 4, " +
+            "${log.move} minutes d'activité, sommeil ${log.sleep.ifEmpty { "non dit" }}, demain ${if (log.prep) "préparé" else "pas préparé"}. " +
             "Séances cette semaine : $done sur $planned."
     }
 
     fun history(s: State, today: LocalDate): String = (1L..14L).map { today.minusDays(it) }.filter { s.logs.containsKey(it.toString()) }
-        .joinToString(" ; ") { d -> s.log(d).let { "$d : ${it.water} verres, ${it.pages} pages${if (it.sport) ", séance faite" else ""}" } }
+        .joinToString(" ; ") { d -> s.log(d).let { "$d : ${it.water} verres, ${it.mealCount} repas${if (it.sport) ", séance faite" else ""}" } }
 
     // ---- JSON ----
 
     fun toJson(s: State): String = JSONObject()
+        .put("v", 2)
+        .put("color", s.color)
         .put("goals", JSONArray(s.goals.map { g ->
-            JSONObject().put("title", g.title).put("why", g.why)
-                .put("steps", JSONArray(g.steps.map { JSONObject().put("text", it.text).put("done", it.done) }))
+            JSONObject().put("title", g.title).put("why", g.why).put("plan_b", g.planB).put("due", g.due).put("tips", JSONArray(g.tips))
+                .put("steps", JSONArray(g.steps.map {
+                    JSONObject().put("text", it.text).put("done", it.done).put("actions", JSONArray(it.actions)).put("per_week", it.perWeek).put("time", it.time)
+                }))
         }))
-        .put("blocks", JSONArray(s.blocks.map { JSONObject().put("day", it.day).put("time", it.time).put("title", it.title) }))
+        .put("blocks", JSONArray(s.blocks.map { JSONObject().put("day", it.day).put("time", it.time).put("title", it.title).put("date", it.date).put("minutes", it.minutes) }))
         .put("logs", JSONObject().also { o ->
-            s.logs.forEach { (k, l) -> o.put(k, JSONObject().put("water", l.water).put("pages", l.pages).put("sleep", l.sleep).put("prep", l.prep).put("sport", l.sport)) }
+            s.logs.forEach { (k, l) ->
+                o.put(k, JSONObject().put("water", l.water).put("sleep", l.sleep).put("prep", l.prep).put("sport", l.sport).put("meals", l.meals)
+                    .put("move", l.move).put("mood", l.mood).put("energy", l.energy).put("phone", l.phone).put("done", JSONArray(l.done)))
+            }
         })
         .put("notes", JSONArray(s.notes.map { JSONObject().put("date", it.date).put("text", it.text) }))
         .put("ideas", JSONArray(s.ideas.map { JSONObject().put("date", it.date).put("text", it.text) }))
@@ -197,17 +287,22 @@ object Plan2027 {
         val r = o.optJSONObject("reminder")
         return State(
             goals = o.optJSONArray("goals").objects().map { g ->
-                Goal(g.optString("title"), g.optString("why"), g.optJSONArray("steps").objects().map { Step(it.optString("text"), it.optBoolean("done")) })
+                Goal(g.optString("title"), g.optString("why"), g.optJSONArray("steps").objects().map {
+                    Step(it.optString("text"), it.optBoolean("done"), texts(it.optJSONArray("actions"), 6, 90), it.optInt("per_week", 1), it.optString("time", "18:00"))
+                }, g.optString("plan_b"), g.optString("due"), texts(g.optJSONArray("tips"), 4, 100))
             },
-            blocks = o.optJSONArray("blocks").objects().map { Block(it.optInt("day"), it.optString("time"), it.optString("title")) },
+            blocks = o.optJSONArray("blocks").objects().map { Block(it.optInt("day"), it.optString("time"), it.optString("title"), it.optString("date"), it.optInt("minutes", 60)) },
             logs = logs?.keys()?.asSequence()?.map { it.toString() }?.toList().orEmpty().sorted().associateWith { k ->
                 val l = logs!!.optJSONObject(k) ?: JSONObject()
-                Log(l.optInt("water"), l.optInt("pages"), l.optString("sleep"), l.optBoolean("prep"), l.optBoolean("sport"))
+                Log(l.optInt("water"), l.optString("sleep"), l.optBoolean("prep"), l.optBoolean("sport"), l.optInt("meals"), l.optInt("move"),
+                    l.optInt("mood"), l.optInt("energy"), l.optBoolean("phone"), texts(l.optJSONArray("done"), 40, 120))
             },
             notes = o.optJSONArray("notes").objects().map { Note(it.optString("date"), it.optString("text")) },
             ideas = o.optJSONArray("ideas").objects().map { Note(it.optString("date"), it.optString("text")) },
+            color = o.optString("color").ifEmpty { "orange" },
+            // l'ancien horaire par défaut (19 h) devient 17 h 30, une seule fois
             reminder = if (r == null) Reminder() else Reminder(
-                r.optBoolean("on", true), r.optInt("minutes", 19 * 60),
+                r.optBoolean("on", true), r.optInt("minutes", DEFAULT_CHECK).let { if (!o.has("v") && it == 19 * 60) DEFAULT_CHECK else it },
                 r.optJSONArray("days")?.let { a -> (0 until a.length()).map { a.optInt(it) }.toSet() } ?: (1..7).toSet(), r.optString("skip")
             )
         )
