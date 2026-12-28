@@ -6,7 +6,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,6 +46,36 @@ object HoloIntroTime {
     fun fadeIn(t: Float) = ease(t / .6f)
     fun tilt(t: Float) = ease((t - TILT_START) / 1.2f)
     fun rise(t: Float) = ease((t - RISE_START) / 1.8f)
+
+    // Fermeture (u = secondes depuis la coupure) : l'hologramme rentre, la photo se redresse, puis l'accueil.
+    const val CLOSE_LENGTH = 3.1f
+    fun holoLeft(u: Float) = 1f - ease(u)
+    fun photoLeft(u: Float) = 1f - ease((u - 1f) / 1.2f)
+    fun screenLeft(u: Float) = 1f - ease((u - 2.3f) / .8f)
+}
+
+/** Repère le début et la fin d'une conversation, pour jouer l'ouverture une fois et la fermeture ensuite. */
+class HoloClock {
+    var start = 0L
+        private set
+    var end = 0L
+        private set
+    var id = 0
+        private set
+    private var wasLive = false
+
+    fun update(live: Boolean, now: Long) {
+        if (live == wasLive) return
+        wasLive = live
+        if (live) {
+            // coupure d'un instant : on ne rejoue pas l'ouverture
+            if (end == 0L || now - end > 700_000_000L) start = now
+            end = 0L
+        } else {
+            end = now
+            id++
+        }
+    }
 }
 
 private const val TILT_DEG = 70f
@@ -63,14 +92,23 @@ private val REACTORS = arrayOf(
  * [startNanos] : début de la conversation, pour ne pas rejouer l'ouverture en cours de route.
  */
 @Composable
-fun HoloIntro(look: HoloLook.Look, mode: Int, level: Float, startNanos: Long, onTap: () -> Unit, modifier: Modifier = Modifier, onFail: () -> Unit) {
+fun HoloIntro(look: HoloLook.Look, mode: Int, level: Float, startNanos: Long, endNanos: Long, onTap: () -> Unit, modifier: Modifier = Modifier, onFail: () -> Unit) {
     val photo = ImageBitmap.imageResource(id = R.drawable.shield_bg)
     var t by remember(startNanos) { mutableFloatStateOf((System.nanoTime() - startNanos) / 1_000_000_000f) }
     LaunchedEffect(startNanos) { while (true) withFrameNanos { t = (System.nanoTime() - startNanos) / 1_000_000_000f } }
     val risen by remember(startNanos) { androidx.compose.runtime.derivedStateOf { t >= HoloIntroTime.RISE_START } }
+    val closing = endNanos != 0L
+    // Lus seulement au moment de dessiner, pour ne pas recomposer l'écran à chaque image.
+    fun since() = (t - (endNanos - startNanos) / 1_000_000_000f).coerceAtLeast(0f)
+    fun tiltNow() = if (!closing) HoloIntroTime.tilt(t) else HoloIntroTime.tilt(t - since()) * HoloIntroTime.photoLeft(since())
+    fun riseNow() = if (!closing) HoloIntroTime.rise(t) else HoloIntroTime.rise(t - since()) * HoloIntroTime.holoLeft(since())
+    val tap by androidx.compose.runtime.rememberUpdatedState(if (closing) ({}) else onTap)
     val beamColor = when (mode) { 1 -> Color(0xFF36E6FF); 2 -> Color(0xFF9E7AFF); 3 -> Color(0xFFFFAD33); else -> Color(0xFF2E7DFF) }
 
-    BoxWithConstraints(modifier.background(Color.Black).pointerInput(Unit) { detectTapGestures(onTap = { onTap() }) }) {
+    BoxWithConstraints(
+        modifier.graphicsLayer { alpha = if (closing) HoloIntroTime.screenLeft(since()) else 1f }
+            .background(Color.Black).pointerInput(Unit) { detectTapGestures(onTap = { tap() }) }
+    ) {
         val width = constraints.maxWidth.toFloat()
         val height = constraints.maxHeight.toFloat()
         val photoW = min(width, height * 1.6f)
@@ -87,7 +125,7 @@ fun HoloIntro(look: HoloLook.Look, mode: Int, level: Float, startNanos: Long, on
             with(density) {
                 Modifier.align(Alignment.TopCenter).requiredSize(photoW.toDp(), photoH.toDp())
             }.graphicsLayer {
-                val tilt = HoloIntroTime.tilt(t)
+                val tilt = tiltNow()
                 val centerY = height / 2f + (flatY - height / 2f) * tilt
                 translationY = centerY - photoH / 2f
                 rotationX = TILT_DEG * tilt
@@ -110,46 +148,45 @@ fun HoloIntro(look: HoloLook.Look, mode: Int, level: Float, startNanos: Long, on
             }
         }
 
-        if (risen) {
-            val e = HoloIntroTime.rise(t)
-            // 2. Le rayon part du cercle et suit l'hologramme.
-            Canvas(Modifier.fillMaxSize()) {
-                val cx = size.width / 2f
-                val top = circleY - (circleY - holoH * .55f) * e
-                val foot = 45f * k
-                val head = holoW * .18f * (.2f + .8f * e)
-                drawPath(
-                    Path().apply { moveTo(cx - foot, circleY); lineTo(cx + foot, circleY); lineTo(cx + head, top); lineTo(cx - head, top); close() },
-                    Brush.verticalGradient(listOf(beamColor.copy(alpha = .08f), beamColor.copy(alpha = .7f)), startY = top, endY = circleY)
-                )
-                for (n in 0..2) {
-                    val g = (t * .8f + n / 3f) % 1f
-                    val rx = foot + 2f * foot * g * e
-                    val y = circleY - (circleY - top) * g
-                    drawOval(beamColor.copy(alpha = 1f - g), Offset(cx - rx, y - rx * .36f), Size(rx * 2f, rx * .72f), style = Stroke(3f * k))
-                }
-            }
-            // 3. L'hologramme grandit en sortant du cercle.
-            val guardian = look == HoloLook.Look.GUARDIAN
-            val anchor = if (guardian) .85f else .428f       // pieds du Gardien, centre du Noyau
-            Box(
-                with(density) {
-                    Modifier.align(Alignment.TopCenter).offset(y = 0.toDp()).requiredSize(holoW.toDp(), holoH.toDp())
-                }.graphicsLayer {
-                    val rise = HoloIntroTime.rise(t)
-                    val s = .1f + .9f * rise
-                    transformOrigin = TransformOrigin(.5f, anchor)
-                    scaleX = s
-                    scaleY = s
-                    translationY = (circleY - holoH * anchor) * (1f - rise)
-                    alpha = min(1f, rise * 3f)
-                }
-            ) {
-                Hologram3D(look, mode, level, Modifier.fillMaxSize(), cut = true, onFail = onFail)
+        // 2. Le rayon part du cercle et suit l'hologramme.
+        Canvas(Modifier.fillMaxSize()) {
+            val e = riseNow()
+            if (e <= 0f) return@Canvas
+            val cx = size.width / 2f
+            val top = circleY - (circleY - holoH * .55f) * e
+            val foot = 45f * k
+            val head = holoW * .18f * (.2f + .8f * e)
+            drawPath(
+                Path().apply { moveTo(cx - foot, circleY); lineTo(cx + foot, circleY); lineTo(cx + head, top); lineTo(cx - head, top); close() },
+                Brush.verticalGradient(listOf(beamColor.copy(alpha = .08f * e), beamColor.copy(alpha = .7f * e)), startY = top, endY = circleY)
+            )
+            for (n in 0..2) {
+                val g = (t * .8f + n / 3f) % 1f
+                val rx = foot + 2f * foot * g * e
+                val y = circleY - (circleY - top) * g
+                drawOval(beamColor.copy(alpha = (1f - g) * e), Offset(cx - rx, y - rx * .36f), Size(rx * 2f, rx * .72f), style = Stroke(3f * k))
             }
         }
+        // 3. L'hologramme grandit en sortant du cercle.
+        val anchor = if (look == HoloLook.Look.GUARDIAN) .85f else .428f       // pieds du Gardien, centre du Noyau
+        Box(
+            with(density) {
+                Modifier.align(Alignment.TopCenter).requiredSize(holoW.toDp(), holoH.toDp())
+            }.graphicsLayer {
+                val rise = riseNow()
+                val s = .1f + .9f * rise
+                transformOrigin = TransformOrigin(.5f, anchor)
+                scaleX = s
+                scaleY = s
+                translationY = (circleY - holoH * anchor) * (1f - rise)
+                // presque invisible plutôt qu'absent : la vue 3D se prépare avant de sortir
+                alpha = (rise * 3f).coerceIn(.004f, 1f)
+            }
+        ) {
+            Hologram3D(look, mode, level, Modifier.fillMaxSize(), cut = true, awake = risen, onFail = onFail)
+        }
         // La vue 3D ne prend pas les touchers : ce voile les garde pour le micro.
-        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { onTap() }) })
+        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { tap() }) })
     }
 }
 

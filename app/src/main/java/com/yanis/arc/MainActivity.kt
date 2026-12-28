@@ -1166,10 +1166,23 @@ private fun EdithHoloScreen(
                 selected = zone, onZone = onZone
             )
         }
-        if (live && assistant != null) {
+        val talkLook by com.yanis.arc.ui.hud.HoloLook.talk.collectAsState()
+        var holoFailed by remember(talkLook) { mutableStateOf(false) }
+        // Fin de conversation : l'hologramme reste quelques secondes à l'écran, le temps de se refermer.
+        val holoClock = remember { com.yanis.arc.ui.hud.HoloClock() }
+        holoClock.update(live, System.nanoTime())
+        var holoClosed by remember { mutableStateOf(0) }
+        val closing = !live && holoClock.id != holoClosed && !holoFailed && atelier?.shown != true &&
+            talkLook != com.yanis.arc.ui.hud.HoloLook.Look.CURRENT
+        LaunchedEffect(closing, holoClock.id) {
+            if (closing) {
+                kotlinx.coroutines.delay((com.yanis.arc.ui.hud.HoloIntroTime.CLOSE_LENGTH * 1000).toLong())
+                holoClosed = holoClock.id
+            } else if (!live) holoClosed = holoClock.id
+        }
+        if ((live || closing) && assistant != null) {
             // Projet affiché : le cœur (ou la maquette) laisse la place à la tâche en cours ; sinon, écran habituel.
             val shownProject = atelier?.takeIf { it.shown }
-            val introStart = remember { System.nanoTime() }
             val heartArea = when {
                 shownProject == null -> Modifier.fillMaxSize()
                 landscape -> Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(0.5f)
@@ -1178,17 +1191,15 @@ private fun EdithHoloScreen(
             if (shownProject != null) Box(Modifier.fillMaxSize().background(Color.Black))
             if (shownProject != null && shownProject.mock && shownProject.waiting) com.yanis.arc.ui.hud.ProjectMock(shownProject, heartArea)
             else {
-                val look by com.yanis.arc.ui.hud.HoloLook.talk.collectAsState()
-                var failed by remember(look) { mutableStateOf(false) }
-                if (look == com.yanis.arc.ui.hud.HoloLook.Look.CURRENT || failed) com.yanis.arc.ui.hud.ReactorVoiceHologram(
+                if (talkLook == com.yanis.arc.ui.hud.HoloLook.Look.CURRENT || holoFailed) com.yanis.arc.ui.hud.ReactorVoiceHologram(
                     speaking = assistant.state == com.yanis.arc.assistant.AssistantState.SPEAKING,
                     level = assistant.level,
                     onTap = { assistant.onMicTap() },
                     modifier = heartArea
                 ) else com.yanis.arc.ui.hud.HoloIntro(
-                    look, com.yanis.arc.ui.hud.HoloLook.mode(assistant.state), assistant.level, introStart,
+                    talkLook, com.yanis.arc.ui.hud.HoloLook.mode(assistant.state), assistant.level, holoClock.start, holoClock.end,
                     onTap = { assistant.onMicTap() }, modifier = heartArea
-                ) { failed = true }
+                ) { holoFailed = true }
             }
             if (shownProject == null) com.yanis.arc.ui.hud.TaskPills(Modifier.align(Alignment.Center))
             else com.yanis.arc.ui.hud.ProjectPanel(shownProject,
@@ -1200,16 +1211,16 @@ private fun EdithHoloScreen(
         }
 
         // Panneau MÉTÉO en bas à gauche
-        if (!compact && !live) Box(Modifier.align(Alignment.BottomStart).padding(start = if (landscape) 30.dp else 86.dp, bottom = 96.dp)) {
+        if (!compact && !live && !closing) Box(Modifier.align(Alignment.BottomStart).padding(start = if (landscape) 30.dp else 86.dp, bottom = 96.dp)) {
             WeatherPanel(weather)
         }
         // Mon 2027 centré, juste au-dessus du bouton YANIS
-        if (!live) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = if (compact) 170.dp else 130.dp)) {
+        if (!live && !closing) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = if (compact) 170.dp else 130.dp)) {
             com.yanis.arc.ui.hud.Plan2027Box()
         }
 
         // Panneau MUSIC en bas à droite
-        if (!compact && !live) Box(Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 96.dp)) {
+        if (!compact && !live && !closing) Box(Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 96.dp)) {
             MusicPanel(music)
         }
 

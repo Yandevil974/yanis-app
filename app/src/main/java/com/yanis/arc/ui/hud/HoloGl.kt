@@ -55,7 +55,7 @@ object HoloLook {
 }
 
 @Composable
-fun Hologram3D(look: HoloLook.Look, mode: Int, level: Float, modifier: Modifier = Modifier, cut: Boolean = false, onFail: () -> Unit) {
+fun Hologram3D(look: HoloLook.Look, mode: Int, level: Float, modifier: Modifier = Modifier, cut: Boolean = false, awake: Boolean = true, onFail: () -> Unit) {
     val ctx = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val view = remember(look, cut) { HoloGlView(ctx, look == HoloLook.Look.GUARDIAN, cut, onFail) }
@@ -64,7 +64,7 @@ fun Hologram3D(look: HoloLook.Look, mode: Int, level: Float, modifier: Modifier 
         owner.lifecycle.addObserver(watch)
         onDispose { owner.lifecycle.removeObserver(watch); view.shown = false }
     }
-    androidx.compose.runtime.key(view) { AndroidView(factory = { view }, modifier = modifier, update = { it.mode = mode; it.level = level }) }
+    androidx.compose.runtime.key(view) { AndroidView(factory = { view }, modifier = modifier, update = { it.mode = mode; it.level = level; it.awake = awake }) }
 }
 
 /** Dessin par la carte graphique, sur son propre fil : l'écran et la voix ne l'attendent jamais. */
@@ -72,6 +72,7 @@ private class HoloGlView(ctx: Context, private val guardian: Boolean, private va
     @Volatile var mode = 0
     @Volatile var level = 0f
     @Volatile var shown = true
+    @Volatile var awake = true
     @Volatile private var w = 0
     @Volatile private var h = 0
     @Volatile private var painter: Painter? = null
@@ -191,7 +192,7 @@ private class HoloGlView(ctx: Context, private val guardian: Boolean, private va
                 for (i in 0..2) color[i] += (COLORS[m][i] - color[i]) * k
                 for (i in 0..3) mix[i] += ((if (i == m) 1f else 0f) - mix[i]) * k
                 speed += (SPEEDS[m] - speed) * k; phase += dt * speed; time = (time + dt) % 1000f
-                lv += (level.coerceIn(0f, 1f) * REACT[m] - lv) * min(1f, dt * 14f); wake = min(1f, wake + dt / 2.4f)
+                lv += (level.coerceIn(0f, 1f) * REACT[m] - lv) * min(1f, dt * 14f); wake = if (awake) min(1f, wake + dt / 2.4f) else 0f
 
                 GLES20.glUseProgram(scene.id); into(full, vw, vh)
                 GLES20.glUniform2f(scene.u("uSize"), rw.toFloat(), rh.toFloat())
