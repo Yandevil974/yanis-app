@@ -1,5 +1,5 @@
 precision highp float;
-uniform vec2 uSize,uTilt; uniform float uTime,uPhase,uLevel,uWake; uniform vec4 uMode; uniform vec3 uColor;
+uniform vec2 uSize,uTilt; uniform float uTime,uPhase,uLevel,uWake,uCut; uniform vec4 uMode; uniform vec3 uColor;
 #define PI 3.14159265
 #define TAU 6.2831853
 float h1(float n){return fract(sin(n*12.9898)*43758.5453);}
@@ -34,11 +34,12 @@ void main(){
   vec3 T=mix(C*lum*1.45,W,smoothstep(.72,1.,lum)*.7);
   float force=(1.-uMode.x*.8-uMode.y*.8)*mix(.42,1.,smoothstep(.4,.8,P.b));
   vec3 col=mix(P,T,bleu*force*(.55+.45*m));
-  col+=C*neon*(.04+uLevel*.42)*(.4+.6*m);
+  col*=mix(1.,m,uCut); // découpe : sans le décor de la salle
+  col+=C*neon*(.04+uLevel*.42)*(.4+.6*m)*mix(1.,m,uCut);
   // éclairage du décor par l'hologramme
   float dist=length((px-vec2(432.,600.))/vec2(430.,560.));
   col*=mix(1.,.80+.32*uLevel+.12*sin(uTime*.7),1.-m);
-  col+=C*(1.-m)*exp(-dist*2.6)*(.04+.12*uLevel);
+  col+=C*(1.-m)*exp(-dist*2.6)*(.04+.12*uLevel)*(1.-uCut);
   // --- réveil : tracé filaire, puis la matière se remplit de bas en haut
   float front=mix(1010.,60.,smoothstep(.18,.95,uWake)),aEcrire=step(px.y,front)*m;
   vec3 plan=C*(M.b*1.15*smoothstep(.0,.35,uWake-(1.-px.y/1152.)*.25)+.035)+C*.10*step(.5,fract(px.y/6.));
@@ -54,11 +55,12 @@ void main(){
   vec2 em=(px-vec2(388.,496.))/vec2(46.,46.);float ee=exp(-dot(em,em)*1.1);
   float bat=pow(.5+.5*sin(uTime*(1.6+uMode.z*4.)),4.);
   col+=mix(C,W,.35)*ee*(lum*1.1+.12)*(.15*bat+uLevel*.95);
-  // --- visière : forme de la voix
+  // --- la voix : petits traits en face de la bouche
+  vec2 bo=px-vec2(429.,308.);float bm=smoothstep(50.,40.,abs(bo.x))*smoothstep(22.,17.,abs(bo.y));
+  float bi=floor(bo.x/6.),bh=1.8+17.*band(abs(bi)+.7)*smoothstep(8.,1.,abs(bi))*(uMode.y*.7+uMode.w);
+  float bar=step(abs(fract(bo.x/6.)-.5),.27)*smoothstep(bh+1.5,bh,abs(bo.y));
+  col+=mix(C,W,.55)*bar*bm*(uMode.y+uMode.w)*(.75+uLevel*.7);
   vec2 vi=px-vec2(432.,268.);float vm=smoothstep(74.,46.,abs(vi.x))*smoothstep(44.,30.,abs(vi.y));
-  float bi=floor(vi.x/6.),bh=2.2+34.*band(abs(bi)+.7)*smoothstep(13.,1.,abs(bi))*(uMode.y*.7+uMode.w);
-  float bar=step(abs(fract(vi.x/6.)-.5),.27)*smoothstep(bh+1.5,bh,abs(vi.y));
-  col+=mix(C,W,.35)*bar*vm*(uMode.y+uMode.w)*(.55+uLevel*.7);
   // réflexion : cercle qui cherche dans la visière
   float rv=length(vi),av=atan(vi.y,vi.x);
   col+=mix(C,W,.3)*uMode.z*vm*1.2*(smoothstep(2.6,.6,abs(rv-24.))*step(.35,fract(av/TAU*3.-uTime*.8))+smoothstep(2.,.5,abs(rv-14.))*step(.5,fract(av/TAU*2.+uTime*1.3)));
@@ -74,10 +76,10 @@ void main(){
       float v=code*smoothstep(haut*.5+1.,haut*.5,abs(ky))*.6+smoothstep(2.2,.5,abs(ky-17.))*.5+smoothstep(1.6,.4,abs(ky+17.))*.25;
       col+=mix(C,W,.2)*v*vis*pf*on*smoothstep(1.,.93,abs(ex))*smoothstep(.5,1.,uWake);}}
   // --- socle : couronne en rotation et onde
-  vec2 so=(px-vec2(430.,996.))/vec2(1.,.187);float sr=length(so),sa=atan(so.y,so.x),dv=1.-m*.85;
+  vec2 so=(px-vec2(430.,996.))/vec2(1.,.187);float sr=length(so),sa=atan(so.y,so.x),dv=(1.-m*.85)*(1.-uCut);
   col+=C*dv*(smoothstep(5.,1.,abs(sr-186.))*step(.3,fract(sa/TAU*5.+uPhase*.5))*.7+smoothstep(12.,9.,abs(sr-160.))*step(.5,fract(sa/TAU*56.-uPhase*1.5))*.45);
   float ph=fract(uTime*.5);col+=C*dv*smoothstep(16.,0.,abs(sr-60.-ph*330.))*(1.-ph)*(.25+uLevel*.6);
-  col+=mix(C,W,.5)*exp(-sr*sr/5200.)*(.04+uLevel*.22);
+  col+=mix(C,W,.5)*exp(-sr*sr/5200.)*(.04+uLevel*.22)*(1.-uCut);
   // --- faisceau et poussière lumineuse
   float hh=clamp((1000.-px.y)/900.,0.,1.),fa=smoothstep(330.,60.,abs(px.x-432.)-hh*70.)*step(px.y,1000.);
   col+=C*fa*(1.-hh)*(.03+.06*noise(vec2(px.x*.035,px.y*.006+uTime*.7)))*(1.+uLevel);
@@ -88,5 +90,5 @@ void main(){
   vec2 vg=gl_FragCoord.xy/uSize-.5;col*=1.-dot(vg,vg)*.55;
   // hors photo : fondu au noir
   col*=smoothstep(0.,.04,u0.y)*smoothstep(1.02,.94,u0.y)*smoothstep(-.01,.05,u0.x)*smoothstep(1.01,.95,u0.x);
-  gl_FragColor=vec4(col,1.);
+  gl_FragColor=vec4(col,mix(1.,m*smoothstep(0.,.25,uWake+.02),uCut));
 }

@@ -55,10 +55,10 @@ object HoloLook {
 }
 
 @Composable
-fun Hologram3D(look: HoloLook.Look, mode: Int, level: Float, modifier: Modifier = Modifier, onFail: () -> Unit) {
+fun Hologram3D(look: HoloLook.Look, mode: Int, level: Float, modifier: Modifier = Modifier, cut: Boolean = false, onFail: () -> Unit) {
     val ctx = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    val view = remember(look) { HoloGlView(ctx, look == HoloLook.Look.GUARDIAN, onFail) }
+    val view = remember(look, cut) { HoloGlView(ctx, look == HoloLook.Look.GUARDIAN, cut, onFail) }
     DisposableEffect(owner, view) {
         val watch = LifecycleEventObserver { _, _ -> view.shown = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
         owner.lifecycle.addObserver(watch)
@@ -68,7 +68,7 @@ fun Hologram3D(look: HoloLook.Look, mode: Int, level: Float, modifier: Modifier 
 }
 
 /** Dessin par la carte graphique, sur son propre fil : l'écran et la voix ne l'attendent jamais. */
-private class HoloGlView(ctx: Context, private val guardian: Boolean, private val onFail: () -> Unit) : TextureView(ctx), TextureView.SurfaceTextureListener {
+private class HoloGlView(ctx: Context, private val guardian: Boolean, private val cut: Boolean, private val onFail: () -> Unit) : TextureView(ctx), TextureView.SurfaceTextureListener {
     @Volatile var mode = 0
     @Volatile var level = 0f
     @Volatile var shown = true
@@ -76,7 +76,8 @@ private class HoloGlView(ctx: Context, private val guardian: Boolean, private va
     @Volatile private var h = 0
     @Volatile private var painter: Painter? = null
 
-    init { surfaceTextureListener = this; isOpaque = true }
+    // cut : hologramme seul, fond transparent, pour le poser sur la photo.
+    init { surfaceTextureListener = this; isOpaque = !cut }
 
     override fun onSurfaceTextureAvailable(s: SurfaceTexture, width: Int, height: Int) { w = width; h = height; painter = Painter(s).also { it.start() } }
     override fun onSurfaceTextureSizeChanged(s: SurfaceTexture, width: Int, height: Int) { w = width; h = height }
@@ -107,7 +108,7 @@ private class HoloGlView(ctx: Context, private val guardian: Boolean, private va
             display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
             val v = IntArray(2); check(EGL14.eglInitialize(display, v, 0, v, 1)) { "EGL" }
             val conf = arrayOfNulls<EGLConfig>(1); val n = IntArray(1)
-            check(EGL14.eglChooseConfig(display, intArrayOf(EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8,
+            check(EGL14.eglChooseConfig(display, intArrayOf(EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8,
                 EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT, EGL14.EGL_NONE), 0, conf, 0, 1, n, 0) && n[0] > 0) { "configuration" }
             context = EGL14.eglCreateContext(display, conf[0], EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE), 0)
             window = EGL14.eglCreateWindowSurface(display, conf[0], surface, intArrayOf(EGL14.EGL_NONE), 0)
@@ -198,6 +199,7 @@ private class HoloGlView(ctx: Context, private val guardian: Boolean, private va
                 GLES20.glUniform1f(scene.u("uTime"), time); GLES20.glUniform1f(scene.u("uPhase"), phase)
                 GLES20.glUniform1f(scene.u("uLevel"), lv); GLES20.glUniform1f(scene.u("uWake"), wake)
                 GLES20.glUniform4f(scene.u("uMode"), mix[0], mix[1], mix[2], mix[3]); GLES20.glUniform3f(scene.u("uColor"), color[0], color[1], color[2])
+                GLES20.glUniform1f(scene.u("uCut"), if (cut) 1f else 0f)
                 if (guardian) { bind(scene.u("uImg"), photo, 0); bind(scene.u("uMap"), maps, 1) }
                 draw()
                 GLES20.glUseProgram(blur.id)
@@ -207,7 +209,7 @@ private class HoloGlView(ctx: Context, private val guardian: Boolean, private va
                 }
                 pass(full, a!!, 1.4f, 0f, .5f); pass(a, b!!, 0f, 1.4f, 0f); pass(b, a, 2.8f, 0f, 0f); pass(a, b, 0f, 2.8f, 0f)
                 into(null, vw, vh); GLES20.glUseProgram(last.id); bind(last.u("uT"), full.tex, 0); bind(last.u("uB"), b.tex, 1)
-                GLES20.glUniform1f(last.u("uF"), if (guardian) .34f else .85f); draw()
+                GLES20.glUniform1f(last.u("uF"), if (guardian) .34f else .85f); GLES20.glUniform1f(last.u("uCut"), if (cut) 1f else 0f); draw()
                 EGLExt.eglPresentationTimeANDROID(display, window, System.nanoTime())
                 if (!EGL14.eglSwapBuffers(display, window)) { if (alive) error("affichage perdu"); return }
                 // Au repos, trente images par seconde suffisent et ménagent la batterie.

@@ -1,0 +1,156 @@
+package com.yanis.arc.ui.hud
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import com.yanis.arc.R
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
+
+/** Déroulé de l'ouverture (maquette validée le 28/12/2026), en secondes. */
+object HoloIntroTime {
+    const val TILT_START = 2.4f
+    const val RISE_START = 3.6f
+    private fun ease(v: Float): Float { val x = v.coerceIn(0f, 1f); return x * x * (3f - 2f * x) }
+    fun fadeIn(t: Float) = ease(t / .6f)
+    fun tilt(t: Float) = ease((t - TILT_START) / 1.2f)
+    fun rise(t: Float) = ease((t - RISE_START) / 1.8f)
+}
+
+private const val TILT_DEG = 70f
+private const val PHOTO_RATIO = 576f / 1024f
+// les 4 réacteurs de la photo : centre, rayon et sens, en points de l'image 1024 x 576
+private val REACTORS = arrayOf(
+    floatArrayOf(512f, 233f, 50f, 1f), floatArrayOf(857f, 183f, 88f, -1f),
+    floatArrayOf(418f, 370f, 34f, 1f), floatArrayOf(817f, 437f, 62f, -1f)
+)
+
+/**
+ * La photo apparaît avec ses 4 réacteurs qui tournent, se couche à plat, puis l'hologramme
+ * (Noyau ou Gardien) sort du cercle central. La voix n'attend pas l'animation.
+ * [startNanos] : début de la conversation, pour ne pas rejouer l'ouverture en cours de route.
+ */
+@Composable
+fun HoloIntro(look: HoloLook.Look, mode: Int, level: Float, startNanos: Long, onTap: () -> Unit, modifier: Modifier = Modifier, onFail: () -> Unit) {
+    val photo = ImageBitmap.imageResource(id = R.drawable.shield_bg)
+    var t by remember(startNanos) { mutableFloatStateOf((System.nanoTime() - startNanos) / 1_000_000_000f) }
+    LaunchedEffect(startNanos) { while (true) withFrameNanos { t = (System.nanoTime() - startNanos) / 1_000_000_000f } }
+    val risen by remember(startNanos) { androidx.compose.runtime.derivedStateOf { t >= HoloIntroTime.RISE_START } }
+    val beamColor = when (mode) { 1 -> Color(0xFF36E6FF); 2 -> Color(0xFF9E7AFF); 3 -> Color(0xFFFFAD33); else -> Color(0xFF2E7DFF) }
+
+    BoxWithConstraints(modifier.background(Color.Black).pointerInput(Unit) { detectTapGestures(onTap = { onTap() }) }) {
+        val width = constraints.maxWidth.toFloat()
+        val height = constraints.maxHeight.toFloat()
+        val photoW = min(width, height * 1.6f)
+        val photoH = photoW * PHOTO_RATIO
+        val k = photoW / 1024f
+        val circleY = height * .72f                       // là où naît l'hologramme
+        val flatY = circleY + 55f * k * cos(Math.toRadians(TILT_DEG.toDouble())).toFloat()
+        val holoH = circleY / .85f
+        val holoW = min(width, holoH * .75f)
+        val density = androidx.compose.ui.platform.LocalDensity.current
+
+        // 1. La photo et ses réacteurs, qui bascule à l'horizontale.
+        Canvas(
+            with(density) {
+                Modifier.align(Alignment.TopCenter).requiredSize(photoW.toDp(), photoH.toDp())
+            }.graphicsLayer {
+                val tilt = HoloIntroTime.tilt(t)
+                val centerY = height / 2f + (flatY - height / 2f) * tilt
+                translationY = centerY - photoH / 2f
+                rotationX = TILT_DEG * tilt
+                cameraDistance = 16f * density.density
+                alpha = HoloIntroTime.fadeIn(t)
+            }
+        ) {
+            val full = IntSize(size.width.toInt(), size.height.toInt())
+            drawImage(photo, dstOffset = IntOffset.Zero, dstSize = full)
+            for ((cx, cy, r, way) in REACTORS.map { Quad(it[0] * k, it[1] * k, it[2] * k, it[3]) }) {
+                val c = Offset(cx, cy)
+                clipPath(Path().apply { addOval(Rect(c, r)) }) {
+                    rotate(way * t * 400f, c) { drawImage(photo, dstOffset = IntOffset.Zero, dstSize = full) }
+                }
+                for (n in 0..2) rotate(way * t * 515f + n * 120f, c) {
+                    drawArc(Color(0xFF6FE6FF), 0f, 52f, false, c - Offset(r, r), Size(r * 2f, r * 2f), style = Stroke(4f * k, cap = StrokeCap.Round))
+                }
+                val glow = r * (.45f + .12f * sin(t * 11f))
+                drawCircle(Brush.radialGradient(listOf(Color(0xD9BEF5FF), Color.Transparent), c, glow), glow, c)
+            }
+        }
+
+        if (risen) {
+            val e = HoloIntroTime.rise(t)
+            // 2. Le rayon part du cercle et suit l'hologramme.
+            Canvas(Modifier.fillMaxSize()) {
+                val cx = size.width / 2f
+                val top = circleY - (circleY - holoH * .55f) * e
+                val foot = 45f * k
+                val head = holoW * .18f * (.2f + .8f * e)
+                drawPath(
+                    Path().apply { moveTo(cx - foot, circleY); lineTo(cx + foot, circleY); lineTo(cx + head, top); lineTo(cx - head, top); close() },
+                    Brush.verticalGradient(listOf(beamColor.copy(alpha = .08f), beamColor.copy(alpha = .7f)), startY = top, endY = circleY)
+                )
+                for (n in 0..2) {
+                    val g = (t * .8f + n / 3f) % 1f
+                    val rx = foot + 2f * foot * g * e
+                    val y = circleY - (circleY - top) * g
+                    drawOval(beamColor.copy(alpha = 1f - g), Offset(cx - rx, y - rx * .36f), Size(rx * 2f, rx * .72f), style = Stroke(3f * k))
+                }
+            }
+            // 3. L'hologramme grandit en sortant du cercle.
+            val guardian = look == HoloLook.Look.GUARDIAN
+            val anchor = if (guardian) .85f else .428f       // pieds du Gardien, centre du Noyau
+            Box(
+                with(density) {
+                    Modifier.align(Alignment.TopCenter).offset(y = 0.toDp()).requiredSize(holoW.toDp(), holoH.toDp())
+                }.graphicsLayer {
+                    val rise = HoloIntroTime.rise(t)
+                    val s = .1f + .9f * rise
+                    transformOrigin = TransformOrigin(.5f, anchor)
+                    scaleX = s
+                    scaleY = s
+                    translationY = (circleY - holoH * anchor) * (1f - rise)
+                    alpha = min(1f, rise * 3f)
+                }
+            ) {
+                Hologram3D(look, mode, level, Modifier.fillMaxSize(), cut = true, onFail = onFail)
+            }
+        }
+        // La vue 3D ne prend pas les touchers : ce voile les garde pour le micro.
+        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { onTap() }) })
+    }
+}
+
+private data class Quad(val x: Float, val y: Float, val r: Float, val way: Float)

@@ -1,5 +1,5 @@
 precision highp float;
-uniform vec2 uSize,uTilt; uniform float uTime,uPhase,uLevel,uWake; uniform vec4 uMode; uniform vec3 uColor;
+uniform vec2 uSize,uTilt; uniform float uTime,uPhase,uLevel,uWake,uCut; uniform vec4 uMode; uniform vec3 uColor;
 #define PI 3.14159265
 #define TAU 6.2831853
 float h1(float n){return fract(sin(n*12.9898)*43758.5453);}
@@ -108,7 +108,8 @@ void main(){
   float rad=.885;col+=C*step(cx,.20)*smoothstep(rad-.004,rad,r)*smoothstep(rad+am+.004,rad+am,r)*(.30+uLevel*.9);
   col+=C*line(abs(r-.868),.0009)*.32*step(.08,abs(fract(a/TAU*4.+.125)-.5));
 
-  // --- socle projecteur
+  // --- socle projecteur (absent quand le noyau sort du cercle de la photo)
+  if(uCut<.5){
   float by=-.98;vec2 e=vec2(p.x,(p.y-by)*4.4);float br=length(e),ba=atan(e.y,e.x);
   for(int i=0;i<4;i++){float fi=float(i),rb=.17+fi*.105,sg=step(.12+.1*fi,fract(ba/TAU*(3.+fi)+uPhase*(.2+.1*fi)*(mod(fi,2.)<.5?1.:-1.)));
     col+=mix(C,W,.2)*line(abs(br-rb),.0045)*(.42-.05*fi)*sg;}
@@ -123,9 +124,10 @@ void main(){
   for(int l=0;l<2;l++){float fl=float(l);vec2 g=vec2(p.x*(16.+fl*9.),p.y*(5.+fl*3.)-uTime*(.7+fl*.5));vec2 gi=floor(g);
     float rn=h2(gi+fl*31.);vec2 gf=(fract(g)-vec2(.2+.6*h1(rn*91.),.5))*vec2(1.,1.4);
     col+=mix(C,W,.4)*step(.80,rn)*exp(-dot(gf,gf)*60.)*in1*(1.-hh*.8)*1.1;}
+  }
   // --- finition
   col*=.90+.10*sin(gl_FragCoord.y*1.5-uTime*6.);
   col*=mix(.15,1.,wk);
   float edge=smoothstep(asp,asp*.72,abs(p.y));col*=mix(.4,1.,edge);
-  gl_FragColor=vec4(col,1.);
+  gl_FragColor=vec4(col,1.-uCut);
 }

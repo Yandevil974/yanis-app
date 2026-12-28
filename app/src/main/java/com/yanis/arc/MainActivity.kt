@@ -1169,6 +1169,7 @@ private fun EdithHoloScreen(
         if (live && assistant != null) {
             // Projet affiché : le cœur (ou la maquette) laisse la place à la tâche en cours ; sinon, écran habituel.
             val shownProject = atelier?.takeIf { it.shown }
+            val introStart = remember { System.nanoTime() }
             val heartArea = when {
                 shownProject == null -> Modifier.fillMaxSize()
                 landscape -> Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(0.5f)
@@ -1184,9 +1185,10 @@ private fun EdithHoloScreen(
                     level = assistant.level,
                     onTap = { assistant.onMicTap() },
                     modifier = heartArea
-                ) else Box(heartArea.background(Color.Black).pointerInput(Unit) { detectTapGestures(onTap = { assistant.onMicTap() }) }) {
-                    com.yanis.arc.ui.hud.Hologram3D(look, com.yanis.arc.ui.hud.HoloLook.mode(assistant.state), assistant.level, Modifier.fillMaxSize()) { failed = true }
-                }
+                ) else com.yanis.arc.ui.hud.HoloIntro(
+                    look, com.yanis.arc.ui.hud.HoloLook.mode(assistant.state), assistant.level, introStart,
+                    onTap = { assistant.onMicTap() }, modifier = heartArea
+                ) { failed = true }
             }
             if (shownProject == null) com.yanis.arc.ui.hud.TaskPills(Modifier.align(Alignment.Center))
             else com.yanis.arc.ui.hud.ProjectPanel(shownProject,
