@@ -89,7 +89,7 @@ class GeminiLiveAudio(
     /** Usage unique : ne démarrer qu'après permission et confirmation setupComplete. */
     @Suppress("MissingPermission")
     @Synchronized
-    @Synchronized fun start(): Boolean {
+    fun start(): Boolean {
         check(started.compareAndSet(false, true)) { "Session audio déjà démarrée" }
         if (communicationAudio && (audioManager == null || audioManager.mode != AudioManager.MODE_NORMAL)) {
             onError("Mode communication indisponible : termine l'appel ou l'autre session audio, puis réessaie.")
@@ -367,7 +367,7 @@ class GeminiLiveAudio(
     }
 
     @Synchronized
-    @Synchronized fun stop() {
+    fun stop() {
         running.set(false)
         synchronized(outputLock) {
             generation++
