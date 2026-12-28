@@ -41,7 +41,7 @@ object Plan2027Reminder {
         val s = Plan2027Store.load(app)
         val pi = intent(app, REQ_ALARM, false)
         (app.getSystemService(Context.ALARM_SERVICE) as? AlarmManager)?.cancel(pi)
-        if ((s.started || s.ideas.isNotEmpty()) && s.reminder.on) arm(app, SportReminder.nextTrigger(ZonedDateTime.now(), s.reminder.minutes).toInstant().toEpochMilli(), pi)
+        if ((s.started || s.ideas.isNotEmpty() || com.yanis.arc.control.SportBridge.isInstalled(app)) && s.reminder.on) arm(app, SportReminder.nextTrigger(ZonedDateTime.now(), s.reminder.minutes).toInstant().toEpochMilli(), pi)
     }
 
     /** « Dans 30 minutes ». */
@@ -53,13 +53,14 @@ object Plan2027Reminder {
         runCatching { Plan2027Store.syncSport(app) }
         val s = Plan2027Store.load(app)
         val today = LocalDate.now()
-        if (!asked && !Plan2027.reminderDue(s, today)) return
+        val monthly = com.yanis.arc.data.MonthPoint.due(today) && s.reminder.on && com.yanis.arc.control.SportBridge.isInstalled(app)
+        if (!asked && !monthly && !Plan2027.reminderDue(s, today)) return
         val calling = (app.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.mode.let { it == AudioManager.MODE_IN_CALL || it == AudioManager.MODE_RINGTONE }
         val training = (com.yanis.arc.control.SportBridge.fetch(app) as? com.yanis.arc.control.SportBridge.Fetch.Ok)?.summary?.workoutActive == true
         if (calling || training) { later(app, 45); return }
         val missing = Plan2027.missing(s.log(today))
         val sunday = today.dayOfWeek.value == 7
-        val text = if (!s.started) "Bilan de la semaine : tes idées à trier." else (if (sunday) "Bilan de la semaine Mon 2027. " else "Point du soir Mon 2027. ") +
+        val text = if (monthly) "Bilan de la semaine et point du mois sur ton objectif." else if (!s.started) "Bilan de la semaine : tes idées à trier." else (if (sunday) "Bilan de la semaine Mon 2027. " else "Point du soir Mon 2027. ") +
             if (missing.isEmpty()) "Tout est noté." else "Il manque : ${missing.joinToString(", ")}."
         MorningBriefing.postVoice(app, CHANNEL, "Mon 2027 (point du soir)", NOTIF, REQ_OPEN, "YANIS — Mon 2027", text,
             MorningBriefing.MARK_2027 + text, wake = false)
