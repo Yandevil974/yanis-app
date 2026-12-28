@@ -71,6 +71,8 @@ object SportCoach {
         val muscles = report.optJSONArray("muscles").objects()
         val picked = muscles.firstOrNull { m -> val n = norm(m.txt("name")); n.isNotEmpty() && (n in w || n.trimEnd('s') in w) } ?: muscles.firstOrNull { alias(w) == it.txt("key") }
         val text = when {
+            "debrief" in w -> report.txt("debrief").ifEmpty { "Pas de débriefing : aucune séance terminée aujourd'hui, ou Fitness est plus ancienne que la version 1.41." }
+            Regex("projection|a ce rythme").containsMatchIn(w) -> report.txt("projection").ifEmpty { "Fitness ne m'a pas transmis de projection. Il faut sa version 1.41." }
             Regex("carnet|sais (de|sur) (moi|lui)|retenu").containsMatchIn(w) -> report.optJSONArray("notebook").texts().let { if (it.isEmpty()) "Le carnet de coach est vide." else "Carnet de coach : ${it.joinToString(" ; ")}." }
             Regex("en cours|maintenant|la suite|prochain exercice").containsMatchIn(w) && report.optJSONObject("live") != null -> session(report)
             Regex("anticip|remarque|conseil|quoi de neuf|coach").containsMatchIn(w) && w.length < 40 && report.optJSONArray("insights").objects().isNotEmpty() -> insights(report)

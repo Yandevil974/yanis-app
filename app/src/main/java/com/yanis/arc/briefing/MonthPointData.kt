@@ -26,6 +26,6 @@ object MonthPointData {
             if (prefs.getString("month", null).let { it != null && it != month }) edit.putString("before", JSONObject(map("now") as Map<*, *>).toString())
             edit.putString("month", month).putString("now", JSONObject(now as Map<*, *>).toString()).apply()
         }
-        return goal.text + " " + say("progres").text + " " + say("1rm").text + " " + MonthPoint.compare(map("before"), now)
+        return goal.text + " " + say("progres").text + " " + say("1rm").text + " " + MonthPoint.compare(map("before"), now) + " " + report.optString("projection")
     }
 }

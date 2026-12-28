@@ -541,6 +541,7 @@ class GeminiLiveSession(
     }
 
     private fun closeResources() {
+        runCatching { tools?.sessionClosed() }
         flushTurn()
         generation++ // ignore les callbacks d'une session arrêtée
         cancelLaunch()

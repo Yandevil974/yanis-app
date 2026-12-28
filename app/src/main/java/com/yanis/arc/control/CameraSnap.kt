@@ -103,7 +103,7 @@ object CameraSnap {
         return shot.get()
     }
 
-    private fun toJpeg(image: Image, rotation: Int): ByteArray {
+    internal fun toJpeg(image: Image, rotation: Int): ByteArray {
         val width = image.width
         val height = image.height
         val nv21 = ByteArray(width * height * 3 / 2)
