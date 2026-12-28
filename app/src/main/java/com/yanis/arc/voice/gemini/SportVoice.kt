@@ -27,10 +27,9 @@ class SportVoice {
             Step(it.optString("name"), it.optString("instruction"), it.optInt("seconds"), it.optLong("endsAt"))
         }
         if (id != drill) { drill = id; at = -1 }
-        // Fitness retiré de l'écran ne dit plus rien de neuf : la liste connue reste valable jusqu'à sa fin.
-        if (list.isNotEmpty() || (at >= 0 && steps.isNotEmpty() && now < steps.last().endsAt - 1_500L)) {
-            if (list.isNotEmpty()) { steps = list; title = drillJson!!.optString("title").ifEmpty { "Échauffement" } }
-        }
+        // Liste partie avant sa fin : arrêtée ou mise en pause dans Fitness.
+        if (list.isNotEmpty()) { steps = list; title = drillJson!!.optString("title").ifEmpty { "Échauffement" } }
+        else if (steps.isNotEmpty() && now < steps.last().endsAt - 1_500L) { steps = emptyList(); at = -1 }
     }
 
     /** Arrêt voulu (pause, « passe ») : on oublie le déroulé. */

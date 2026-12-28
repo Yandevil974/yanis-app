@@ -116,10 +116,12 @@ class SportPresenceTest {
         val v = SportVoice(); v.update(0L, "", d, t)
         assertTrue(v.due(t + 1_000)!!.contains("Vélo"))
         assertNull(v.due(t + 2_000))
-        v.update(0L, "", null, t + 30_000) // Fitness en arrière-plan : on continue
+        v.update(0L, "", d, t + 30_000) // même déroulé relu : on continue
         assertTrue(v.due(t + 61_000)!!.let { "on passe au suivant" in it && "Cercles" in it })
         assertTrue(v.due(t + 91_000)!!.contains("terminé"))
         assertNull(v.due(t + 92_000))
+        val stopped = SportVoice(); stopped.update(0L, "", d, t); stopped.due(t + 1_000); stopped.update(0L, "", null, t + 10_000)
+        assertNull("arrêté dans Fitness", stopped.due(t + 61_000))
     }
     @Test fun uneQuestionNEstPasUneSerie() {
         for (q in listOf("combien de répétitions je dois faire ?", "combien de séries", "quelle charge ?")) assertTrue(q, SportVoice.isQuestion(q))

@@ -436,11 +436,13 @@ GeminiTools.HANDISPORT_RECORD -> {
         val bridge = com.yanis.arc.control.SportBridge
         if (!bridge.isInstalled(context)) return null
         val report = bridge.coach(context, 1_500L)?.takeIf { it.optString("date") == bridge.todayKey() }
+        // Fitness n'a pas répondu à temps : on garde ce qu'on sait, les annonces continuent.
+        if (report == null && sportSpeech.running) return null
         val live = SportPresence.live(report)
         val drill = report?.optJSONObject("drill")
         yanisVoice = report?.optBoolean("yanisVoice") == true
         restUntil = live?.takeIf { it.clock }?.restUntil ?: 0L
-        sportSpeech.update(restUntil, live?.let { if (it.finished) "" else "${it.exercise}, série ${it.set} sur ${it.sets}." }.orEmpty(), drill, System.currentTimeMillis())
+        if (report != null) sportSpeech.update(restUntil, live?.let { if (it.finished) "" else "${it.exercise}, série ${it.set} sur ${it.sets}." }.orEmpty(), drill, System.currentTimeMillis())
         sportLive = live != null || drill != null || sportSpeech.running
         if (live == null) {
             if (sportLive && System.currentTimeMillis() - presenceAt > 20_000L) { presenceAt = System.currentTimeMillis(); bridge.presence(context) }
