@@ -155,4 +155,13 @@ class SportPresenceTest {
         v.resume()
         assertTrue(v.due(t + 20_000)!!.contains("Je suis de retour. Exercice en cours : Mollets."))
     }
+
+    @Test fun nouvelleConversation_laSeanceEnCoursEstRappelee() {
+        val p = SportPresence()
+        val live = SportPresence.Live("w", 2, 0, "Leg curl", "", 3, 4, 35.0, "", "8", 0L, false, false, false, "", null, null, 0, 0L, "", "Jambes")
+        p.step(live, t, 0L, "calme"); p.resume(t + 1_000)
+        val said = p.step(live, t + 2_000, 0L, "calme")!!
+        assertTrue(said, said.contains("Leg curl, série 3 sur 4"))
+        assertNull(p.step(live, t + 5_000, 0L, "calme"))
+    }
 }

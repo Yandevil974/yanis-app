@@ -434,7 +434,13 @@ GeminiTools.HANDISPORT_RECORD -> {
     private val sinceLock = Any()
     private val fitnessHere by lazy { com.yanis.arc.control.SportBridge.isInstalled(context) }
     override fun sportWatch(): Boolean = fitnessHere
-    override fun sportResume() { presence.resume(); sportSpeech.resume() }
+    override fun sportResume() {
+        presence.resume(System.currentTimeMillis()); sportSpeech.resume()
+        // Une série lue mais pas encore validée : elle est reproposée, pas oubliée.
+        confirmation.summary()?.takeIf { sportAsk }?.let {
+            sportSay = "[SYSTÈME] La conversation reprend pendant la séance. Dis exactement : « Je suis de retour. $it. Je valide ? » puis attends son oui."
+        }
+    }
     override fun sportMark(): String? = sportSay?.also { sportSay = null } ?: if (yanisVoice) sportSpeech.due(System.currentTimeMillis()) else null
     override fun sportMarkIn(): Long? = if (sportSay != null) 0L else if (yanisVoice) sportSpeech.nextIn(System.currentTimeMillis()) else null
     /** Une validation de série restée sans réponse : un seul rappel. */

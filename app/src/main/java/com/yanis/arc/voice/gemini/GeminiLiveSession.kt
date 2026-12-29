@@ -122,6 +122,8 @@ class GeminiLiveSession(
             idle.reset(android.os.SystemClock.elapsedRealtime())
             VoiceJournal.note(VoiceJournal.Kind.START, model)
             resumeHandle = null; extras = true; extrasRetried = false; reconnects = 0
+            // Nouvelle conversation, quelle qu'ait été la coupure : une séance en cours est rappelée.
+            tools?.sportResume()
             startInternal(apiKey, model, voice, true, smoothPlayback, reduceFalseInterruptions, communicationAudio, noiseFilter)
         }
 
