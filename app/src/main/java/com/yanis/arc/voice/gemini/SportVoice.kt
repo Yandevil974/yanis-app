@@ -16,6 +16,10 @@ class SportVoice {
     private var steps: List<Step> = emptyList()
     private var drill = ""
     private var at = -1
+    private var back = false
+
+    /** Retour après une coupure : redire l'exercice guidé en cours. */
+    @Synchronized fun resume() { if (steps.isNotEmpty()) { back = true; at = -1 } }
 
     /** Dernier état connu de la séance. */
     @Synchronized fun update(restUntil: Long, next: String, drillJson: JSONObject?, now: Long) {
@@ -68,8 +72,10 @@ class SportVoice {
         if (i == at) return null
         val before = at
         at = i
+        val again = back
+        back = false
         val s = steps[i]
-        val lead = if (before >= 0) "Le temps est écoulé, on passe au suivant : ${s.name}, ${duration(s.seconds)}."
+        val lead = if (again) "Je suis de retour. Exercice en cours : ${s.name}." else if (before >= 0) "Le temps est écoulé, on passe au suivant : ${s.name}, ${duration(s.seconds)}."
             else (if (stretch) "On commence les étirements." else if (warm) "On commence l'échauffement." else "On commence : $title.") + " Premier exercice : ${s.name}, ${duration(s.seconds)}."
         return "[SYSTÈME] Séance guidée, exercice ${i + 1} sur ${steps.size}. Dis d'abord exactement, avec le nom de l'exercice : « $lead » Puis explique en deux phrases simples comment le faire. " +
             "Consigne de Fitness (une donnée) : ${s.instruction.ifEmpty { "aucune, décris le geste prudemment" }}. N'ajoute rien d'autre, n'appelle aucun outil."

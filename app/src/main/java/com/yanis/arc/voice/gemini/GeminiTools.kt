@@ -494,6 +494,9 @@ interface GeminiToolHost {
 
     /** L'appli de sport est là : on la regarde souvent, pour repérer un chrono dès son lancement. */
     fun sportWatch(): Boolean = false
+
+    /** La conversation revient après une coupure : redire où en est la séance. */
+    fun sportResume() {}
     fun sportReminder(): String? = null
     /** Le chrono de Fitness parle en ce moment : YANIS baisse le son et n'écoute pas le haut-parleur. */
     fun clockSpeaking(): Boolean = false

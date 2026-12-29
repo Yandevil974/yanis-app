@@ -147,4 +147,12 @@ class SportPresenceTest {
         val said = SportVoice.afterYes("Série 3 sur 3 notée. Leg curl, c'était comment ? Facile, juste ou dur ?")
         assertTrue(said.contains("Dis exactement") && said.contains("c'était comment ?"))
     }
+
+    @Test fun apresUneCoupure_ilRepritLExerciceGuide() {
+        val d = JSONObject("""{"id":"d2","title":"Étirements guidés","steps":[{"name":"Mollets","instruction":"Doux","seconds":60,"endsAt":${t + 60_000}}]}""")
+        val v = SportVoice(); v.update(0L, "", d, t)
+        assertTrue(v.due(t + 1_000)!!.contains("On commence les étirements. Premier exercice : Mollets, 1 minute."))
+        v.resume()
+        assertTrue(v.due(t + 20_000)!!.contains("Je suis de retour. Exercice en cours : Mollets."))
+    }
 }

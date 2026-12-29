@@ -148,7 +148,8 @@ class GeminiLiveSession(
                     reconnects++
                     if (!sport) { reconnect(p); return }
                     // En séance : on revient, même après une coupure de réseau d'une minute.
-                    openingText = openingText ?: "[SYSTÈME] La connexion a coupé puis est revenue pendant la séance. Dis seulement « Je suis de retour. »"
+                    // Le téléphone redit lui-même où en est la séance, une fois revenu.
+                    tools?.sportResume()
                     closeResources(); state = State.CONNECTING
                     val g = generation
                     main.postDelayed({ if (generation == g && state == State.CONNECTING) { state = State.IDLE; startInternal(p.secret, p.model, p.voice, true, p.smooth, p.reduce, p.comm, p.noise) } }, if (reconnects == 1) 0L else 4_000L)
@@ -476,7 +477,8 @@ class GeminiLiveSession(
         connectionTimeout = null
         val sound = GeminiLiveAudio(
             send = { pcm -> connection?.sendAudio(pcm) == true },
-            onError = { message -> post(id) { fail(message) } },
+            // Micro coupé ou repris par une autre appli : on rouvre, au lieu de raccrocher.
+            onError = { message -> post(id) { handleClose(message, true) } },
             smoothPlayback = smoothPlayback,
             audioManager = audioManager,
             communicationAudio = communicationAudio,

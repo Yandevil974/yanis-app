@@ -16,9 +16,20 @@ class SportPresence {
     private var stuckSaid = -1
     private var finishedSaid = false
     private var changedAt = 0L
+    private var back = false
+
+    /** Retour après une coupure : la prochaine lecture redit où il en est. */
+    @Synchronized fun resume() { back = true }
 
     /** [voiceAt] : dernière commande de séance dite à la voix ; son résultat a déjà été annoncé. */
     @Synchronized fun step(l: Live, now: Long, voiceAt: Long, tone: String): String? {
+        if (back) {
+            back = false
+            id = l.id; made = l.made; index = l.index; changedAt = now
+            val where = if (l.finished) "toutes les séries sont faites." else "${line(l)}"
+            return say(tone, "la connexion est revenue. Il en est à : $where" + (if (l.ask.isEmpty()) "" else " Ressenti attendu pour ${l.ask}."),
+                "Dis « Je suis de retour », puis où il en est" + (if (l.ask.isEmpty()) "." else ", et demande : « C'était comment ? Facile, juste ou dur ? »"))
+        }
         if (l.id != id) {
             id = l.id; made = l.made; index = l.index; stuckSaid = -1; finishedSaid = false; changedAt = now
             return if (now - voiceAt < 15_000L) null else say(tone, "la séance « ${l.name} » est ouverte. À faire : ${line(l)}", "Annonce-le et dis-lui de commencer quand il est prêt.")
