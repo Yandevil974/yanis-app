@@ -491,6 +491,9 @@ interface GeminiToolHost {
     /** Annonce de chrono due maintenant, et délai jusqu'à la prochaine. Sans réseau ni disque. */
     fun sportMark(): String? = null
     fun sportMarkIn(): Long? = null
+
+    /** L'appli de sport est là : on la regarde souvent, pour repérer un chrono dès son lancement. */
+    fun sportWatch(): Boolean = false
     fun sportReminder(): String? = null
     /** Le chrono de Fitness parle en ce moment : YANIS baisse le son et n'écoute pas le haut-parleur. */
     fun clockSpeaking(): Boolean = false

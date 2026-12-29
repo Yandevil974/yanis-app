@@ -362,15 +362,20 @@ GeminiTools.HANDISPORT_RECORD -> {
         }
         val pages = com.yanis.arc.data.Pages
         if (pages.open.value != null && pages.wantsClose(synchronized(saidNow) { saidNow.toString() })) pages.open.value = null
+        synchronized(sinceLock) { sinceSet?.let { if (it.length < 2_000) it.append(' ').append(text) } }
         confirmation.hear(text)
         if (confirmation.summary() == null) return
         executing.incrementAndGet()
         Thread {
             try {
+            val wasSport = sportAsk
             val r = confirmation.confirm()
             when (r.status) {
                 GeminiConfirmation.Status.CONFIRMED -> {
-                    lastOutcome = GeminiToolHost.Outcome(!r.message.startsWith("ÉCHEC"), "Déjà exécuté sur ton « oui » : ${r.message}")
+                    val failed = r.message.startsWith("ÉCHEC")
+                    if (wasSport) sportSay = SportVoice.afterYes(r.message)
+                    lastOutcome = GeminiToolHost.Outcome(!failed, if (wasSport) "Enregistré. Le téléphone te donne la phrase à dire : ne dis rien de toi-même, ne propose aucune série et n'appelle aucun outil."
+                        else "Déjà exécuté sur ton « oui » : ${r.message}")
                     lastOutcomeAt = System.currentTimeMillis()
                     onPendingChanged?.invoke(null)
                 }
@@ -422,8 +427,15 @@ GeminiTools.HANDISPORT_RECORD -> {
     /** Fitness 1.42 se tait quand YANIS est là ; avec une version plus ancienne, c'est encore son chrono qui parle. */
     @Volatile private var yanisVoice = false
     private val sportSpeech = SportVoice()
-    override fun sportMark(): String? = if (yanisVoice) sportSpeech.due(System.currentTimeMillis()) else null
-    override fun sportMarkIn(): Long? = if (yanisVoice) sportSpeech.nextIn(System.currentTimeMillis()) else null
+    /** La réponse de Fitness après son « oui » : le téléphone l'impose, l'IA ne choisit pas quoi dire. */
+    @Volatile private var sportSay: String? = null
+    /** Ce qu'il a dit depuis la dernière série validée (null : aucune encore). */
+    private var sinceSet: StringBuilder? = null
+    private val sinceLock = Any()
+    private val fitnessHere by lazy { com.yanis.arc.control.SportBridge.isInstalled(context) }
+    override fun sportWatch(): Boolean = fitnessHere
+    override fun sportMark(): String? = sportSay?.also { sportSay = null } ?: if (yanisVoice) sportSpeech.due(System.currentTimeMillis()) else null
+    override fun sportMarkIn(): Long? = if (sportSay != null) 0L else if (yanisVoice) sportSpeech.nextIn(System.currentTimeMillis()) else null
     /** Une validation de série restée sans réponse : un seul rappel. */
     @Volatile private var sportAskAt = 0L
     override fun sportReminder(): String? {
@@ -1246,11 +1258,13 @@ GeminiTools.HANDISPORT_RECORD -> {
                 val failed = args.optBoolean("failed")
                 if (SportVoice.isQuestion(synchronized(saidNow) { saidNow.toString() }))
                     no("Rien à noter : c'est une question, pas une série finie. Appelle sport_coach read avec what « en cours », réponds avec les chiffres et ne propose aucune validation.")
+                else if (synchronized(sinceLock) { sinceSet?.toString() }?.let { !SportVoice.claimsSet(it) } == true)
+                    no("Rien à noter : depuis la dernière série validée, il n'a pas dit en avoir fait une autre. Ne propose aucune validation et attends en silence.")
                 else if (reps <= 0 && !failed) no("Série pas notée : il me faut le nombre de répétitions. Demande-le.")
                 else {
                     val v = mapOf("reps" to reps.toString(), "kg" to number("weight"), "feel" to coach.feel(args.optString("feel")), "failed" to if (failed) "1" else "").filterValues { it.isNotEmpty() && it != "0" }
                     val seen = send("set", v + ("dry" to "1"))
-                    if (!seen.ok) no("Rien n'est noté. ${seen.message}") else pendSport(seen.message.trim().trimEnd('.')) { later("set", v) }
+                    if (!seen.ok) no("Rien n'est noté. ${seen.message}") else pendSport(seen.message.trim().trimEnd('.')) { later("set", v).also { if (!it.startsWith("ÉCHEC")) synchronized(sinceLock) { sinceSet = StringBuilder() } } }
                 }
             }
             "feel" -> coach.feel(args.optString("feel")).let { f -> if (f.isEmpty()) no("Je n'ai pas compris son ressenti. Redemande : facile, juste ou dur ?") else send("feel", mapOf("feel" to f)) }

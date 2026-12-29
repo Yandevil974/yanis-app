@@ -526,7 +526,7 @@ class GeminiLiveSession(
                     sportTick(id)
                 }
             }
-        }, minOf(if (host.training()) 2_500L else 15_000L, host.sportMarkIn()?.plus(60L) ?: Long.MAX_VALUE).coerceAtLeast(250L))
+        }, minOf(if (host.training()) 2_000L else if (host.sportWatch()) 3_000L else 15_000L, host.sportMarkIn()?.plus(60L) ?: Long.MAX_VALUE).coerceAtLeast(250L))
     }
 
     private fun deliverWhenQuiet(id: Long, text: String, attempt: Int, done: (Boolean) -> Unit) {

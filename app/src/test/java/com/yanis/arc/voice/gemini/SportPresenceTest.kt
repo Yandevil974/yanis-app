@@ -137,4 +137,14 @@ class SportPresenceTest {
         assertEquals(GeminiConfirmation.Status.CONFIRMED, c.confirm().status); assertEquals(1, ran)
         assertTrue(com.yanis.arc.control.SportCoach.url("complete", "abcd", mapOf("name" to "bilan", "dry" to "1"))!!.contains("do=complete"))
     }
+
+    @Test fun unOuiSeulNAnnoncePasDeSerie() {
+        for (no in listOf("", "oui", "oui je valide", "juste", "tout à fait", "pas encore fait")) assertFalse(no, SportVoice.claimsSet(no))
+        for (ok in listOf("fini", "c'est fait", "10 répétitions", "dix", "c'est bon", "raté")) assertTrue(ok, SportVoice.claimsSet(ok))
+    }
+
+    @Test fun apresSonOui_leRessentiEstImpose() {
+        val said = SportVoice.afterYes("Série 3 sur 3 notée. Leg curl, c'était comment ? Facile, juste ou dur ?")
+        assertTrue(said.contains("Dis exactement") && said.contains("c'était comment ?"))
+    }
 }
