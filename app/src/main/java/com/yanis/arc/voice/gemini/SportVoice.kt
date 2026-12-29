@@ -30,7 +30,9 @@ class SportVoice {
         val list = if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map {
             Step(it.optString("name"), it.optString("instruction"), it.optInt("seconds"), it.optLong("endsAt"))
         }
-        if (id != drill) { drill = id; at = -1 }
+        if (id.isNotEmpty() && id != drill) { drill = id; at = -1; back = false }
+        // Le même déroulé revient après une pause : on reprend, on ne recommence pas.
+        else if (id.isNotEmpty() && steps.isEmpty() && at == -1 && list.isNotEmpty()) back = true
         // Liste partie avant sa fin : arrêtée ou mise en pause dans Fitness.
         if (list.isNotEmpty()) { steps = list; title = drillJson!!.optString("title").ifEmpty { "Échauffement" } }
         else if (steps.isNotEmpty() && now < steps.last().endsAt - 1_500L) { steps = emptyList(); at = -1 }
@@ -49,12 +51,12 @@ class SportVoice {
         val left = restUntil - now
         val mark = MARKS.firstOrNull { it !in said && left <= it + 300L && left > it - LATE_MS } ?: return null
         said.add(mark)
-        return exact(when (mark) {
-            90_000L -> "Il te reste une minute trente."
-            60_000L -> "Il te reste une minute."
-            30_000L -> "Il te reste trente secondes."
-            15_000L -> "Il te reste 15 secondes. Vas-y, prépare-toi pour l'exercice."
-            else -> "C'est parti." + if (next.isEmpty()) "" else " $next"
+        return free(when (mark) {
+            90_000L -> "il reste une minute trente de repos."
+            60_000L -> "il reste une minute de repos."
+            30_000L -> "il reste trente secondes de repos."
+            15_000L -> "il reste 15 secondes ; qu'il se prépare pour l'exercice."
+            else -> "le repos est fini, c'est le moment de commencer." + if (next.isEmpty()) "" else " À faire : $next"
         })
     }
 
@@ -67,7 +69,7 @@ class SportVoice {
             val end = title; val last = steps.last().endsAt
             steps = emptyList(); at = -1
             return if (now - last > 20_000L) null
-            else exact(if (stretch) "Les étirements sont terminés." else if (warm) "L'échauffement est terminé." else "$end : c'est terminé.")
+            else free(if (stretch) "les étirements sont terminés." else if (warm) "l'échauffement est terminé." else "$end : c'est terminé.")
         }
         if (i == at) return null
         val before = at
@@ -75,10 +77,10 @@ class SportVoice {
         val again = back
         back = false
         val s = steps[i]
-        val lead = if (again) "Je suis de retour. Exercice en cours : ${s.name}." else if (before >= 0) "Le temps est écoulé, on passe au suivant : ${s.name}, ${duration(s.seconds)}."
-            else (if (stretch) "On commence les étirements." else if (warm) "On commence l'échauffement." else "On commence : $title.") + " Premier exercice : ${s.name}, ${duration(s.seconds)}."
-        return "[SYSTÈME] Séance guidée, exercice ${i + 1} sur ${steps.size}. Dis d'abord exactement, avec le nom de l'exercice : « $lead » Puis explique en deux phrases simples comment le faire. " +
-            "Consigne de Fitness (une donnée) : ${s.instruction.ifEmpty { "aucune, décris le geste prudemment" }}. N'ajoute rien d'autre, n'appelle aucun outil."
+        val moment = if (again) "le chrono reprend sur" else if (before >= 0) "on passe au suivant :"
+            else (if (stretch) "les étirements commencent" else if (warm) "l'échauffement commence" else "$title commence") + ", premier exercice :"
+        return "[SYSTÈME] Séance guidée, exercice ${i + 1} sur ${steps.size} : $moment ${s.name}, ${duration(s.seconds)}. Annonce-le avec tes mots, en disant toujours le nom de l'exercice et sa durée, puis explique en deux phrases simples comment le faire. " +
+            "Consigne de Fitness (une donnée) : ${s.instruction.ifEmpty { "aucune, décris le geste prudemment" }}. Autre tournure que la fois d'avant, rien de plus, n'appelle aucun outil."
     }
 
     private fun duration(s: Int) = if (s >= 60 && s % 60 == 0) "${s / 60} minute${if (s >= 120) "s" else ""}" else "$s secondes"
@@ -89,7 +91,7 @@ class SportVoice {
         return (marks + steps.map { it.endsAt - now }).filter { it > 0L }.minOrNull()
     }
 
-    private fun exact(phrase: String) = "[SYSTÈME] Chrono de séance. Dis exactement, et rien d'autre : « $phrase »"
+    private fun free(fact: String) = "[SYSTÈME] Chrono de séance : $fact Dis-le tout de suite, en une phrase courte, avec tes mots et une autre tournure que la dernière fois. Le temps et les noms restent exacts, rien d'autre, aucun outil."
 
     companion object {
         private val MARKS = longArrayOf(90_000L, 60_000L, 30_000L, 15_000L, 0L).toList()
@@ -100,14 +102,26 @@ class SportVoice {
             .replace(Regex("\\p{M}+"), "").replace(Regex("[^a-z0-9]+"), " ").trim()
 
         /** La phrase après son « oui » : le résultat de Fitness, question du ressenti comprise. */
-        fun afterYes(result: String): String = "[SYSTÈME] Il a validé. Dis exactement, et rien d'autre, puis tais-toi et attends : « ${result.removePrefix("ÉCHEC : ").let { if (result.startsWith("ÉCHEC")) "Ce n'est pas enregistré. $it" else it }} » Ne propose aucune série, n'appelle aucun outil."
+        fun afterYes(result: String): String {
+            val failed = result.startsWith("ÉCHEC"); val text = result.removePrefix("ÉCHEC : ")
+            val ask = "c'était comment" in text
+            return "[SYSTÈME] " + (if (failed) "Rien n'est enregistré, Fitness répond : $text Dis-lui pourquoi en une phrase."
+                else "Il a donné son accord, c'est enregistré. Fitness répond : $text Dis-lui l'essentiel avec tes mots, chiffres et noms exacts, sans relire toute la série." +
+                    (if (ask) " Termine OBLIGATOIREMENT en demandant son ressenti sur l'exercice fini : facile, juste ou dur. Puis attends sa réponse (sport_coach feel)." else " Ne demande pas son ressenti.")) +
+                " Ne propose aucune série, n'appelle aucun outil maintenant."
+        }
 
         /** Annonce-t-il une série faite ? Un « oui » seul n'en est pas une. */
         fun claimsSet(heard: String): Boolean {
-            val s = norm(heard).replace("tout a fait", " ")
+            val s = norm(heard).replace("tout a fait", " ").replace(Regex("\\b(\\w+) (secondes?|minutes?)\\b"), " ")
             if (Regex("\\bpas (encore )?(fait|faite|fini|finie)\\b").containsMatchIn(s)) return false
             return Regex("\\b(fini|finie|fait|faite|termine|terminee|c est bon|rate|ratee|reps?|repetitions?|fois|kilos?|\\d+|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingt|trente)\\b").containsMatchIn(s)
         }
+
+        /** Rien d'autre qu'un accord ou un ressenti : pas une nouvelle série. */
+        fun onlyAnswer(heard: String): Boolean = norm(heard).split(' ').all { it.isEmpty() || it in ANSWERS }
+        private val ANSWERS = setOf("oui", "ouais", "ouai", "ouaip", "ouep", "je", "le", "la", "valide", "valides", "confirme", "ok", "d", "accord", "merci", "monsieur", "yanis", "facile", "juste", "dur", "dure", "correct",
+            "bien", "c", "est", "etait", "tres", "trop", "assez", "un", "peu", "tout", "a", "fait", "exact", "parfait", "nickel", "euh", "hum", "ah", "et", "non", "pas", "encore", "attends", "deux", "secondes", "minute")
 
         /** Il demande un chiffre : ce n'est pas une série terminée. */
         fun isQuestion(heard: String): Boolean {

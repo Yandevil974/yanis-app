@@ -95,7 +95,7 @@ class SportPresenceTest {
         assertEquals("yanisfit://cmd/coach?do=set&id=abcd&reps=10&dry=1", SportCoach.url("set", "abcd", mapOf("reps" to "10", "dry" to "1")))
         assertEquals("yanisfit://cmd/coach?do=feel&id=abcd&feel=right", SportCoach.url("feel", "abcd", mapOf("feel" to "right")))
         val rules = GeminiTools.instruction(java.time.ZonedDateTime.now())
-        assertTrue("Je valide" in rules && "RPE" in rules && "vaut accord" !in rules && "sport_do say" !in rules)
+        assertTrue("Je note" in rules && "Je valide" !in rules && "Monsieur" in rules && "vouvoies" in rules && "RPE" in rules && "vaut accord" !in rules && "sport_do say" !in rules)
     }
 
     @Test fun chronoDit_uneFoisChacun() {
@@ -103,10 +103,10 @@ class SportPresenceTest {
         assertNull(v.due(t + 10_000))
         assertTrue(v.due(t + 30_000)!!.contains("une minute trente"))
         assertNull(v.due(t + 31_000))
-        assertTrue(v.due(t + 60_000)!!.contains("une minute."))
+        assertTrue(v.due(t + 60_000)!!.contains("une minute de repos"))
         assertTrue(v.due(t + 90_000)!!.contains("trente secondes"))
-        assertTrue(v.due(t + 105_000)!!.contains("Il te reste 15 secondes. Vas-y, prépare-toi pour l'exercice."))
-        assertTrue(v.due(t + 120_000)!!.contains("C'est parti. Leg curl"))
+        assertTrue(v.due(t + 105_000)!!.let { "15 secondes" in it && "prépare" in it })
+        assertTrue(v.due(t + 120_000)!!.contains("Leg curl, série 2"))
         assertNull(v.due(t + 121_000))
         val short = SportVoice(); short.update(t + 45_000, "", null, t)
         assertNull("repos court : pas d'annonce impossible", short.due(t + 1_000))
@@ -145,15 +145,15 @@ class SportPresenceTest {
 
     @Test fun apresSonOui_leRessentiEstImpose() {
         val said = SportVoice.afterYes("Série 3 sur 3 notée. Leg curl, c'était comment ? Facile, juste ou dur ?")
-        assertTrue(said.contains("Dis exactement") && said.contains("c'était comment ?"))
+        assertTrue(said.contains("OBLIGATOIREMENT") && said.contains("Série 3 sur 3"))
     }
 
     @Test fun apresUneCoupure_ilRepritLExerciceGuide() {
         val d = JSONObject("""{"id":"d2","title":"Étirements guidés","steps":[{"name":"Mollets","instruction":"Doux","seconds":60,"endsAt":${t + 60_000}}]}""")
         val v = SportVoice(); v.update(0L, "", d, t)
-        assertTrue(v.due(t + 1_000)!!.contains("On commence les étirements. Premier exercice : Mollets, 1 minute."))
+        assertTrue(v.due(t + 1_000)!!.contains("les étirements commencent, premier exercice : Mollets, 1 minute"))
         v.resume()
-        assertTrue(v.due(t + 20_000)!!.contains("Je suis de retour. Exercice en cours : Mollets."))
+        assertTrue(v.due(t + 20_000)!!.contains("le chrono reprend sur Mollets"))
     }
 
     @Test fun nouvelleConversation_laSeanceEnCoursEstRappelee() {

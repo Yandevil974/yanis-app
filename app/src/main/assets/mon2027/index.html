@@ -24,7 +24,7 @@ h2{font:700 10px monospace;letter-spacing:2px;color:var(--m);display:flex;justif
 .it.ok i{background:var(--a);border-color:var(--a)}.it .r{margin-left:auto;color:var(--m);font-size:11px;white-space:nowrap}.it small,.mut{color:var(--m)}
 .prog{height:4px;background:var(--l);border-radius:3px;margin:6px 0}.prog i{display:block;height:100%;background:var(--a);border-radius:3px}
 input{width:100%;background:var(--b);border:1px solid var(--l);border-radius:8px;color:inherit;padding:8px;font:inherit}
-#map{width:100%;display:block;max-height:70vh}#map text{fill:#f3f1ea;text-anchor:middle;font-weight:700}
+#map{width:100%;max-width:560px;margin:auto;display:block;aspect-ratio:1}#map text{fill:#f3f1ea;text-anchor:middle;font-weight:700}
 .anim .zoom{animation:zm .45s both;transform-origin:50% 50%}@keyframes zm{from{transform:scale(.4);opacity:0}}
 .sem{overflow:auto;height:calc(100vh - 150px);min-height:260px;border:1px solid var(--l);border-radius:12px;margin-top:8px;background:var(--c)}
 .sg{display:grid;grid-template-columns:30px repeat(7,minmax(92px,1fr));min-width:674px}
@@ -63,7 +63,7 @@ function map(){const g=D.goals[D.goal];let s='';
    s+=`<path d="M200 200C${L?130:270} 200 ${L?150:250} ${y} ${x} ${y}" fill="none" stroke="var(--m)"/><g${b.add?'':` onclick="Y().open('sub:${D.goal}:${b.j}')"`}><rect x="${x-58}" y="${y-22}" width="116" height="44" rx="20" fill="var(--c)" stroke="${b.done?'var(--a)':'var(--l)'}"${b.add?' stroke-dasharray="4 4"':''}/>${lines(b.n,x,y,11,b.add?'var(--m)':'')}</g>`});
   s+=`<g onclick="Y().open('map')">`+circ(200,200,62,'var(--a)','var(--a)',glow)+lines(g.title,200,194,15,'#140a05')+'<text x="200" y="240" font-size="10" style="fill:#140a05">← carte</text></g>'}
  let h='<div class="grid">'+card(g?'MON OBJECTIF':'MA CARTE',`<svg id="map" viewBox="0 0 400 400"><g class="zoom">${s}</g></svg>`+(D.goals.length?'':'<p class="mut" style="text-align:center">Dis « on prépare 2027 ».</p>'),g?g.percent+' %':'touche une bulle','w');
- if(g){h+=card('À SAVOIR',`<p><b>Pourquoi :</b> ${E(g.why)||'à dire'}</p><p><b>Plan B :</b> ${E(g.planB)||'à dire'}</p>${g.due?`<p><b>Échéance :</b> ${E(g.due)}</p>`:''}`,'','w');
+ if(g){h+=card('À SAVOIR',`<p><b>Pourquoi :</b> ${E(g.why)||'à dire'}</p><p><b>Plan B :</b> ${E(g.planB)||'à dire'}</p>${g.due?`<p><b>Échéance :</b> ${E(g.due)}</p>`:''}${g.fit?`<p><b>Fitness :</b> ${E(g.fit)}</p>`:''}`,'','w');
   if(g.tips.length)h+=card('PISTES À TRAVAILLER',g.tips.map(t=>`<div class="it">${E(t)}</div>`).join(''),'préparées par Yanis','w')}
  return h+'</div>'}
 function today(){const t=D.today,n=t.events.filter(e=>e.done).length;
@@ -71,7 +71,7 @@ function today(){const t=D.today,n=t.events.filter(e=>e.done).length;
  let h='<div class="grid">'+card(t.day,`<div class="row" style="justify-content:space-between"><div><div class="big" style="font-size:52px;line-height:1;color:var(--k)">${t.date}</div><small>Ensuite : ${E((t.events.find(e=>!e.done)||{title:'rien de prévu'}).title)}</small></div><div class="big n">${n}<small>/${t.events.length}</small></div></div><div class="prog"><i style="width:${t.events.length?n/t.events.length*100:0}%"></i></div>`,'','w');
  if(t.planB)h+=card('PLAN B',`<p>Semaine dernière difficile. ${E(t.planB)}</p>`,'','w');
  window.TK=t.events.map(e=>e.key);
- h+=card('À FAIRE AUJOURD’HUI',t.events.map((e,i)=>`<div class="it${e.done?' ok':''}" onclick="Y().check(TK[${i}])"><i>${e.done?'✓':''}</i><div>${E(e.title)}<br><small>${E(e.sub)}</small></div><span class="r">${clk(e.time)}</span></div>`).join('')||'<div class="it mut">Rien encore.</div>',t.events.length+' prévu(s)','w');
+ h+=card('À FAIRE AUJOURD’HUI',t.events.map((e,i)=>`<div class="it${e.done?' ok':''}" ${e.key?`onclick="Y().check(TK[${i}])"`:''}><i>${e.done?'✓':''}</i><div>${E(e.title)}<br><small>${E(e.sub)}</small></div><span class="r">${clk(e.time)}</span></div>`).join('')||'<div class="it mut">Rien encore.</div>',t.events.length+' prévu(s)','w');
  h+=card('POSSIBLE AUSSI AUJOURD’HUI',t.possible.map(p=>`<div class="it"><div>${E(p.title)}<br><small>${E(p.sub)}</small></div><button style="margin-left:auto;white-space:nowrap" onclick="Y().addToday(${p.goal},${p.step})">+ ${clk(p.time)}</button></div>`).join('')||'<div class="it mut">Ajoute un objectif sur la carte.</div>','tes sous-objectifs','w');
  h+=card('EAU',`<div class="big n">${t.water}<small>/${t.waterGoal}</small></div><div class="prog"><i style="width:${Math.min(100,t.water/t.waterGoal*100)}%"></i></div><div class="row"><button onclick="Y().water(-1)">−</button><button class="on" onclick="Y().water(1)">+</button></div>`);
  h+=card('REPAS 3+1',`<div class="big n">${meals}<small>/4</small></div><div class="row" style="margin-top:8px">${['Matin','Midi','Coll.','Soir'].map((m,i)=>`<button class="${t.meals>>i&1?'on':''}" onclick="Y().meal(${i})">${m}</button>`).join('')}</div>`);

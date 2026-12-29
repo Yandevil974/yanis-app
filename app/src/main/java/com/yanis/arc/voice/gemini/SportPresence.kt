@@ -28,7 +28,7 @@ class SportPresence {
             id = l.id; made = l.made; index = l.index; changedAt = now
             val where = if (l.finished) "toutes les séries sont faites." else "${line(l)}"
             return say(tone, "la conversation reprend, séance toujours en cours. Il en est à : $where" + (if (l.ask.isEmpty()) "" else " Ressenti attendu pour ${l.ask}."),
-                "Dis « Je suis toujours sur ta séance », puis où il en est" + (if (l.ask.isEmpty()) "." else ", et demande : « C'était comment ? Facile, juste ou dur ? »"))
+                "Dis en quelques mots que tu suis toujours sa séance, puis où il en est" + (if (l.ask.isEmpty()) "." else ", et demande : « C'était comment ? Facile, juste ou dur ? »"))
         }
         if (l.id != id) {
             id = l.id; made = l.made; index = l.index; stuckSaid = -1; finishedSaid = false; changedAt = now
@@ -67,7 +67,7 @@ class SportPresence {
     private fun rest(l: Live, now: Long): String = ((l.restUntil - now) / 1000).let { if (it > 15) "Repos : ${it / 60} min ${it % 60} s ; dis-le." else "" }
     private fun n(v: Double) = if (v == Math.rint(v)) v.toLong().toString() else String.format(java.util.Locale.FRANCE, "%.1f", v)
     private fun line(l: Live) = "${l.exercise}, ${l.cue.ifEmpty { "série ${l.set} sur ${l.sets}" }}${l.kg?.takeIf { it > 0 }?.let { ", ${n(it)} kilos ${l.unit}".trimEnd() }.orEmpty()}, ${l.reps}." + (if (l.offer.isEmpty()) "" else " Proposition de charge, pas encore acceptée : ${l.offer} Demande s'il valide, puis sport_coach load avec yes.")
-    private fun say(tone: String, facts: String, order: String) = "[SYSTÈME] Séance de sport en cours, ton $tone. Donnée de Fitness : $facts $order Deux phrases courtes au plus, sans outil maintenant, sans chiffre inventé."
+    private fun say(tone: String, facts: String, order: String) = "[SYSTÈME] Séance de sport en cours, ton $tone. Donnée de Fitness : $facts $order Deux phrases courtes au plus, avec tes mots et une autre tournure que la dernière fois, sans outil maintenant, sans chiffre inventé."
 
     companion object {
         fun live(report: JSONObject?): Live? {

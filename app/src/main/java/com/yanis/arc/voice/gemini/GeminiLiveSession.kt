@@ -28,6 +28,9 @@ class GeminiLiveSession(
     private var toolThread: java.util.concurrent.ExecutorService? = null
 
     init {
+        tools?.attachWake { main.post {
+            if (state == State.LISTENING) tools.sportMark()?.let { deliverWhenQuiet(generation, it, 0) {} }
+        } }
         tools?.attachImageSink { jpeg -> connection?.sendImage(jpeg) == true }
         // Appelé hors du fil principal : attend de savoir si le texte est vraiment parti.
         tools?.attachTextSink { text ->
@@ -68,6 +71,7 @@ class GeminiLiveSession(
         heard.setLength(0); said.setLength(0)
         if (user.isNotEmpty() || reply.isNotEmpty()) {
             onTurn?.invoke(user, reply, privateTurns > 0)
+            if (reply.isNotEmpty() && privateTurns <= 0) runCatching { tools?.spoke(reply) }
             if (reply.isNotEmpty() && privateTurns > 0) privateTurns--
         }
     }
@@ -394,7 +398,7 @@ class GeminiLiveSession(
                 if (outcome.ok && (real.name == GeminiTools.PROJECT_DO || real.name == GeminiTools.CONFIRM_PENDING)) projectActed = true
                 if (outcome.recap != null && SayOnce.covers(said.toString(), outcome.recap)) { reply(call, true, SayOnce.ASK_ONLY, real.name); return@post }
                 if (outcome.recap != null && real.name == GeminiTools.SPORT_COACH && SayOnce.coversNumbers(said.toString(), outcome.recap)) { reply(call, true, SayOnce.ASK_SPORT, real.name); return@post }
-                reply(call, outcome.ok, outcome.message + (if (announced) SayOnce.ALREADY else ""), real.name, later == null && !quiet)
+                reply(call, outcome.ok, outcome.message + (if (announced) SayOnce.ALREADY else ""), real.name, later == null && !quiet && !outcome.silent)
             }
         }
     }
@@ -410,7 +414,13 @@ class GeminiLiveSession(
         val now = android.os.SystemClock.elapsedRealtime()
         if (stall.toolRunning || pendingLaunch != null || (audio?.queuedMilliseconds() ?: 0L) > 0L || tools?.busy() == true) idle.active(now)
         else if (idle.due(now, tools?.idleLimitMs() ?: IdleHangUp.NORMAL_MS)) { hangUp("plus personne ne parlait"); return }
-        when (stall.check(android.os.SystemClock.elapsedRealtime())) {
+        // Il réfléchit avant de dire oui, ou il fait sa série : ce silence n'est jamais une panne.
+        val asking = tools?.waitingForYes() == true
+        val patient = asking || tools?.training() == true
+        val action = stall.check(android.os.SystemClock.elapsedRealtime())
+        if (action == GeminiStallWatch.Action.GIVE_UP && patient) stall.letGo()
+        else if (action == GeminiStallWatch.Action.NUDGE && asking) connection?.sendText("[SYSTÈME] Une demande attend son accord. S'il ne l'a pas encore entendue, dis-la une fois ; sinon reste silencieux.")
+        else when (action) {
             GeminiStallWatch.Action.NONE -> Unit
             GeminiStallWatch.Action.NUDGE -> {
                 VoiceJournal.note(VoiceJournal.Kind.NUDGE)

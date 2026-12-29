@@ -22,7 +22,7 @@ object Plan2027Screen {
         val name = parts[0]
         val o = JSONObject().put("view", name).put("color", s.color)
             .put("goals", JSONArray(s.goals.map { g ->
-                JSONObject().put("title", g.title).put("why", g.why).put("planB", g.planB).put("due", g.due).put("percent", g.percent)
+                JSONObject().put("title", g.title).put("why", g.why).put("planB", g.planB).put("due", g.due).put("percent", g.percent).put("fit", if (g.sport) fitLine(s, today) else "")
                     .put("tips", JSONArray(g.tips)).put("steps", JSONArray(g.steps.map {
                         JSONObject().put("text", it.text).put("done", it.done).put("actions", JSONArray(it.actions)).put("perWeek", it.perWeek).put("time", it.time)
                     }))
@@ -33,6 +33,13 @@ object Plan2027Screen {
         if (name == "today") o.put("today", today(s, today, rdv))
         if (name == "week") o.put("week", week(s, monday(view, today), today, rdv))
         return o
+    }
+
+    /** Ce que Fitness mesure, sous un objectif sportif. */
+    fun fitLine(s: Plan2027.State, today: LocalDate): String {
+        if (s.fit.isEmpty() && s.fitInfo.isEmpty()) return ""
+        val (done, planned) = Plan2027.sport(s, today)
+        return "$done séance${if (done > 1) "s" else ""} sur $planned cette semaine. ${s.fitInfo}".trim()
     }
 
     /** Sous-objectifs qu'il pourrait faire aujourd'hui : deux par objectif au plus, pas encore prévus. */
@@ -50,7 +57,9 @@ object Plan2027Screen {
         val steps = s.goals.flatMap { g -> g.steps.map { g to it } }
         return JSONObject()
             .put("day", Plan2027.DAYS[today.dayOfWeek.value - 1].uppercase()).put("date", "${today.dayOfMonth} ${MONTHS[today.monthValue - 1]}")
-            .put("events", JSONArray(events.map { (time, title, place) ->
+            .put("events", JSONArray(s.fitOn(today).map {
+                JSONObject().put("key", "").put("time", it.time).put("title", it.name).put("done", it.done).put("sub", "Séance de Fitness")
+            } + events.map { (time, title, place) ->
                 val match = steps.firstOrNull { it.second.text.equals(title, ignoreCase = true) }
                 val key = Plan2027.key(time, title)
                 JSONObject().put("key", key).put("time", time).put("title", title).put("done", key in log.done)
@@ -69,7 +78,7 @@ object Plan2027Screen {
             )))
             .put("series", JSONArray(listOf(
                 JSONObject().put("n", streak(s, today)).put("t", "jours d'affilée avec ma journée remplie"),
-                JSONObject().put("n", Plan2027.weekDates(today).count { s.log(it).sport }).put("t", "séances faites cette semaine")
+                JSONObject().put("n", Plan2027.sport(s, today).first).put("t", "séances faites cette semaine")
             )))
             .put("notes", JSONArray(s.notes.takeLast(3).reversed().map { JSONObject().put("date", it.date.takeLast(5)).put("text", it.text) }))
             .put("planB", if (Plan2027.missedWeek(s, today)) s.goals.filter { it.planB.isNotEmpty() }.joinToString(" · ") { "${it.title} : ${it.planB}" } else "")
@@ -96,7 +105,9 @@ object Plan2027Screen {
                     JSONObject().put("i", s.blocks.indexOf(b)).put("t", b.title).put("m", Plan2027.minutes(b.time) ?: 0).put("dur", b.minutes)
                 }
                 val others = rdv.filter { it.date == d }.map { JSONObject().put("i", -1).put("t", it.title).put("m", it.start).put("dur", it.duration) }
-                JSONObject().put("short", SHORT[i]).put("num", d.dayOfMonth).put("today", d == today).put("events", JSONArray(blocks + others))
+                JSONObject().put("short", SHORT[i]).put("num", d.dayOfMonth).put("today", d == today).put("events", JSONArray(s.fitOn(d).map {
+                    JSONObject().put("i", -1).put("t", (if (it.done) "✓ " else "") + it.name).put("m", Plan2027.minutes(it.time) ?: 0).put("dur", it.minutes)
+                } + blocks + others))
             }))
     }
 }

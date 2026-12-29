@@ -45,8 +45,9 @@ fun Plan2027Box() {
         } else {
             val (done, planned) = Plan2027.sport(s, today)
             BasicText("${s.log(today).percent} %", style = YanisType.label.copy(color = y.accent2, fontSize = 20.sp), maxLines = 1)
-            val next = s.blocksOn(today).firstOrNull { Plan2027.key(it.time, it.title) !in s.log(today).done }
-            BasicText(next?.let { "${it.time} ${it.title}".uppercase() } ?: "SÉANCES $done/$planned",
+            val next = (s.fitOn(today).filter { !it.done && it.status == "planned" }.map { it.time to it.name } +
+                s.blocksOn(today).filter { Plan2027.key(it.time, it.title) !in s.log(today).done }.map { it.time to it.title }).minByOrNull { it.first }
+            BasicText(next?.let { "${it.first} ${it.second}".uppercase() } ?: "SÉANCES $done/$planned",
                 style = YanisType.labelSm.copy(color = y.inkDim, fontSize = 9.sp), maxLines = 1)
         }
     }
@@ -116,6 +117,8 @@ fun Plan2027Panel(view: String, modifier: Modifier = Modifier) {
     var trouble by remember { mutableStateOf("") }
     var late by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(4_000L); late = true }
+    // Ce qui change dans Fitness se voit ici, sans rien toucher.
+    LaunchedEffect(Unit) { while (true) { withContext(Dispatchers.IO) { runCatching { Plan2027Store.syncSport(ctx) } }; kotlinx.coroutines.delay(20_000L) } }
     BackHandler {
         Plan2027Store.view.value = when {
             view.startsWith("sub:") -> "goal:" + view.split(':')[1]

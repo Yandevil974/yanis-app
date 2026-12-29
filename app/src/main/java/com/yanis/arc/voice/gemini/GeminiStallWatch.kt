@@ -75,6 +75,9 @@ class GeminiStallWatch(private val nudgeMs: Long = 7_000L, private val giveUpMs:
         return Action.GIVE_UP
     }
 
+    /** Silence voulu (il réfléchit, il fait sa série) : on attend, sans relancer ni raccrocher. */
+    fun letGo() = clear()
+
     private fun clear() { since = 0L; nudged = false; words = 0; told = false; tool = null; result = null; question = "" }
 
     companion object {

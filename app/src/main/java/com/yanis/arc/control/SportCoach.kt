@@ -21,7 +21,7 @@ object SportCoach {
         "shorten" to listOf("week"), "restore" to listOf("week"), "set" to listOf("reps", "kg", "feel", "failed", "dry"), "feel" to listOf("feel"), "load" to listOf("kg", "yes", "dry"),
         "measure" to listOf("weight", "waist", "arm", "hips"), "answer" to listOf("yes", "target"), "claude" to listOf("json"), "build" to listOf("week"),
         "program" to listOf("json"), "wish" to listOf("days", "minutes", "light", "avoid", "note"), "rm" to listOf("lift", "kg", "reps"), "switch" to listOf("which", "restart"),
-        "edit" to listOf("json", "dry"), "presence" to listOf("on", "clear"), "start" to listOf("date", "name"), "finish" to listOf("rpe", "note", "discard"), "go" to listOf("to", "seconds", "name"), "fix" to listOf("reps", "kg", "feel"), "complete" to listOf("name", "date", "json", "dry")
+        "edit" to listOf("json", "dry"), "presence" to listOf("on", "clear"), "start" to listOf("date", "name"), "finish" to listOf("rpe", "note", "discard"), "go" to listOf("to", "seconds", "name"), "fix" to listOf("reps", "kg", "feel"), "complete" to listOf("name", "date", "json", "dry"), "cardio" to listOf("kind", "minutes", "level")
     )
 
     fun url(op: String, id: String, values: Map<String, String> = emptyMap()): String? {
@@ -143,6 +143,11 @@ object SportCoach {
         } ?: return null
         return a.takeIf { it.length() in 1..25 && it.objects().size == it.length() && it.objects().all { o -> o.txt("do").isNotEmpty() } }
     }
+    /** Les progrès réels en une ou deux phrases, pour Mon 2027. */
+    fun progress(r: JSONObject): String = if (!r.optBoolean("active")) "" else listOf(phase(r).takeIf { r.optJSONObject("phase") != null }.orEmpty(),
+        r.optJSONArray("strength").objects().take(4).joinToString(", ") { "${it.txt("lift").lowercase(Locale.FRANCE)} ${num(it.optDouble("kg"))} kg" }.let { if (it.isEmpty()) "" else "1RM : $it." },
+        r.optJSONArray("muscles").objects().filter { it.txt("status") == "up" }.take(3).joinToString(", ") { it.txt("name").lowercase(Locale.FRANCE) }.let { if (it.isEmpty()) "" else "En progrès : $it." }
+    ).filter { it.isNotEmpty() }.joinToString(" ")
     fun tone(r: JSONObject?): String = r?.txt("tone").orEmpty().ifEmpty { "motivant" }
     fun missing(r: JSONObject): String = r.optJSONArray("missing").objects().joinToString(" ") { it.txt("text") }
     private fun strength(r: JSONObject): String = r.optJSONArray("strength").objects().ifEmpty { return "Aucun 1RM récent noté dans Fitness." }
@@ -325,6 +330,8 @@ object SportCoach {
         "{do:planb,date?,minutes?,without?:[matériel],place?:voyage} adapte la séance ; " +
         "{do:meal,date,meal,foods:[…]} change un repas, {do:food_swap,from,to,date?} remplace un aliment (sans date : toujours), {do:ate,date?,meal} ou {do:ate,foods:[[aliment,grammes]]} note ce qu'il a mangé ; " +
         "{do:profile,weight?,height?,age?,target_weight?,increment?}, {do:equipment,add?:[…],remove?:[…]}, {do:refuse,exercise}, {do:accept,exercise}, {do:cardio_done,type,minutes,rpe?,date?}, " +
+        "{do:fix_set,exercise?,set?,reps?,kg?,remove?,date?} corrige ou efface (remove true) une série notée, sans date : séance en cours, sans set : la dernière ; " +
+        "{do:erase_session,date,session?}, {do:erase_measure,date}, {do:erase_cardio,date,type?}, {do:erase_food,date?,foods?:[…]}, {do:erase_rm,lift} effacent ce qui est noté ; {do:calories,kcal} ou {do:calories,auto:true}, {do:priorities,add?:[muscle],remove?:[…]}, {do:pool_days,days:[…]}, " +
         "{do:note,text} et {do:forget_note,text} pour le carnet de coach, {do:tone,tone} (calme, motivant ou dur), {do:goal,text,date?}."
 
     const val ROLE = "Tu es le coach de musculation de Yanis, ou d'Émilie selon le profil indiqué. YANIS, l'assistant vocal, lira ta réponse. Tu reçois le compte rendu de leur appli Fitness. Il n'y a personne pour répondre à une question. " +

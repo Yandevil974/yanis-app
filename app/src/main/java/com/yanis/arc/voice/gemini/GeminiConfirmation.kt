@@ -56,7 +56,9 @@ class GeminiConfirmation(
             val p = pending ?: return Result(Status.NONE)
             if (expired(p)) { clear(); return Result(Status.EXPIRED) }
             val text = heard.toString()
-            if (isNo(text)) { clear(); return Result(Status.CANCELLED) }
+            if (if (p.clear) isNo(softNo.replace(normalize(text), " ")) else isNo(text)) { clear(); return Result(Status.CANCELLED) }
+            // « Oui, mais huit » est une correction : la voix rappelle l'outil avec la bonne valeur.
+            if (p.clear && correction.containsMatchIn(normalize(text))) return Result(Status.WAITING)
             if (if (p.clear) !(isClearYes(text) || isClearYes(raw.toString())) else !isYes(text)) return Result(Status.WAITING)
             clear()
             p
@@ -107,9 +109,14 @@ class GeminiConfirmation(
         /** Une série de sport demande un vrai oui : « ok », « go » ou « parfait » se disent trop facilement dans une salle. */
         fun isClearYes(text: String): Boolean {
             // « Je valide ? » est la question de YANIS : revenue par l'enceinte, elle ne vaut pas un oui.
-            val t = normalize(text).replace(Regex("(je|tu) valides? ?\\?|tu valides"), " ")
+            // Les morceaux arrivent avec leurs espaces : sans les réunir, l'écho « Je » « valide » « ? » passait pour un accord.
+            val t = echo.replace(normalize(text).replace(Regex("\\s+"), " "), " ")
             return tokens(t).any { it in CLEAR_YES } || t.contains("c'est bon")
         }
+        private val echo = Regex("(je|tu|on|vous|nous) (le |la |l')?valid(e|es|ez|ons)? ?\\?|(tu|vous) valid(es|ez)|(c'est bon|d'accord|c'est exact|exact)( pour (toi|vous))?( monsieur)? ?\\?")
+        /** « C'était pas facile », « pas de souci » : un « pas » qui ne refuse rien. */
+        private val softNo = Regex("pas (tres |trop |si |mal |plus )?(mal|facile|dur|dure|evident|simple|lourd|leger|difficile|(de |d')?(souci|soucis|probleme|problemes|inquietude))")
+        private val correction = Regex("\\b(mais|plutot|sauf|corrige|au lieu)\\b")
         private val CLEAR_YES = setOf("oui", "ouais", "ouai", "ouaip", "ouep", "exact", "confirme", "valide", "valides", "valider", "d'accord")
 
         fun isNo(text: String): Boolean = tokens(text).any { it in NO }

@@ -88,4 +88,23 @@ class Plan2027Test {
         assertTrue(Plan2027.checkText(s, next).contains("plan B : deux séances"))
         assertTrue(Plan2027.checkText(s, monday).contains("Rappel, Muscle : moi"))
     }
+
+    @Test fun unObjectifSportifSuitFitness_dansLesDeuxSens() {
+        val today = LocalDate.parse("2026-12-29")
+        val g = Plan2027.goals("""[{"title":"Prendre du muscle","due":"juin"},{"title":"Vendre mes applis"}]""")
+        assertTrue(g[0].sport); assertFalse(g[1].sport)
+        assertEquals("2027-06-30", Plan2027.dueDate("juin", today).toString()); assertEquals("2027-05-15", Plan2027.dueDate("15 mai 2027", today).toString()); assertNull(Plan2027.dueDate("bientôt", today))
+        val fit = listOf(Plan2027.Fit("2026-12-28", "17:00", "Pectoraux", "completed"), Plan2027.Fit("2026-12-30", "17:00", "Jambes", "planned"))
+        val first = Plan2027.State(goals = g, blocks = listOf(Plan2027.Block(3, "18:00", "Sport"), Plan2027.Block(3, "20:00", "Lire mon plan")))
+        val s = Plan2027.withFitness(first, fit, "1RM : squat 120 kg.", "Prendre du muscle", null, today)
+        assertTrue("la séance faite coche sa journée", s.log(LocalDate.parse("2026-12-28")).sport)
+        assertEquals(1 to 2, Plan2027.sport(s, today))
+        assertEquals("pas de doublon avec Fitness", listOf("Lire mon plan"), s.blocksOn(LocalDate.parse("2026-12-30")).map { it.title })
+        assertTrue(Plan2027Screen.fitLine(s, today).contains("1 séance sur 2"))
+        assertEquals(s, Plan2027.fromJson(Plan2027.toJson(s)))
+        val moved = Plan2027.withFitness(s, fit, "", "Squat à 140 kilos", LocalDate.parse("2027-06-30"), today)
+        assertEquals("Squat à 140 kilos", moved.goals[0].title); assertEquals("30 juin 2027", moved.goals[0].due); assertEquals(g[1], moved.goals[1])
+        val events = Plan2027Screen.model(s, "today", LocalDate.parse("2026-12-30"), emptyList()).getJSONObject("today").getJSONArray("events")
+        assertEquals("Jambes", events.getJSONObject(0).getString("title"))
+    }
 }
