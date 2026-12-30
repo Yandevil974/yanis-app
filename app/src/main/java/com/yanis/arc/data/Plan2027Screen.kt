@@ -22,7 +22,7 @@ object Plan2027Screen {
         val name = parts[0]
         val o = JSONObject().put("view", name).put("color", s.color)
             .put("goals", JSONArray(s.goals.map { g ->
-                JSONObject().put("title", g.title).put("why", g.why).put("planB", g.planB).put("due", g.due).put("percent", g.percent).put("fit", if (g.sport) fitLine(s, today) else "")
+                JSONObject().put("title", g.title).put("why", g.why).put("planB", g.planB).put("due", g.due).put("percent", g.percent).put("fit", if (g.fit) fitLine(s, today) else "")
                     .put("tips", JSONArray(g.tips)).put("steps", JSONArray(g.steps.map {
                         JSONObject().put("text", it.text).put("done", it.done).put("actions", JSONArray(it.actions)).put("perWeek", it.perWeek).put("time", it.time).put("fit", it.fit)
                     }))

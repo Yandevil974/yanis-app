@@ -33,6 +33,15 @@ class GeminiConfirmation(
         heard.setLength(0); raw.setLength(0)
     }
 
+    /** Une deuxième demande dans le même tour de parole s'ajoute à la première : un seul oui pour les deux. null : rien à compléter. */
+    @Synchronized fun chain(summary: String, run: () -> String): String? {
+        val p = pending ?: return null
+        if (armed || expired(p)) return null
+        val all = "${p.summary} ; puis $summary"
+        pending = Pending(all, { listOf(p.run(), run()).joinToString(" ") }, now(), p.clear, p.ttl, p.veto)
+        return all
+    }
+
     /** Appelé à la fin du tour de YANIS : à partir de là, ce que dit l'utilisateur est une réponse. */
     @Synchronized fun arm() {
         if (pending != null && !armed) { armed = true; armedAt = now() }

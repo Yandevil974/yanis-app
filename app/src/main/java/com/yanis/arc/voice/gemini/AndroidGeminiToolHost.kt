@@ -1229,7 +1229,7 @@ GeminiTools.HANDISPORT_RECORD -> {
 
     private val memory by lazy { MemoryStore(context) }
 
-    private val plan2027 by lazy { Plan2027Voice(context, { synchronized(saidNow) { (saidBefore + saidNow.toString()).joinToString(" ") } }) { summary, run -> pendPlan(summary, run) } }
+    private val plan2027 by lazy { Plan2027Voice(context, { synchronized(saidNow) { (saidBefore + saidNow.toString()).joinToString(" ") } }, { confirmation.summary() }) { summary, replace, run -> pendPlan(summary, replace, run) } }
 
     private val agendaBook by lazy { AgendaBookVoice(context, ::bookPhoto) { summary, run -> pendPlan(summary, run) } }
 
@@ -1242,11 +1242,15 @@ GeminiTools.HANDISPORT_RECORD -> {
     }
 
     /** Un changement de plan attend un vrai oui, comme une série de sport. */
-    private fun pendPlan(summary: String, run: () -> String): GeminiToolHost.Outcome {
+    @Volatile private var planAsk = ""
+    private fun pendPlan(asked: String, replace: Boolean = false, run: () -> String): GeminiToolHost.Outcome {
         dropSportAsk()
-        if (confirmation.summary()?.let { SayOnce.same(it, summary) } == true) return GeminiToolHost.Outcome(true, "Déjà lu : attends son oui.", silent = true)
+        if (confirmation.summary()?.let { SayOnce.same(it, asked) } == true) return GeminiToolHost.Outcome(true, "Déjà lu : attends son oui.", silent = true)
         lastOutcome = null
-        confirmation.create(summary, clearYes = true, run = run)
+        val both = if (!replace && planAsk.isNotEmpty() && confirmation.summary() == planAsk) confirmation.chain(asked, run) else null
+        val summary = both ?: asked
+        if (both == null) confirmation.create(asked, clearYes = true, ttl = 240_000L, run = run)
+        planAsk = summary
         onPendingChanged?.invoke(summary)
         return GeminiToolHost.Outcome(true, "RIEN N'EST ENCORE CHANGÉ. À lui dire une fois, noms et chiffres exacts : $summary. Demande son accord avec une tournure nouvelle, puis attends son oui. N'appelle confirm_pending qu'après sa réponse. S'il corrige, rappelle l'outil.", recap = summary)
     }
@@ -1256,7 +1260,7 @@ GeminiTools.HANDISPORT_RECORD -> {
         val s = com.yanis.arc.data.Plan2027Store.load(context)
         if (!s.started) return@runCatching emptyList<String>()
         val today = java.time.LocalDate.now()
-        listOf("Mon 2027. " + com.yanis.arc.data.Plan2027.summary(s, today),
+        listOf("Mon 2027, " + com.yanis.arc.data.Plan2027.count(s), "Mon 2027. " + com.yanis.arc.data.Plan2027.summary(s, today),
             "Carnet Mon 2027 : " + s.notes.takeLast(20).joinToString(" ; ") { "${it.date} ${it.text}" }.ifEmpty { "vide" }.takeLast(1_200),
             "Suivi récent : " + com.yanis.arc.data.Plan2027.history(s, today).ifEmpty { "aucun" })
     }.getOrDefault(emptyList())

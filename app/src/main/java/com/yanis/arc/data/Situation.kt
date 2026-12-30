@@ -43,14 +43,15 @@ object Situation {
         for (t in trips.filter { isTrip(it.title) }) coming.filter { it.source == "séance Fitness" && it.date in t.from..t.to }.takeIf { it.isNotEmpty() }
             ?.let { s -> clash += "pendant « ${t.title} » : ${s.joinToString(", ") { "${it.title} ${day(it.date)}" }}" }
         val missed = f.plan.fit.filter { it.date < today.toString() && it.date >= Plan2027.weekDates(today).first().toString() && it.status in setOf("missed", "planned") }
-        val goal = f.plan.goals.firstOrNull { it.sport }
+        val goal = f.plan.goals.firstOrNull { it.fit }
         val own = goal?.steps.orEmpty().filter { !it.fit && !it.done }
         return listOfNotNull(
             "Sources : Fitness " + when (f.fitness) { Fresh.NOW -> "lue à l'instant"; Fresh.KEPT -> "pas relue à l'instant, dernières données connues"; Fresh.ABSENT -> "sans données" } +
                 " ; agenda " + (if (f.rdv == null) "ILLISIBLE, autorisation Calendrier manquante" else "lu") + " ; Mon 2027 lu.",
             "À venir sur $days jours : " + lines.joinToString(" ; ").ifEmpty { "rien d'écrit" } + ".",
             if (clash.isEmpty()) "Aucun chevauchement repéré." else "À SIGNALER : " + clash.distinct().take(5).joinToString(" ; ") + ".",
-            goal?.let { "Objectif sportif, le même partout : ${it.title}" + (if (it.due.isEmpty()) "" else ", pour ${it.due}") + "." +
+            if (f.plan.started) "Mon 2027, ${Plan2027.count(f.plan)}" else "Mon 2027 : aucun objectif pour l'instant.",
+            goal?.let { "Objectif lié à Fitness : ${it.title}" + (if (it.due.isEmpty()) "" else ", pour ${it.due}") + "." +
                 it.steps.filter { s -> s.fit && !s.done }.let { s -> if (s.isEmpty()) " Aucune étape reçue de Fitness." else " Étapes de Fitness : ${s.joinToString(", ") { x -> x.text }}." } +
                 if (own.isEmpty()) "" else " Étapes qui ne viennent PAS de Fitness : ${own.joinToString(", ") { x -> x.text }}." },
             missed.takeIf { it.isNotEmpty() }?.let { m -> "Séances non faites cette semaine : ${m.joinToString(", ") { it.name + " " + day(LocalDate.parse(it.date)) }}." },
