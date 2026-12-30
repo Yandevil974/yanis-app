@@ -34,8 +34,10 @@ class GeminiNoiseGate {
     val threshold: Double get() = (floor * FLOOR_RATIO).coerceIn(MIN_THRESHOLD, MAX_THRESHOLD)
 
     /** Renvoie les blocs à envoyer, dans l'ordre. `playing` : une réponse est en cours de lecture. */
-    fun process(chunk: ByteArray, playing: Boolean): List<ByteArray> {
+    fun process(chunk: ByteArray, playing: Boolean, waiting: Boolean = false): List<ByteArray> {
         val level = rms(chunk)
+        // Une annonce part dans un instant : un bruit de salle ne doit pas la couper avant son premier mot. Une vraie voix passe.
+        if (!playing && waiting) { quiet++; return pass(chunk, level >= threshold, OPEN_CHUNKS) }
         // Sur enceinte, l'écho est remesuré au début de chaque nouvelle réponse (après une vraie pause).
         if (echoPath && playing && quiet >= 50) learning = maxOf(learning, LEARN_CHUNKS / 2)
         quiet = if (playing) 0 else quiet + 1
@@ -53,7 +55,10 @@ class GeminiNoiseGate {
             if (learning > 0 || level < limit) echo = maxOf(level, echo * 0.998)
             if (learning > 0) { learning--; limit = Double.MAX_VALUE }
         }
-        val loud = level >= limit
+        return pass(chunk, level >= limit, if (echoPath) ECHO_OPEN_CHUNKS else OPEN_CHUNKS)
+    }
+
+    private fun pass(chunk: ByteArray, loud: Boolean, open: Int): List<ByteArray> {
         if (openFor > 0) {
             openFor = if (loud) HANGOVER_CHUNKS else openFor - 1
             return listOf(chunk)
@@ -65,7 +70,7 @@ class GeminiNoiseGate {
             return silent
         }
         held.add(chunk)
-        if (held.size < if (echoPath) ECHO_OPEN_CHUNKS else OPEN_CHUNKS) return emptyList()
+        if (held.size < open) return emptyList()
         // Vraie prise de parole : envoyer aussi son début.
         val start = held.toList()
         held.clear()

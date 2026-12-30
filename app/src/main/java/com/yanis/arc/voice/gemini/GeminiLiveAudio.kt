@@ -247,6 +247,9 @@ class GeminiLiveAudio(
     /** Vrai pendant une annonce du chrono de Fitness. Lu à chaque morceau : doit rester immédiat. */
     @Volatile var clock: () -> Boolean = { false }
     private var ducked = false
+    @Volatile private var announceUntil = 0L
+    /** Une annonce de séance vient de partir : jusqu'à son premier mot, seule une vraie voix passe, pas un bruit. */
+    fun announcing() { announceUntil = android.os.SystemClock.elapsedRealtime() + 3_000L }
 
     /** Ne jamais appeler sur le thread audio UI pour attendre un réseau. */
     private fun capture(mic: AudioRecord) {
@@ -260,7 +263,7 @@ class GeminiLiveAudio(
             val sent = if (count > 0 && count % 2 == 0) {
                 try {
                     val chunk = buffer.copyOf(count)
-                    val outgoing = noiseGate?.process(chunk, speaking()) ?: listOf(chunk)
+                    val outgoing = noiseGate?.process(chunk, speaking(), android.os.SystemClock.elapsedRealtime() < announceUntil) ?: listOf(chunk)
                     outgoing.all { send(it) }
                 } catch (_: Exception) { false }
             } else false

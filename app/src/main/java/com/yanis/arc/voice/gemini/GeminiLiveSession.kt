@@ -29,7 +29,7 @@ class GeminiLiveSession(
 
     init {
         tools?.attachWake { main.post {
-            if (state == State.LISTENING) tools.sportMark()?.let { deliverWhenQuiet(generation, it, 0) {} }
+            if (state == State.LISTENING) tools.sportMark()?.let { announce(generation, it) }
         } }
         tools?.attachImageSink { jpeg -> connection?.sendImage(jpeg) == true }
         // Appelé hors du fil principal : attend de savoir si le texte est vraiment parti.
@@ -201,7 +201,9 @@ class GeminiLiveSession(
                 event.resumptionHandle?.let { resumeHandle = it }
                 cancelledCalls.addAll(event.cancelledToolCalls)
                 val clock = android.os.SystemClock.elapsedRealtime()
-                if (event.interrupted) stall.interrupted()
+                if (event.interrupted) { stall.interrupted(); delivery.cut(queuedMs, clock) }
+                else if (event.audio.isNotEmpty() && !hush) delivery.voice()
+                if (event.turnComplete) delivery.ended(clock, said.toString() + event.outputText)
                 if (event.inputText.isNotEmpty()) { tools?.heardUser(event.inputText); stall.heard(event.inputText, clock)
                     idle.heard(clock)
                     if (Addressed.likely(event.inputText) || Addressed.likely(stall.question)) idle.active(clock)
@@ -527,7 +529,9 @@ class GeminiLiveSession(
             if (generation != id) return@postDelayed
             val now = android.os.SystemClock.elapsedRealtime()
             // Les temps du chrono d'abord : ils n'attendent pas un moment calme.
-            (host.sportMark() ?: host.sportReminder()?.takeIf { now - userAt > 3_000L })?.let { deliverWhenQuiet(id, it, 0) {} }
+            (host.sportMark() ?: host.sportReminder()?.takeIf { now - userAt > 3_000L })?.let { announce(id, it) }
+            // Couverte par un bruit : elle est redite dès que c'est calme, avec le temps exact.
+            if (now - userAt > 1_500L && !stall.toolRunning && (audio?.queuedMilliseconds() ?: 0L) <= 0L) delivery.lost(now)?.let { VoiceJournal.note(VoiceJournal.Kind.NUDGE, "annonce redite"); announce(id, it, true) }
             // Jamais par-dessus lui, une réponse, un outil ou une question en attente.
             val calm = state == State.LISTENING && (audio?.queuedMilliseconds() ?: 0L) <= 0L && !stall.toolRunning && now - userAt > 3_000L && said.isBlank() && !host.waitingForYes()
             if (!calm && !host.training()) { sportTick(id); return@postDelayed }
@@ -536,18 +540,30 @@ class GeminiLiveSession(
                 val cue = runCatching { host.sportCue(calm) }.getOrNull()
                 main.post {
                     if (generation != id) return@post
-                    if (cue != null) deliverWhenQuiet(id, cue, 0) {}
+                    if (cue != null) announce(id, cue)
                     sportTick(id)
                 }
             }
-        }, minOf(if (host.training()) 2_000L else if (host.sportWatch()) 3_000L else 15_000L, host.sportMarkIn()?.plus(60L) ?: Long.MAX_VALUE).coerceAtLeast(250L))
+        }, minOf(if (host.training()) 2_000L else if (host.sportWatch()) 3_000L else 15_000L, host.sportMarkIn()?.plus(60L) ?: Long.MAX_VALUE, if (delivery.waiting) 700L else Long.MAX_VALUE).coerceAtLeast(250L))
     }
 
-    private fun deliverWhenQuiet(id: Long, text: String, attempt: Int, done: (Boolean) -> Unit) {
+    private val delivery = SportDelivery()
+    /** Annonce de séance : dite avec le temps exact, protégée du bruit, et redite si elle n'a pas été entendue. */
+    private fun announce(id: Long, text: String, again: Boolean = false) = deliverWhenQuiet(id, text, 0, again) {}
+
+    private fun deliverWhenQuiet(id: Long, text: String, attempt: Int, again: Boolean? = null, done: (Boolean) -> Unit) {
         if (generation != id || state != State.LISTENING) { done(false); return }
         idle.active(android.os.SystemClock.elapsedRealtime())
         if (attempt < 40 && ((audio?.queuedMilliseconds() ?: 0L) > 0L || stall.toolRunning || tools?.clockSpeaking() == true)) {
-            main.postDelayed({ deliverWhenQuiet(id, text, attempt + 1, done) }, 300L); return
+            main.postDelayed({ deliverWhenQuiet(id, text, attempt + 1, again, done) }, 300L); return
+        }
+        if (again != null) {
+            val fresh = tools?.sportFresh(text) ?: run { done(false); return }
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (again) stall.letGo()
+            audio?.announcing()
+            delivery.sent(fresh, now, again)
+            done(sendNow(fresh + if (again) SportDelivery.AGAIN else "")); return
         }
         if (text.startsWith(PRIVATE)) privateTurns = 2
         done(sendNow(text.removePrefix(PRIVATE)))
@@ -580,7 +596,7 @@ class GeminiLiveSession(
         cancelLaunch()
         guard.turnEnded()
         cancelledCalls.clear()
-        stall.reset()
+        stall.reset(); delivery.reset()
         toolThread?.shutdownNow()
         toolThread = null
         connectionTimeout?.let { main.removeCallbacks(it) }
