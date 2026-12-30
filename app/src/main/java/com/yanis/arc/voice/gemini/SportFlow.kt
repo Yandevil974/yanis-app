@@ -7,9 +7,9 @@ import org.json.JSONObject
  * le « oui » entendu par le téléphone lance la suite. Pur : testable.
  */
 class SportFlow {
-    enum class Kind { START, WARMUP, STRETCH }
+    enum class Kind { START, WARMUP, STRETCH, SAVE }
     /** [no] : quoi dire s'il refuse. */
-    data class Ask(val kind: Kind, val summary: String, val say: String, val no: String, val resume: Boolean = false)
+    data class Ask(val kind: Kind, val summary: String, val say: String, val no: String, val resume: Boolean = false, val cardio: Boolean = false)
 
     private val asked = HashMap<String, Long>()
     private var last = ""
@@ -25,9 +25,17 @@ class SportFlow {
         val live = report.optJSONObject("live")
         if (live == null) {
             finishedAt = 0L
+            report.optJSONObject("cardioDone")?.let { c ->
+                if (!first("save:" + c.optString("id"), now)) return null
+                return Ask(Kind.SAVE, "Enregistrer ${c.optString("name")}, ${c.optInt("minutes")} minutes",
+                    say("« ${c.optString("name")} » est terminé, ${c.optInt("minutes")} minutes chronométrées.", "Félicite-le en quelques mots, puis demande si tu l'enregistres."),
+                    refuse("Il n'enregistre pas pour l'instant ; le chrono reste ouvert dans Fitness."))
+            }
             val todo = report.optJSONObject("todo") ?: return null
             if (now - report.optLong("openedAt", 0L) !in 0L..OPEN_MS || !first("open:" + todo.optString("id"), now)) return null
             val name = todo.optString("name")
+            if (todo.optBoolean("cardio")) return Ask(Kind.START, "Lancer $name",
+                say("Fitness vient de s'ouvrir, sa séance du jour est « $name ».", "Demande-lui si vous la lancez."), refuse("Il ne commence pas tout de suite."), cardio = true)
             return if (todo.optBoolean("resume")) Ask(Kind.START, "Reprendre la séance $name",
                 say("Fitness vient de s'ouvrir, sa séance « $name » commencée n'est pas finie.", "Demande-lui s'il la reprend maintenant."), refuse("Il ne reprend pas tout de suite."), true)
             else Ask(Kind.START, "Commencer la séance $name par l'échauffement",

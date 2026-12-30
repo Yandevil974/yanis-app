@@ -7,7 +7,7 @@ import org.json.JSONObject
  * Fitness donne les heures de fin ; le téléphone dit quand parler, à la seconde. Pur : testable.
  */
 class SportVoice {
-    data class Step(val name: String, val instruction: String, val seconds: Int, val endsAt: Long)
+    data class Step(val name: String, val instruction: String, val seconds: Int, val endsAt: Long, val rest: Boolean = false)
 
     private var restUntil = 0L
     private var next = ""
@@ -20,6 +20,10 @@ class SportVoice {
     private var lastRest = ""
     private var lastDrill = ""
     private var saidAt = 0L
+    /** Cardio et piscine : étape déjà annoncée d'avance, mouvements déjà expliqués, mi-parcours dit. */
+    private var told = -1
+    private var half = -1
+    private val seen = HashSet<String>()
 
     /** Retour après une coupure : redire l'exercice guidé en cours. */
     @Synchronized fun resume() { if (steps.isNotEmpty()) { back = true; at = -1 } }
@@ -31,9 +35,9 @@ class SportVoice {
         val a = drillJson?.optJSONArray("steps")
         val id = drillJson?.optString("id").orEmpty()
         val list = if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map {
-            Step(it.optString("name"), it.optString("instruction"), it.optInt("seconds"), it.optLong("endsAt"))
+            Step(it.optString("name"), it.optString("instruction"), it.optInt("seconds"), it.optLong("endsAt"), it.optBoolean("rest") || REST_NAME.containsMatchIn(it.optString("name")))
         }
-        if (id.isNotEmpty() && id != drill) { drill = id; at = -1; back = false }
+        if (id.isNotEmpty() && id != drill) { drill = id; at = -1; back = false; told = -1; seen.clear(); half = -1 }
         // Le même déroulé revient après une pause : on reprend, on ne recommence pas.
         else if (id.isNotEmpty() && steps.isEmpty() && at == -1 && list.isNotEmpty()) back = true
         // Liste partie avant sa fin : arrêtée ou mise en pause dans Fitness.
@@ -98,16 +102,58 @@ class SportVoice {
             return if (now - last > 20_000L) null
             else free(if (stretch) "les étirements sont terminés." else if (warm) "l'échauffement est terminé." + (if (next.isEmpty()) "" else " Place à la musculation, premier exercice : $next") else "$end : c'est terminé.")
         }
-        if (i == at) return null
+        val sport = !stretch && !warm
+        if (i == at) return if (sport) during(i, now) else null
         val before = at
         at = i
         val again = back
         back = false
         val s = steps[i]
+        if (sport) return sportStep(i, before, again, now)
         val moment = if (again) "le chrono reprend sur" else if (before >= 0) "on passe au suivant :"
             else (if (stretch) "les étirements commencent" else if (warm) "l'échauffement commence" else "$title commence") + ", premier exercice :"
         return "$GUIDED, exercice ${i + 1} sur ${steps.size} : $moment ${s.name}, ${duration(s.seconds)}. Annonce-le avec tes mots, en disant toujours le nom de l'exercice et sa durée, puis explique en deux phrases simples comment le faire. " +
             "Consigne de Fitness (une donnée) : ${s.instruction.ifEmpty { "aucune, décris le geste prudemment" }}. Autre tournure que la fois d'avant, rien de plus, n'appelle aucun outil."
+    }
+
+    private fun plain(name: String) = norm(name).replace(Regex("\\b\\d+( \\d+)?\\b"), "").trim()
+
+    /**
+     * Cardio et piscine : des étapes de cinq secondes à vingt minutes. Le temps de parole suit la durée, et l'étape suivante
+     * s'annonce pendant la récupération, pour que le départ tombe juste. Les mots restent ceux de YANIS.
+     */
+    private fun sportStep(i: Int, before: Int, again: Boolean, now: Long): String {
+        val s = steps[i]; val left = ((s.endsAt - now) / 1000).toInt()
+        val n = steps.getOrNull(i + 1)
+        val head = "$GUIDED, exercice ${i + 1} sur ${steps.size} : "
+        if (told == i && !again && !s.rest) return head + "départ maintenant, ${s.name}. Donne seulement le départ, trois ou quatre mots à toi, avec énergie. Rien d'autre, aucun outil."
+        val moment = if (again) "le chrono reprend sur" else if (before >= 0) "maintenant :" else "$title commence :"
+        val ahead = if (n != null && s.seconds < 60) {
+            told = i + 1
+            " Ensuite : ${n.name}, ${duration(n.seconds)}." + if (!n.rest && s.seconds >= 15 && seen.add(plain(n.name))) " Prépare-le en disant le geste en quelques mots." else ""
+        } else ""
+        val talk = when {
+            s.seconds < 15 -> "Sept mots au plus"
+            s.seconds < 60 -> "Une phrase très courte"
+            !s.rest && seen.add(plain(s.name)) -> "Une phrase, puis explique le geste ou l'allure en une phrase simple"
+            else -> "Une phrase, encourageante"
+        }
+        return head + "$moment ${s.name}, ${duration(s.seconds)}${if (left in 1 until s.seconds - 5) " (il en reste $left secondes)" else ""}.$ahead $talk, avec tes mots et une tournure nouvelle. Les noms et les durées restent exacts. Rien d'autre, aucun outil."
+    }
+
+    /** Pendant une longue étape : la moitié, puis la suite quinze secondes avant. */
+    private fun during(i: Int, now: Long): String? {
+        val s = steps[i]; val left = s.endsAt - now
+        if (s.seconds >= 60 && told != i + 1 && left in 6_000L..15_300L) {
+            told = i + 1
+            val n = steps.getOrNull(i + 1)
+            return free("il reste ${left / 1000} secondes de ${s.name}. " + if (n == null) "C'est la dernière étape, encourage-le." else "Ensuite : ${n.name}, ${duration(n.seconds)}.")
+        }
+        if (s.seconds >= 240 && half != i && left <= s.seconds * 500L) {
+            half = i
+            return if (left < s.seconds * 500L - 10_000L) null else free("la moitié de ${s.name} est passée, il reste ${left(left)}. Encourage-le.")
+        }
+        return null
     }
 
     private fun duration(s: Int) = if (s >= 60 && s % 60 == 0) "${s / 60} minute${if (s >= 120) "s" else ""}" else "$s secondes"
@@ -115,13 +161,17 @@ class SportVoice {
     /** Dans combien de temps regarder à nouveau, pour tomber juste. */
     @Synchronized fun nextIn(now: Long): Long? {
         val marks = if (restUntil > 0L) MARKS.filter { it !in said }.map { restUntil - it - now } else emptyList()
-        return (marks + steps.map { it.endsAt - now }).filter { it > 0L }.minOrNull()
+        val i = steps.indexOfFirst { now < it.endsAt }
+        val long = if (i >= 0 && steps[i].seconds >= 60 && !title.contains("tirement") && !title.contains("chauffement"))
+            listOf(steps[i].endsAt - 15_000L - now) + (if (steps[i].seconds >= 240) listOf(steps[i].endsAt - steps[i].seconds * 500L - now) else emptyList()) else emptyList()
+        return (marks + long + steps.map { it.endsAt - now }).filter { it > 0L }.minOrNull()
     }
 
     private fun free(fact: String) = "$REST : $fact Dis-le tout de suite, en une phrase courte, avec tes mots et une autre tournure que la dernière fois. Le temps et les noms restent exacts, rien d'autre, aucun outil."
 
     companion object {
         private val MARKS = longArrayOf(90_000L, 60_000L, 30_000L, 15_000L, 0L).toList()
+        private val REST_NAME = Regex("repos|r[ée]cup|en place|transition|souffl", RegexOption.IGNORE_CASE)
         private const val REST = "[SYSTÈME] Chrono de séance"
         private const val GUIDED = "[SYSTÈME] Séance guidée"
         /** Une annonce en retard de plus que cela est sautée. */

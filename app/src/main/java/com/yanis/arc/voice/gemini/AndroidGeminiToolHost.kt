@@ -477,10 +477,13 @@ GeminiTools.HANDISPORT_RECORD -> {
     @Volatile private var flowAsk: SportFlow.Ask? = null
     /** Dernier passage lancé par le téléphone : le modèle ne le relance pas derrière. */
     @Volatile private var flowAt = 0L
+    @Volatile private var lastFlow: SportFlow.Kind? = null
     private fun startFlow(ask: SportFlow.Ask): String {
-        flowAt = System.currentTimeMillis()
+        flowAt = System.currentTimeMillis(); lastFlow = ask.kind
         val b = com.yanis.arc.control.SportBridge
         fun run(op: String, v: Map<String, String>) = b.coachCommand(context, op, v).let { if (it.ok) it.text else "ÉCHEC : ${it.text}" }
+        if (ask.kind == SportFlow.Kind.SAVE) return run("finish", emptyMap()).also { if (!it.startsWith("ÉCHEC")) { sportSay = "[SYSTÈME] Fitness répond : $it Dis-le en une phrase, avec tes mots." ; wake() } }
+        if (ask.cardio) { sportSpeech.clearDrill(); return run("start", mapOf("name" to "cardio")) }
         if (ask.kind == SportFlow.Kind.START) {
             val opened = run("start", if (ask.resume) mapOf("name" to "reprise") else emptyMap())
             if (opened.startsWith("ÉCHEC") || ask.resume) return opened
@@ -1423,6 +1426,7 @@ GeminiTools.HANDISPORT_RECORD -> {
                 pendSport("Lancer " + (v["kind"] ?: "un cardio") + (v["minutes"]?.let { ", $it minutes" } ?: "")) { later("cardio", v) }
             }
             "finish" -> {
+                if (flowAsk?.kind == SportFlow.Kind.SAVE || flowAsk == null && lastFlow == SportFlow.Kind.SAVE) flowTaken()?.let { return it }
                 val v = mapOf("note" to args.optString("note").trim().take(300), "discard" to if (args.optBoolean("discard")) "1" else "").filterValues { it.isNotEmpty() }
                 // Des séries manquent : on ne clôt pas en « partielle » sans lui avoir demandé.
                 val live = if ("discard" in v) null else com.yanis.arc.control.SportBridge.coach(context, 1_500L)?.optJSONObject("live")
