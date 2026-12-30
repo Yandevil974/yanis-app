@@ -13,10 +13,16 @@ import org.json.JSONObject
  */
 class Plan2027Voice(
     private val context: Context,
+    /** Ses mots exacts, entendus par le téléphone. */
+    private val said: () -> String = { "" },
     private val ask: (String, () -> String) -> GeminiToolHost.Outcome
 ) {
     private fun yes(t: String) = GeminiToolHost.Outcome(true, t)
     private fun no(t: String) = GeminiToolHost.Outcome(false, t)
+    /** Les étapes et conseils d'un objectif sportif viennent de Fitness ou de lui, jamais d'une invention. */
+    private fun honest(g: Plan2027.Goal): Plan2027.Goal = if (!g.sport || !com.yanis.arc.control.SportBridge.isInstalled(context)) g
+        else said().let { w -> g.copy(steps = g.steps.filter { Plan2027.saidByHim(it.text, w) }, tips = g.tips.filter { Plan2027.saidByHim(it, w) }) }
+    private val fitStep = "Cette étape vient du programme de Fitness : elle se change là-bas, avec sport_coach."
     private fun save(change: (Plan2027.State) -> Plan2027.State) = Plan2027Store.update(context, change)
 
     private fun unknownGoal(s: Plan2027.State) = "Objectif introuvable. Ses objectifs : " + s.goals.joinToString(", ") { it.title }.ifEmpty { "aucun" }
@@ -30,7 +36,7 @@ class Plan2027Voice(
         val action = JSONObject().put("do", "goal").put("text", g.title)
         Plan2027.dueDate(g.due, LocalDate.now())?.let { action.put("date", it.toString()) }
         val r = com.yanis.arc.control.SportBridge.coachCommand(context, "edit", mapOf("json" to org.json.JSONArray().put(action).toString()))
-        if (r.ok) { save { it.copy(fitGoal = g.title) }; runCatching { Plan2027Store.syncSport(context) } }
+        if (r.ok) { Plan2027Store.goalAt = System.currentTimeMillis(); save { it.copy(fitGoal = g.title) }; runCatching { Plan2027Store.syncSport(context) } }
         return if (r.ok) " Il est aussi inscrit dans Fitness. Propose, en une phrase, d'adapter le programme avec Claude (sport_coach program), seulement s'il le veut."
         else " Mais PAS dans Fitness : ${r.text} Dis-le-lui."
     }
@@ -63,8 +69,9 @@ class Plan2027Voice(
                     ". Carnet : " + p.notes.joinToString(" ; ") { "${it.date} ${it.text}" }.ifEmpty { "vide" } + ". Idées à trier : " + p.ideas.joinToString(" ; ") { "${it.date} ${it.text}" }.ifEmpty { "aucune" } + ".") }
             "show" -> {
                 val wanted = text("view")
-                if (!s.started && wanted !in setOf("", "map")) return no("Mon 2027 n'a pas encore d'objectif : affiche la carte (view map) ou pose la question de départ.")
                 runCatching { Plan2027Store.syncSport(context) }
+                if (!Plan2027Store.load(context).started && wanted !in setOf("", "map")) return no("Mon 2027 n'a pas encore d'objectif : affiche la carte (view map) ou pose la question de départ.")
+                @Suppress("NAME_SHADOWING") val s = Plan2027Store.load(context)
                 val i = Plan2027.goalIndex(s, text("goal"))
                 Plan2027Store.view.value = when (wanted) {
                     "today" -> "today"
@@ -76,11 +83,11 @@ class Plan2027Voice(
                     }
                     else -> "map"
                 }
-                yes("L'écran est affiché. Dis-le en quelques mots, sans tout lire.")
+                yes("L'écran est affiché. Ce qu'il montre, et rien d'autre : " + Plan2027.summary(Plan2027Store.load(context), today) + " Dis-le en quelques mots, sans tout lire et sans rien y ajouter.")
             }
             "hide" -> { Plan2027Store.view.value = null; yes("Écran fermé.") }
             "save" -> {
-                val goals = Plan2027.goals(text("goals"))
+                val goals = Plan2027.goals(text("goals")).map { honest(it) }
                 if (goals.isEmpty()) return no("Il manque les objectifs : goals doit être une liste JSON [{\"title\",\"why\",\"plan_b\",\"steps\"}].")
                 val blocks = Plan2027.blocks(text("blocks"), today)
                 ask("Mon 2027 avec : " + goals.joinToString(", ") { it.title } + ", et ${blocks.size} blocs dans la semaine" + (goals.firstOrNull { it.sport }?.let { replaces(it) } ?: "")) {
@@ -91,7 +98,17 @@ class Plan2027Voice(
                 }
             }
             "add_goal" -> {
-                val g = Plan2027.goals(text("goals")).firstOrNull() ?: return no("Il manque l'objectif (goals).")
+                val g = honest(Plan2027.goals(text("goals")).firstOrNull() ?: return no("Il manque l'objectif (goals)."))
+                // Un seul objectif sportif, partagé avec Fitness : le nouveau remplace l'ancien des deux côtés.
+                val sport = s.goals.firstOrNull { it.sport }
+                if (g.sport && sport != null && com.yanis.arc.control.SportBridge.isInstalled(context)) {
+                    if (Plan2027.plain(sport.title) == Plan2027.plain(g.title)) return no("Cet objectif existe déjà, ici et dans Fitness.")
+                    return ask("remplacer l'objectif sportif « ${sport.title} » par « ${g.title} », ici et dans Fitness") {
+                        val shared = shareGoal(g)
+                        if (" Mais PAS" in shared) "Rien n'est changé." + shared.removePrefix(" Mais PAS dans Fitness :")
+                        else { save { p -> Plan2027.followFitness(p, g.title, Plan2027.dueDate(g.due, today)) }; Plan2027Store.view.value = "map"; "Objectif remplacé." + shared }
+                    }
+                }
                 if (s.goals.size >= Plan2027.MAX_GOALS) return no("Il a déjà ${Plan2027.MAX_GOALS} objectifs : demande lequel il remplace, puis remove_goal.")
                 if (s.goals.any { Plan2027.plain(it.title) == Plan2027.plain(g.title) }) return no("Cet objectif existe déjà.")
                 Plan2027Store.view.value = "map"
@@ -106,14 +123,14 @@ class Plan2027Voice(
                 val i = Plan2027.goalIndex(s, text("goal"))
                 if (i < 0) return no(unknownGoal(s))
                 val title = s.goals[i].title
-                ask("retirer l'objectif « $title »") { save { p -> p.copy(goals = p.goals.filterNot { it.title == title }) }; Plan2027Store.view.value = "map"; "Objectif retiré." + if (s.goals[i].sport) " Il reste écrit dans Fitness : demande-lui par quoi le remplacer là-bas, s'il le souhaite." else "" }
+                ask("retirer l'objectif « $title »") { save { p -> p.copy(goals = p.goals.filterNot { it.title == title }, fitHidden = if (s.goals[i].sport) Plan2027.shortGoal(p.fitGoal.ifEmpty { title }) else p.fitHidden) }; Plan2027Store.view.value = "map"; "Objectif retiré." + if (s.goals[i].sport) " Il reste écrit dans Fitness : demande-lui par quoi le remplacer là-bas, s'il le souhaite." else "" }
             }
             "goal_info" -> {
                 val i = Plan2027.goalIndex(s, text("goal"))
                 if (i < 0) return no(unknownGoal(s))
                 val why = text("why").take(200); val planB = text("plan_b").take(200); val due = text("due").take(30)
-                val tips = Plan2027.texts(runCatching { org.json.JSONArray(text("tips")) }.getOrNull(), 4, 100)
-                if (why.isEmpty() && planB.isEmpty() && due.isEmpty() && tips.isEmpty()) return no("Rien à noter.")
+                val tips = Plan2027.texts(runCatching { org.json.JSONArray(text("tips")) }.getOrNull(), 4, 100).let { t -> honest(s.goals[i].copy(steps = emptyList(), tips = t)).tips }
+                if (why.isEmpty() && planB.isEmpty() && due.isEmpty() && tips.isEmpty()) return no("Rien à noter : pour un objectif sportif, n'écris que ce qu'il a dit ou ce que donne Fitness.")
                 editGoal(i) { g -> g.copy(why = why.ifEmpty { g.why }, planB = planB.ifEmpty { g.planB }, due = due.ifEmpty { g.due }, tips = tips.ifEmpty { g.tips }) }
                 Plan2027Store.view.value = "goal:$i"
                 val g = s.goals[i]
@@ -127,9 +144,10 @@ class Plan2027Voice(
                 val step = Plan2027.step(runCatching { org.json.JSONObject(raw) }.getOrNull() ?: raw) ?: return no("Quel sous-objectif ?")
                 if (s.goals[i].steps.size >= Plan2027.MAX_STEPS) return no("Cet objectif est plein : demande lequel enlever.")
                 if (s.goals[i].steps.any { Plan2027.plain(it.text) == Plan2027.plain(step.text) }) return no("Il y est déjà.")
-                editGoal(i) { it.copy(steps = it.steps + step) }
-                Plan2027Store.view.value = "goal:$i"
-                yes("Ajouté : « ${step.text} ».")
+                val add = { editGoal(i) { it.copy(steps = it.steps + step) }; Plan2027Store.view.value = "goal:$i"; "Ajouté : « ${step.text} »." }
+                // Une idée de YANIS sur un objectif sportif se présente comme telle, et attend son accord.
+                if (honest(s.goals[i].copy(steps = listOf(step))).steps.isEmpty()) return ask("ajouter « ${step.text} », qui est une idée de ma part et ne vient pas de Fitness", add)
+                yes(add())
             }
             "remove_step", "step_done", "step_undone" -> {
                 val i = Plan2027.goalIndex(s, text("goal"))
@@ -137,6 +155,7 @@ class Plan2027Voice(
                 if (at == null) return no("Sous-objectif introuvable : " + s.goals.flatMap { g -> g.steps.map { it.text } }.joinToString(", "))
                 val (g, j) = at
                 val name = s.goals[g].steps[j].text
+                if (s.goals[g].steps[j].fit) return no(fitStep)
                 if (text("action") == "remove_step") return ask("enlever « $name » de « ${s.goals[g].title} »") {
                     editGoal(g) { o -> o.copy(steps = o.steps.filterNot { it.text == name }) }; Plan2027Store.view.value = "goal:$g"; "Enlevé."
                 }
@@ -149,6 +168,7 @@ class Plan2027Voice(
                 val at = if (i >= 0) Plan2027.stepIndex(s.goals[i], text("step")).takeIf { it >= 0 }?.let { i to it } else findStep(s, text("step"))
                 if (at == null) return no("Sous-objectif introuvable : " + s.goals.flatMap { g -> g.steps.map { it.text } }.joinToString(", "))
                 val old = s.goals[at.first].steps[at.second]
+                if (old.fit) return no("$fitStep Ses séances sont déjà dans la semaine.")
                 val time = Plan2027.minutes(text("time"))?.let { Plan2027.clock(it) } ?: old.time
                 if (text("action") == "do_today") {
                     if (s.blocksOn(today).any { Plan2027.plain(it.title) == Plan2027.plain(old.text) }) return no("C'est déjà prévu aujourd'hui.")
@@ -180,6 +200,7 @@ class Plan2027Voice(
             "add_block" -> {
                 val title = text("title").take(40)
                 if (title.isEmpty()) return no("Un bloc pour quoi ?")
+                if (Plan2027.isSession(title) && s.fit.isNotEmpty()) return no("Ses séances viennent de Fitness et sont déjà dans la semaine : pour en ajouter ou en déplacer une, sport_coach change. Aucun bloc créé.")
                 val date = runCatching { LocalDate.parse(text("date")) }.getOrNull()?.takeIf { !it.isBefore(today) }
                 val d = date?.dayOfWeek?.value ?: Plan2027.day(text("day"), today) ?: return no("Quel jour ?")
                 val m = Plan2027.minutes(text("time")) ?: return no("À quelle heure ?")

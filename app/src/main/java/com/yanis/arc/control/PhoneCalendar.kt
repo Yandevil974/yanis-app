@@ -48,6 +48,26 @@ object PhoneCalendar {
         return out.sortedWith(compareBy({ it.date }, { it.start }))
     }
 
+    /** Ce qui dure toute la journée : voyage, congés, anniversaire. Android donne ces dates à minuit UTC, fin non comprise. */
+    fun allDay(ctx: Context, from: LocalDate, days: Int): List<com.yanis.arc.data.Situation.AllDay> {
+        if (!canRead(ctx)) return emptyList()
+        val out = ArrayList<com.yanis.arc.data.Situation.AllDay>()
+        val utc = java.time.ZoneOffset.UTC
+        runCatching {
+            CalendarContract.Instances.query(ctx.contentResolver,
+                arrayOf(CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY),
+                from.atStartOfDay(utc).toInstant().toEpochMilli(), from.plusDays(days.toLong()).atStartOfDay(utc).toInstant().toEpochMilli() - 1)?.use { c ->
+                while (c.moveToNext() && out.size < 30) {
+                    if (c.getInt(3) != 1) continue
+                    val a = Instant.ofEpochMilli(c.getLong(1)).atZone(utc).toLocalDate()
+                    val b = Instant.ofEpochMilli(c.getLong(2) - 1).atZone(utc).toLocalDate()
+                    out.add(com.yanis.arc.data.Situation.AllDay(a, maxOf(a, b), (c.getString(0) ?: "Journée entière").take(80)))
+                }
+            }
+        }
+        return out.filter { it.to >= from }.distinct()
+    }
+
     /** Ajoute ce qui n'y est pas déjà. Rend (ajoutés, déjà présents) ; le reste a échoué. */
     fun add(ctx: Context, calendar: Long, list: List<AgendaBook.Rdv>): Pair<Int, Int> {
         val zone = ZoneId.systemDefault()

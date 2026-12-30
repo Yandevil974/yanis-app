@@ -17,7 +17,11 @@ object Plan2027 {
     val DAYS = listOf("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
 
     /** Un sous-objectif : ce qu'il contient ([actions]) et le rythme proposé. */
-    data class Step(val text: String, val done: Boolean = false, val actions: List<String> = emptyList(), val perWeek: Int = 1, val time: String = "18:00")
+    data class Step(val text: String, val done: Boolean = false, val actions: List<String> = emptyList(), val perWeek: Int = 1, val time: String = "18:00",
+        /** Étape du vrai programme de Fitness, avec ses dates : elle suit Fitness et ne se modifie pas ici. */
+        val fit: Boolean = false, val from: String = "", val to: String = "")
+    /** Une phase du programme, telle que Fitness la donne. */
+    data class Phase(val name: String, val what: String, val from: String, val to: String, val needsYes: Boolean = false)
     data class Goal(
         val title: String, val why: String = "", val steps: List<Step> = emptyList(),
         val planB: String = "", val due: String = "", val tips: List<String> = emptyList(),
@@ -51,7 +55,9 @@ object Plan2027 {
         val notes: List<Note> = emptyList(), val reminder: Reminder = Reminder(), val ideas: List<Note> = emptyList(),
         val color: String = "orange",
         /** Ce que Fitness a donné : séances, progrès en une ligne, dernier objectif lu. */
-        val fit: List<Fit> = emptyList(), val fitInfo: String = "", val fitGoal: String = ""
+        val fit: List<Fit> = emptyList(), val fitInfo: String = "", val fitGoal: String = "",
+        /** Objectif de Fitness qu'il a retiré d'ici : ne pas le remettre tant qu'il n'a pas changé. */
+        val fitHidden: String = ""
     ) {
         val started: Boolean get() = goals.isNotEmpty()
         fun log(date: LocalDate): Log = logs[date.toString()] ?: Log()
@@ -66,7 +72,8 @@ object Plan2027 {
         fun fitOn(date: LocalDate): List<Fit> = fit.filter { it.date == date.toString() }.sortedBy { it.time }
     }
 
-    private fun isSession(title: String) = Regex("\\b(sport|seance|seances|muscu|musculation|entrainement|salle)\\b").containsMatchIn(plain(title))
+    /** Une séance à lui ; l'entraînement des jeunes qu'il encadre n'en est pas une. */
+    fun isSession(title: String) = !Regex("handisport|\\bjeunes?\\b|\\bclub\\b|\\bequipe\\b|\\bcoach").containsMatchIn(plain(title)) && Regex("\\b(sport|seance|seances|muscu|musculation|entrainement|salle)\\b").containsMatchIn(plain(title))
     fun looksSport(title: String): Boolean = Regex("muscl|muscu|\\bsport|\\bforce\\b|squat|developpe|souleve|traction|pompe|abdo|biceps|silhouette|physique|\\bseche\\b|\\bmasse\\b|maigrir|mincir|\\bpoids\\b|\\bkilos?\\b|\\bcourir|\\bcourse a pied|marathon|\\bnager|natation|cardio|fitness|1 ?rm").containsMatchIn(plain(title))
 
     private val MONTH_NAMES = listOf("janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout", "septembre", "octobre", "novembre", "decembre")
@@ -83,8 +90,8 @@ object Plan2027 {
 
     /** L'objectif a changé dans Fitness : le premier objectif sportif suit, sinon il est ajouté si 2027 est commencé. */
     fun followFitness(s: State, text: String, date: LocalDate?): State {
-        val title = text.trim().trimEnd('.').take(60)
-        if (title.length < 5 || !s.started) return s
+        val title = shortGoal(text)
+        if (title.length < 5) return s
         val due = date?.let { "${it.dayOfMonth} ${MONTH_NAMES[it.monthValue - 1].replace("fevrier", "février").replace("aout", "août").replace("decembre", "décembre")} ${it.year}" }
         val i = s.goals.indexOfFirst { it.sport }
         val goals = if (i >= 0) s.goals.mapIndexed { k, g -> if (k == i) g.copy(title = title, due = due ?: g.due) else g }
@@ -92,11 +99,48 @@ object Plan2027 {
         return s.copy(goals = goals)
     }
 
+    /** Un titre court, coupé à une virgule ou à un mot. */
+    fun shortGoal(text: String): String {
+        val t = text.trim().trimEnd('.')
+        if (t.length <= 60) return t
+        val cut = t.take(61)
+        return cut.substringBeforeLast(',', "").ifEmpty { cut.substringBeforeLast(' ') }.trim()
+    }
+    /** Le but écrit d'office par Fitness quand il n'en a pas dicté : il ne remplace jamais ses mots. */
+    private const val DEFAULT_GOAL = "Plus musclé et dessiné, abdos et biceps en priorité"
+
+    /** Un seul objectif sportif : celui de Fitness. L'ancien intitulé reste dans le carnet. */
+    private fun oneGoal(s: State, goal: String, date: LocalDate?, today: LocalDate): State {
+        val title = shortGoal(goal)
+        if (title.length < 5) return s
+        val mine = s.goals.firstOrNull { it.sport }
+        if (mine == null) return if (plain(s.fitHidden) == plain(title)) s else followFitness(s, goal, date)
+        if (goal.startsWith(DEFAULT_GOAL)) return s
+        val next = followFitness(s, goal, date)
+        return if (plain(mine.title) == plain(title)) next else note(next, today, "Objectif sportif repris de Fitness ; avant, ici : ${mine.title}")
+    }
+
+    private fun shortDate(iso: String) = runCatching { LocalDate.parse(iso).let { "${it.dayOfMonth}/${it.monthValue}" } }.getOrDefault(iso)
+    /** Les étapes de l'objectif sportif : les phases du programme. Celles qu'il a ajoutées lui-même restent. */
+    private fun withPhases(s: State, phases: List<Phase>, today: LocalDate): State {
+        val i = s.goals.indexOfFirst { it.sport }
+        if (i < 0 || phases.isEmpty()) return s
+        val g = s.goals[i]
+        val own = g.steps.filterNot { it.fit }
+        val real = phases.map {
+            Step("${it.name.take(34).trim()}, du ${shortDate(it.from)} au ${shortDate(it.to)}", it.to < today.toString(),
+                listOfNotNull(it.what.trim().take(90).ifEmpty { null }, "Seulement avec ton accord".takeIf { _ -> it.needsYes }), fit = true, from = it.from, to = it.to)
+        }
+        val past = g.steps.filter { it.fit && it.to < today.toString() && real.none { r -> r.from <= it.to && r.to >= it.from } }.takeLast(2).map { it.copy(done = true) }
+        val steps = (past + real).take((MAX_STEPS - own.size).coerceAtLeast(1)) + own
+        return s.copy(goals = s.goals.mapIndexed { k, x -> if (k == i) x.copy(steps = steps) else x })
+    }
+
     /** Range ce que Fitness vient de donner ; les séances faites cochent leur journée. */
-    fun withFitness(s: State, fit: List<Fit>, info: String, goal: String, goalDate: LocalDate?, today: LocalDate): State {
+    fun withFitness(s: State, fit: List<Fit>, info: String, goal: String, goalDate: LocalDate?, today: LocalDate, phases: List<Phase> = emptyList()): State {
         val rows = fit.sortedWith(compareBy({ it.date }, { it.time })).take(80)
         var next = s.copy(fit = rows, fitInfo = info.take(260), fitGoal = goal)
-        if (s.fitGoal.isNotEmpty() && goal.isNotEmpty() && goal != s.fitGoal && s.goals.any { it.sport }) next = followFitness(next, goal, goalDate)
+        next = withPhases(oneGoal(next, goal, goalDate, today), phases, today)
         if (s.started) for (d in rows.filter { it.done && it.date <= today.toString() }.map { it.date }.distinct())
             runCatching { LocalDate.parse(d) }.getOrNull()?.let { day -> if (!next.log(day).sport) next = edit(next, day) { it.copy(sport = true) } }
         return next
@@ -170,6 +214,7 @@ object Plan2027 {
 
     /** Met un sous-objectif dans la semaine, à son rythme. Remplace ses anciens créneaux. */
     fun schedule(s: State, step: Step): State {
+        if (step.fit) return s
         val kept = s.blocks.filterNot { it.date.isEmpty() && plain(it.title) == plain(step.text) }
         return s.copy(blocks = (kept + spread(step.perWeek).map { Block(it, step.time, step.text) }).take(60))
     }
@@ -221,6 +266,13 @@ object Plan2027 {
         val t = plain(title)
         if (t.isEmpty()) return if (s.goals.size == 1) 0 else -1
         return s.goals.indexOfFirst { t in plain(it.title) || plain(it.title) in t }
+    }
+
+    /** Ces mots viennent-ils de lui ? La moitié au moins des mots importants doit avoir été dite. */
+    fun saidByHim(text: String, said: String): Boolean {
+        fun words(x: String) = plain(x).split(Regex("[^a-z0-9]+")).filter { it.length > 3 || it.any { c -> c.isDigit() } }.map { it.trimEnd('s', 'x') }
+        val w = words(text); val heard = words(said).toSet()
+        return w.isNotEmpty() && w.count { it in heard } * 2 >= w.size
     }
 
     fun stepIndex(g: Goal, text: String): Int {
@@ -297,7 +349,7 @@ object Plan2027 {
         val goals = s.goals.joinToString(" ; ") { g ->
             g.title + (if (g.sport) " (sportif, lié à Fitness)" else "") + (if (g.due.isNotEmpty()) " (pour ${g.due})" else "") + (if (g.why.isNotEmpty()) " (pourquoi : ${g.why})" else "") +
                 (if (g.planB.isNotEmpty()) " (plan B : ${g.planB})" else "") + ", ${g.percent} %" +
-                (if (g.steps.isNotEmpty()) " [" + g.steps.joinToString(", ") { it.text + if (it.done) " : fait" else "" } + "]" else "")
+                (if (g.steps.isNotEmpty()) " [" + g.steps.joinToString(", ") { it.text + (if (it.fit) " (étape de Fitness)" else if (g.sport) " (pas dans Fitness)" else "") + if (it.done) " : fait" else "" } + "]" else "")
         }
         val week = (1..7).joinToString(" ; ") { d -> DAYS[d - 1] + " : " + s.blocksOf(d).joinToString(", ") { "${it.time} ${it.title}" }.ifEmpty { "libre" } }
         val dayList = (s.blocksOn(today).map { "${it.time} ${it.title}" + if (key(it.time, it.title) in log.done) " : fait" else "" } +
@@ -319,6 +371,7 @@ object Plan2027 {
             JSONObject().put("title", g.title).put("why", g.why).put("plan_b", g.planB).put("due", g.due).put("tips", JSONArray(g.tips)).put("sport", g.sport)
                 .put("steps", JSONArray(g.steps.map {
                     JSONObject().put("text", it.text).put("done", it.done).put("actions", JSONArray(it.actions)).put("per_week", it.perWeek).put("time", it.time)
+                        .also { o -> if (it.fit) o.put("fit", true).put("from", it.from).put("to", it.to) }
                 }))
         }))
         .put("blocks", JSONArray(s.blocks.map { JSONObject().put("day", it.day).put("time", it.time).put("title", it.title).put("date", it.date).put("minutes", it.minutes) }))
@@ -331,7 +384,7 @@ object Plan2027 {
         .put("notes", JSONArray(s.notes.map { JSONObject().put("date", it.date).put("text", it.text) }))
         .put("ideas", JSONArray(s.ideas.map { JSONObject().put("date", it.date).put("text", it.text) }))
         .put("fit", JSONArray(s.fit.map { JSONObject().put("date", it.date).put("time", it.time).put("name", it.name).put("status", it.status).put("minutes", it.minutes) }))
-        .put("fit_info", s.fitInfo).put("fit_goal", s.fitGoal)
+        .put("fit_info", s.fitInfo).put("fit_goal", s.fitGoal).put("fit_hidden", s.fitHidden)
         .put("reminder", JSONObject().put("on", s.reminder.on).put("minutes", s.reminder.minutes)
             .put("days", JSONArray(s.reminder.days.sorted())).put("skip", s.reminder.skip))
         .toString()
@@ -345,7 +398,8 @@ object Plan2027 {
         return State(
             goals = o.optJSONArray("goals").objects().map { g ->
                 Goal(g.optString("title"), g.optString("why"), g.optJSONArray("steps").objects().map {
-                    Step(it.optString("text"), it.optBoolean("done"), texts(it.optJSONArray("actions"), 6, 90), it.optInt("per_week", 1), it.optString("time", "18:00"))
+                    Step(it.optString("text"), it.optBoolean("done"), texts(it.optJSONArray("actions"), 6, 90), it.optInt("per_week", 1), it.optString("time", "18:00"),
+                        it.optBoolean("fit"), it.optString("from"), it.optString("to"))
                 }, g.optString("plan_b"), g.optString("due"), texts(g.optJSONArray("tips"), 4, 100),
                     if (g.has("sport")) g.optBoolean("sport") else looksSport(g.optString("title")))
             },
@@ -358,7 +412,7 @@ object Plan2027 {
             notes = o.optJSONArray("notes").objects().map { Note(it.optString("date"), it.optString("text")) },
             ideas = o.optJSONArray("ideas").objects().map { Note(it.optString("date"), it.optString("text")) },
             fit = o.optJSONArray("fit").objects().map { Fit(it.optString("date"), it.optString("time"), it.optString("name"), it.optString("status"), it.optInt("minutes", 60)) },
-            fitInfo = o.optString("fit_info"), fitGoal = o.optString("fit_goal"),
+            fitInfo = o.optString("fit_info"), fitGoal = o.optString("fit_goal"), fitHidden = o.optString("fit_hidden"),
             color = o.optString("color").ifEmpty { "orange" },
             // l'ancien horaire par défaut (19 h) devient 17 h 30, une seule fois
             reminder = if (r == null) Reminder() else Reminder(

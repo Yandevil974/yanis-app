@@ -24,7 +24,7 @@ object Plan2027Screen {
             .put("goals", JSONArray(s.goals.map { g ->
                 JSONObject().put("title", g.title).put("why", g.why).put("planB", g.planB).put("due", g.due).put("percent", g.percent).put("fit", if (g.sport) fitLine(s, today) else "")
                     .put("tips", JSONArray(g.tips)).put("steps", JSONArray(g.steps.map {
-                        JSONObject().put("text", it.text).put("done", it.done).put("actions", JSONArray(it.actions)).put("perWeek", it.perWeek).put("time", it.time)
+                        JSONObject().put("text", it.text).put("done", it.done).put("actions", JSONArray(it.actions)).put("perWeek", it.perWeek).put("time", it.time).put("fit", it.fit)
                     }))
             }))
         val goal = parts.getOrNull(1)?.toIntOrNull()?.takeIf { (name == "goal" || name == "sub") && it in s.goals.indices }
@@ -46,7 +46,7 @@ object Plan2027Screen {
     fun possible(s: Plan2027.State, today: LocalDate): List<Pair<Int, Plan2027.Step>> {
         val planned = s.blocksOn(today).map { it.title.lowercase() }
         return s.goals.flatMapIndexed { i, g ->
-            g.steps.filter { !it.done && planned.none { t -> t == it.text.lowercase() } }.take(2).map { i to it }
+            g.steps.filter { !it.done && !it.fit && planned.none { t -> t == it.text.lowercase() } }.take(2).map { i to it }
         }
     }
 

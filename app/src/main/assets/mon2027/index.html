@@ -52,7 +52,7 @@ const glow='style="filter:drop-shadow(0 0 16px var(--a))"';
 function map(){const g=D.goals[D.goal];let s='';
  if(g&&D.sub>=0){const t=g.steps[D.sub];return '<div class="grid">'+card(E(g.title.toUpperCase())+' › '+E(t.text.toUpperCase()),
   (t.actions.map(a=>`<div class="it">${E(a)}</div>`).join('')||'<div class="it mut">Dis « ajoute… » pour le remplir.</div>')+
-  `<p style="margin:8px 0">Rythme proposé : <b>${t.perWeek} fois par semaine</b> à <b>${clk(t.time)}</b></p><div class="row"><button class="on" onclick="Y().scheduleStep(${D.goal},${D.sub})">Mettre dans ma semaine</button><button onclick="Y().open('goal:${D.goal}')">← retour</button></div>`,'préparé par Yanis','w')+'</div>'}
+  (t.fit?`<div class="row"><button onclick="Y().open('goal:${D.goal}')">← retour</button></div>`:`<p style="margin:8px 0">Rythme proposé : <b>${t.perWeek} fois par semaine</b> à <b>${clk(t.time)}</b></p><div class="row"><button class="on" onclick="Y().scheduleStep(${D.goal},${D.sub})">Mettre dans ma semaine</button><button onclick="Y().open('goal:${D.goal}')">← retour</button></div>`),t.fit?'programme Fitness':'préparé par Yanis','w')+'</div>'}
  if(!g){const N=D.goals.map((o,i)=>({n:o.title,i}));if(N.length<6)N.push({n:'+ objectif',add:1});
   const P=i=>{const a=i/N.length*6.283-1.571;return[200+Math.cos(a)*148,200+Math.sin(a)*148]};
   N.forEach((o,i)=>{const[x,y]=P(i);s+=`<line x1="200" y1="200" x2="${x}" y2="${y}" stroke="var(--m)" stroke-dasharray="2 5"/>`});

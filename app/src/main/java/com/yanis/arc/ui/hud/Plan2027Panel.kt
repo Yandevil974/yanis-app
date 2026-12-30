@@ -89,7 +89,7 @@ private class Plan2027Bridge(private val ctx: android.content.Context) {
     }
     @JavascriptInterface fun addToday(goal: Int, step: Int) {
         Plan2027Store.update(ctx) { s ->
-            val st = s.goals.getOrNull(goal)?.steps?.getOrNull(step) ?: return@update s
+            val st = s.goals.getOrNull(goal)?.steps?.getOrNull(step)?.takeIf { !it.fit } ?: return@update s
             if (s.blocksOn(today()).any { it.title == st.text }) s
             else s.copy(blocks = (s.blocks + Plan2027.Block(today().dayOfWeek.value, st.time, st.text, today().toString())).takeLast(60))
         }
