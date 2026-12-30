@@ -16,7 +16,7 @@ class GeminiConfirmation(
     enum class Status { NONE, WAITING, CANCELLED, EXPIRED, CONFIRMED }
     data class Result(val status: Status, val message: String = "")
 
-    private class Pending(val summary: String, val run: () -> String, val createdAt: Long, val clear: Boolean = false, val ttl: Long = 0L)
+    private class Pending(val summary: String, val run: () -> String, val createdAt: Long, val clear: Boolean = false, val ttl: Long = 0L, val veto: Regex? = null)
     private fun expired(p: Pending) = now() - p.createdAt > maxOf(ttlMs, p.ttl)
     /** Les morceaux tels que reçus : un mot coupé en deux par la transcription reste lisible. */
     private val raw = StringBuilder()
@@ -27,8 +27,8 @@ class GeminiConfirmation(
     private val heard = StringBuilder()
 
     /** Remplace toute action déjà en attente. */
-    @Synchronized fun create(summary: String, clearYes: Boolean = false, ttl: Long = 0L, run: () -> String) {
-        pending = Pending(summary, run, now(), clearYes, ttl)
+    @Synchronized fun create(summary: String, clearYes: Boolean = false, ttl: Long = 0L, veto: Regex? = null, run: () -> String) {
+        pending = Pending(summary, run, now(), clearYes, ttl, veto)
         armed = false
         heard.setLength(0); raw.setLength(0)
     }
@@ -59,6 +59,8 @@ class GeminiConfirmation(
             if (if (p.clear) isNo(softNo.replace(normalize(text), " ")) else isNo(text)) { clear(); return Result(Status.CANCELLED) }
             // « Oui, mais huit » est une correction : la voix rappelle l'outil avec la bonne valeur.
             if (p.clear && correction.containsMatchIn(normalize(text))) return Result(Status.WAITING)
+            // « Oui, on reprend » n'accepte pas « tout est fait » : cette demande est abandonnée.
+            if (p.veto?.containsMatchIn(normalize(text)) == true) { clear(); return Result(Status.CANCELLED) }
             if (if (p.clear) !(isClearYes(text) || isClearYes(raw.toString())) else !isYes(text)) return Result(Status.WAITING)
             clear()
             p

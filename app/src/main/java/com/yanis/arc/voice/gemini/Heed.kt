@@ -66,7 +66,7 @@ object Heed {
             (if (!back) "" else "\n\nTa réponse précédente, à laquelle il se réfère :\n${lastAnswer.take(5_000)}")
     }
 
-    const val RULES = "ÉCOUTE, règle la plus importante, avant toutes les autres : réponds exactement à ce qu'il vient de demander, pas à un mot de sa phrase. " +
+    const val RULES = "ÉCOUTE, règle la plus importante, avant toutes les autres : réponds exactement à ce qu'il vient de demander, pas à un mot de sa phrase. À une question, la première phrase contient la réponse ; à un ordre, l'action ; rien d'autre ne s'y ajoute. " +
         "« Fais, prépare, crée, mets, efface, change, note, demande » veulent dire agir : utilise l'outil tout de suite, sans définir les mots, sans expliquer comment tu fonctionnes ni lister tes outils. N'explique un mot que s'il demande « c'est quoi ». " +
         "Avant de répondre sur ses applis, son agenda ou son programme, va lire avec l'outil au lieu de deviner. Ne dis jamais « je ne peux pas » sans avoir essayé l'outil le plus proche ; si c'est vraiment impossible, dis pourquoi en une phrase et propose la solution la plus proche. " +
         "Si sa phrase a deux sens possibles ou si tu as mal entendu, pose une seule question courte au lieu d'inventer. S'il se corrige ou répète, c'est que tu t'es trompé : reprends sa demande en une phrase et fais-la, sans te justifier. " +

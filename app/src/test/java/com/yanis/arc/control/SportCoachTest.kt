@@ -123,4 +123,17 @@ class SportCoachTest {
         val t = GeminiTools.instruction(java.time.ZonedDateTime.now())
         assertTrue(t.contains("ne décide rien et ne commente pas son sommeil"))
     }
+
+    @Test fun leaPrescritEtLeRealiseSeRetrouventDesJoursApres() {
+        val r = JSONObject("""{"ready":true,"active":true,"date":"2027-01-01","history":[
+            {"date":"2026-12-30","startedOn":"2026-12-29","name":"Jambes","status":"completed","ex":[{"name":"Goblet squat","planned":"3 × 8 à 10 à 40 kg","done":"3 × 9 à 40 kg"},{"name":"Leg curl","planned":"3 × 12 à 35 kg","done":"3 × 12 à 35 kg","auto":3}]},
+            {"date":"2026-12-28","name":"Pectoraux","status":"partial","ex":[{"name":"Développé couché","planned":"4 × 8 à 70 kg","done":"2 × 8 à 70 kg"}]}]}""")
+        fun say(w: String) = SportCoach.spoken(r, w, "2027-01-01").text
+        for (w in listOf("séance de mardi", "charges prescrites il y a trois jours", "séance du 2026-12-30")) assertTrue(w + say(w), say(w).contains("Jambes") && say(w).contains("prescrit 3 × 8 à 10 à 40 kg") && !say(w).contains("Pectoraux"))
+        assertTrue(say("squat dernière fois").let { "Goblet squat" in it && "Leg curl" !in it })
+        assertTrue(say("charges prescrites pour les pectoraux").contains("réalisé 2 × 8 à 70 kg"))
+        assertTrue(say("séance jambes faite").contains("validées d'office"))
+        assertTrue(say("séance d'hier").contains("Aucune séance notée"))
+        assertFalse(SportCoach.asksPast("agenda de demain"))
+    }
 }

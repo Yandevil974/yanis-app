@@ -569,13 +569,15 @@ GeminiTools.HANDISPORT_RECORD -> {
         if (unsure.isNotEmpty() && GeminiConfirmation.isClearYes(since) && !GeminiConfirmation.isNo(since)) { learning = unsure to "série finie"; unsure = ""; return true }
         return false
     }
-    private fun pendSport(summary: String, run: () -> String): GeminiToolHost.Outcome {
+    /** Quand on lui a demandé « vous avez tout fait ? » : son oui ne vaut que pour cette question. */
+    private var allAskedAt = 0L
+    private fun pendSport(summary: String, veto: Regex? = null, run: () -> String): GeminiToolHost.Outcome {
         // Le modèle redemande la même série : elle n'est lue qu'une fois.
         if (sportAsk && confirmation.summary()?.let { SayOnce.same(it, summary) } == true)
             return GeminiToolHost.Outcome(true, "Déjà lu à voix haute : ne répète rien, attends son oui en silence.", silent = true)
         lastOutcome = null
         sportAskAt = System.currentTimeMillis()
-        confirmation.create(summary, clearYes = true, ttl = 240_000L) { sportAsk = false; sportVoiceAt = System.currentTimeMillis(); run() }
+        confirmation.create(summary, clearYes = true, ttl = 240_000L, veto = veto) { sportAsk = false; sportVoiceAt = System.currentTimeMillis(); run() }
         sportAsk = true
         onPendingChanged?.invoke(summary)
         return GeminiToolHost.Outcome(true, "RIEN N'EST ENREGISTRÉ. À lui dire une seule fois, chiffres et noms exacts : $summary. Demande son accord en quelques mots, avec une tournure nouvelle, puis tais-toi et attends son oui. N'appelle confirm_pending qu'après sa réponse. S'il corrige, rappelle l'outil avec la bonne valeur.", recap = summary)
@@ -1340,16 +1342,26 @@ GeminiTools.HANDISPORT_RECORD -> {
                 }
             }
             "start" -> {
-                val v = mapOf("date" to args.optString("date").trim().take(20), "name" to args.optString("name").trim().take(80)).filterValues { it.isNotEmpty() }
+                // « On reprend » : Fitness rouvre la séance pas finie au lieu d'en chercher une nouvelle.
+                val again = if (SportVoice.resumes(exactWords().joinToString(" "))) " reprise" else ""
+                val v = mapOf("date" to args.optString("date").trim().take(20), "name" to (args.optString("name").trim().take(70) + again).trim()).filterValues { it.isNotEmpty() }
                 // Un ordre clair se fait tout de suite ; sinon, on demande.
-                if (Regex("lance|commence|d[ée]marre|on y va|c'est parti|vas-y|go\\b|oui", RegexOption.IGNORE_CASE).containsMatchIn(synchronized(saidNow) { saidNow.toString() })) send("start", v)
-                else pendSport("Lancer la séance${v["name"]?.let { " $it" }.orEmpty()}") { later("start", v) }
+                if (Regex("lance|commence|d[ée]marre|on y va|c'est parti|vas-y|go\\b|oui|repren|continu", RegexOption.IGNORE_CASE).containsMatchIn(synchronized(saidNow) { saidNow.toString() })) send("start", v)
+                else pendSport("Lancer la séance${args.optString("name").trim().take(70).let { if (it.isEmpty()) "" else " $it" }}") { later("start", v) }
             }
             "complete" -> {
+                val last = exactWords().lastOrNull().orEmpty()
+                val answered = System.currentTimeMillis() - allAskedAt < 90_000L && GeminiConfirmation.isClearYes(last) && !GeminiConfirmation.isNo(last)
+                if (SportVoice.resumes(last)) return no("RIEN N'EST VALIDÉ : il veut reprendre ou refaire, pas tout enregistrer. Séance pas finie = start ; séance déjà validée par erreur = change avec reopen et resume true ; tout recommencer = change avec copy.")
+                if (!answered && !SportVoice.saysAllDone(exactWords().joinToString(" "))) {
+                    allAskedAt = System.currentTimeMillis()
+                    return no("RIEN N'EST VALIDÉ : il n'a pas dit avoir tout fait. Pose-lui exactement cette question, rien d'autre : a-t-il déjà fait toutes les séries restantes ? S'il répond oui, rappelle complete ; s'il veut les faire maintenant, start.")
+                }
+                allAskedAt = 0L
                 val v = mapOf("name" to args.optString("name").trim().take(80), "date" to args.optString("date").trim().take(20),
                     "json" to (args.opt("changes")?.takeIf { it != JSONObject.NULL }?.toString()?.trim()?.take(3_000) ?: "")).filterValues { it.isNotEmpty() }
                 val seen = send("complete", v + ("dry" to "1"))
-                if (!seen.ok) no("Rien n'est noté. ${seen.message}") else pendSport(seen.message.trim().trimEnd('.')) { later("complete", v) }
+                if (!seen.ok) no("Rien n'est noté. ${seen.message}") else pendSport("Enregistrer comme déjà fait, sans le refaire : " + seen.message.trim().trimEnd('.'), SportVoice.RESUME) { later("complete", v) }
             }
             "cardio" -> {
                 val v = mapOf("kind" to args.optString("name").ifBlank { args.optString("what") }.trim().take(60), "minutes" to number("minutes")).filterValues { it.isNotEmpty() }
@@ -1361,7 +1373,7 @@ GeminiTools.HANDISPORT_RECORD -> {
                 val live = if ("discard" in v) null else com.yanis.arc.control.SportBridge.coach(context, 1_500L)?.optJSONObject("live")
                 val left = live?.let { it.optInt("all") - it.optInt("made") } ?: 0
                 if (live != null && left > 0 && finishAsked != live.optString("id")) {
-                    finishAsked = live.optString("id")
+                    finishAsked = live.optString("id"); allAskedAt = System.currentTimeMillis()
                     return no("Pas encore clos : il reste $left série(s) non notée(s). Demande-lui : « Tu les as faites ? ». Si oui, appelle sport_coach avec action complete. Si non, rappelle finish.")
                 }
                 pendSport(if ("discard" in v) "Quitter la séance sans rien enregistrer" else "Terminer la séance et l'enregistrer") { later("finish", v) }

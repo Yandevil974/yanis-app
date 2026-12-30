@@ -71,6 +71,7 @@ object SportCoach {
         val muscles = report.optJSONArray("muscles").objects()
         val picked = muscles.firstOrNull { m -> val n = norm(m.txt("name")); n.isNotEmpty() && (n in w || n.trimEnd('s') in w) } ?: muscles.firstOrNull { alias(w) == it.txt("key") }
         val text = when {
+            asksPast(w) && report.optJSONArray("history").objects().isNotEmpty() -> history(report, w, today)
             "debrief" in w -> report.txt("debrief").ifEmpty { "Pas de débriefing : aucune séance terminée aujourd'hui, ou Fitness est plus ancienne que la version 1.41." }
             Regex("projection|a ce rythme").containsMatchIn(w) -> report.txt("projection").ifEmpty { "Fitness ne m'a pas transmis de projection. Il faut sa version 1.41." }
             Regex("carnet|sais (de|sur) (moi|lui)|retenu").containsMatchIn(w) -> report.optJSONArray("notebook").texts().let { if (it.isEmpty()) "Le carnet de coach est vide." else "Carnet de coach : ${it.joinToString(" ; ")}." }
@@ -118,6 +119,30 @@ object SportCoach {
     private fun phase(r: JSONObject): String {
         val p = r.optJSONObject("phase") ?: return ""
         return if (p.txt("kind") == "before") "Le coach commence le ${day(p.txt("starts"))}." else "Phase : ${p.txt("name")}, semaine ${p.optInt("week")} sur ${p.optInt("weeks")}."
+    }
+    /** Il parle d'une séance déjà faite : prescrit, réalisé, « hier », « il y a trois jours », « la dernière fois ». */
+    fun asksPast(w: String): Boolean = Regex("\\bhier\\b|avant.hier|historique|derniere (seance|fois)|passee|prescri|realise|\\bfaites?\\b|il y a \\w+ jours?|\\b20\\d\\d-\\d\\d-\\d\\d|(seance|charges?) (de|du) (lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)").containsMatchIn(w) && "demain" !in w
+    private fun pastDay(w: String, today: String): String? {
+        val now = runCatching { java.time.LocalDate.parse(today) }.getOrNull() ?: return null
+        Regex("20\\d\\d-\\d\\d-\\d\\d").find(w)?.let { return it.value }
+        val words = listOf("un", "deux", "trois", "quatre", "cinq", "six", "sept")
+        Regex("il y a (\\w+) jours?").find(w)?.groupValues?.get(1)?.let { n -> (n.toLongOrNull() ?: (words.indexOf(n) + 1L).takeIf { it > 0 })?.let { return now.minusDays(it).toString() } }
+        if (Regex("avant.hier").containsMatchIn(w)) return now.minusDays(2).toString()
+        if (Regex("\\bhier\\b").containsMatchIn(w)) return now.minusDays(1).toString()
+        if (Regex("aujourd|ce matin").containsMatchIn(w)) return today
+        val d = listOf("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche").indexOfFirst { it in w }
+        return if (d < 0) null else now.minusDays(((now.dayOfWeek.value - 1 - d + 7) % 7).toLong()).toString()
+    }
+    /** Séances faites : ce qui était prescrit et ce qui a été réalisé, sans rien deviner. */
+    fun history(r: JSONObject, w: String, today: String): String {
+        val all = r.optJSONArray("history").objects(); val at = pastDay(w, today)
+        fun hits(name: String) = norm(name).split(Regex("[^a-z0-9]+")).any { it.length >= 4 && Regex("\\b" + Regex.escape(it.trimEnd('s'))).containsMatchIn(w) }
+        val dated = if (at == null) all else all.filter { it.txt("date") == at || it.txt("startedOn") == at }
+        if (dated.isEmpty()) return "Aucune séance notée ${day(at.orEmpty())}. Les dernières : " + all.take(4).joinToString(", ") { "${it.txt("name")}, ${day(it.txt("date"))}" } + "."
+        fun line(e: JSONObject) = "${e.txt("name")} : prescrit ${e.txt("planned")}, réalisé ${e.txt("done")}" + (e.optInt("auto").let { if (it > 0) " (dont $it série${if (it > 1) "s" else ""} validée${if (it > 1) "s" else ""} d'office, pas dictée${if (it > 1) "s" else ""})" else "" })
+        val byExercise = dated.mapNotNull { s -> s.optJSONArray("ex").objects().filter { hits(it.txt("name")) }.takeIf { it.isNotEmpty() }?.let { s to it } }
+        val picked = if (byExercise.isNotEmpty()) byExercise.take(3) else (dated.filter { hits(it.txt("name")) }.ifEmpty { dated }).take(1).map { it to it.optJSONArray("ex").objects() }
+        return picked.joinToString(" ") { (s, ex) -> "${s.txt("name")}, ${day(s.txt("date"))}${if (s.txt("status") == "partial") ", pas finie" else ""}. " + ex.joinToString(" ; ") { line(it) } + "." } + " Donne seulement ce qu'il demande."
     }
     private fun insights(r: JSONObject): String = "Ce que je remarque, à dire comme un coach, un seul point à la fois : " + r.optJSONArray("insights").objects().joinToString(" ") { "${it.txt("text")} (${it.txt("ask")})" }
     /** Ce qui est écrit dans Fitness pour les huit prochains jours, exercices compris. */
@@ -327,10 +352,12 @@ object SportCoach {
         "{do:session,date,time?,name,ex:[[exercice,séries,répétitions,repos en secondes,consigne]],cardio?,replace?} crée une séance, replace true enlève d'abord celle du jour ; " +
         "{do:rm_session,date,time?,lifts?,solo?,replace?} crée un bilan 1RM guidé, lifts parmi squat, bench, row, ohp, curl, rdl, tirage, pullup, dips, triext, latraise, hipthrust, bulgarian, solo false seulement si quelqu'un l'assure ; " +
         "{do:add_ex,date,ex:[…]}, {do:remove_ex,date,exercise,always?}, {do:replace_ex,date,exercise,with?,always?}, {do:set_ex,date,exercise,sets?,reps?,rest?,load?,always?} (date current pour la séance en cours, always true pour toutes les séances à venir) ; " +
+        "{do:reopen,date?,session?,keep?,remove?,resume?} rouvre une séance déjà validée ou en cours : keep = nombre des premiers exercices vraiment faits, ou leurs noms, le reste est effacé ; remove = noms de ceux pas faits ; ni l'un ni l'autre = efface seulement ce qui a été validé d'office ; resume true = on repart aujourd'hui au premier exercice pas fait ; " +
+        "move et copy marchent aussi sur une séance faite, partielle ou manquée : move reprogramme ce qui reste, copy la remet en entier avec ses charges prescrites ; " +
         "{do:planb,date?,minutes?,without?:[matériel],place?:voyage} adapte la séance ; " +
         "{do:meal,date,meal,foods:[…]} change un repas, {do:food_swap,from,to,date?} remplace un aliment (sans date : toujours), {do:ate,date?,meal} ou {do:ate,foods:[[aliment,grammes]]} note ce qu'il a mangé ; " +
         "{do:profile,weight?,height?,age?,target_weight?,increment?}, {do:equipment,add?:[…],remove?:[…]}, {do:refuse,exercise}, {do:accept,exercise}, {do:cardio_done,type,minutes,rpe?,date?}, " +
-        "{do:fix_set,exercise?,set?,reps?,kg?,remove?,date?} corrige ou efface (remove true) une série notée, sans date : séance en cours, sans set : la dernière ; " +
+        "{do:fix_set,exercise?,set?,reps?,kg?,remove?,date?} corrige, efface (remove true) ou ajoute (add true) une série notée, sans date : séance en cours, sans set : la dernière ; " +
         "{do:erase_session,date,session?}, {do:erase_measure,date}, {do:erase_cardio,date,type?}, {do:erase_food,date?,foods?:[…]}, {do:erase_rm,lift} effacent ce qui est noté ; {do:calories,kcal} ou {do:calories,auto:true}, {do:priorities,add?:[muscle],remove?:[…]}, {do:pool_days,days:[…]}, " +
         "{do:note,text} et {do:forget_note,text} pour le carnet de coach, {do:tone,tone} (calme, motivant ou dur), {do:goal,text,date?}."
 

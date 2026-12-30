@@ -123,6 +123,16 @@ class SportVoice {
         private val ANSWERS = setOf("oui", "ouais", "ouai", "ouaip", "ouep", "je", "le", "la", "valide", "valides", "confirme", "ok", "d", "accord", "merci", "monsieur", "yanis", "facile", "juste", "dur", "dure", "correct",
             "bien", "c", "est", "etait", "tres", "trop", "assez", "un", "peu", "tout", "a", "fait", "exact", "parfait", "nickel", "euh", "hum", "ah", "et", "non", "pas", "encore", "attends", "deux", "secondes", "minute")
 
+        /** « On reprend », « on continue » : refaire, jamais tout valider. */
+        val RESUME = Regex("\\b(repren\\w*|continu\\w*|refai\\w*|recommenc\\w*|rouvr\\w*|la suite)\\b")
+        fun resumes(said: String): Boolean = RESUME.containsMatchIn(norm(said))
+        /** A-t-il vraiment dit avoir tout fait ? Un « oui » seul ne le dit pas. */
+        fun saysAllDone(said: String): Boolean {
+            val s = norm(said)
+            if (Regex("\\b(pas|plus|seulement|sauf|presque|moitie)\\b|\\bque les\\b|\\bn ai\\b").containsMatchIn(s)) return false
+            return Regex("tout(es|e|s)?( \\w+){0,4} (fait|faite|faites|faits|fini|finie|finis|finies|termine\\w*)\\b|(fait|fini|termine|complete|valide|enregistre)\\w*( \\w+){0,2} tou(t|te|tes|s)\\b|(fini|termine|complete|fait) (ma|la|cette|mon|le|ce) (seance|bilan)|(seance|bilan)( \\w+){0,3} (faite?|finie?|terminee?|complete)\\b").containsMatchIn(s)
+        }
+
         /** Il demande un chiffre : ce n'est pas une série terminée. */
         fun isQuestion(heard: String): Boolean {
             val s = norm(heard)

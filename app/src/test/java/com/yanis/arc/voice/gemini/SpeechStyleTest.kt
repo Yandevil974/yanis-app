@@ -53,4 +53,18 @@ class SpeechStyleTest {
         v.update(0L, "", null, t + 10_000); assertNull(v.due(t + 11_000))
         v.update(0L, "", d, t + 20_000); assertTrue(v.due(t + 20_100)!!.contains("le chrono reprend sur Vélo"))
     }
+
+    @Test fun onReprend_neValideJamaisTout() {
+        for (x in listOf("oui", "oui on reprend", "ok vas-y", "je n'ai pas tout fait", "j'ai fait seulement les trois premiers", "remets la séance d'hier et on continue", "")) assertFalse(x, SportVoice.saysAllDone(x))
+        for (x in listOf("j'ai tout fait", "tout est fait", "toutes les séries sont faites", "j'ai fini tous les exercices", "j'ai terminé la séance", "enregistre tout", "ma séance d'hier est terminée")) assertTrue(x, SportVoice.saysAllDone(x))
+        for (x in listOf("oui, on reprend", "on continue", "refais la séance d'hier", "la suite")) assertTrue(x, SportVoice.resumes(x))
+        var now = 0L; var ran = 0
+        val c = GeminiConfirmation(now = { now })
+        c.create("Tout enregistrer", clearYes = true, veto = SportVoice.RESUME) { ran++; "ok" }; c.arm(); now += 1_000
+        c.hear("oui, on reprend"); assertEquals(GeminiConfirmation.Status.CANCELLED, c.confirm().status); assertEquals(0, ran)
+    }
+    @Test fun consignesCourtes() {
+        val n = GeminiTools.instruction(java.time.ZonedDateTime.now()).split(' ').size
+        assertTrue("$n mots", n < 2_600)
+    }
 }
