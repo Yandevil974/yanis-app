@@ -232,13 +232,13 @@ class YanisAssistant(
             !androidx.core.app.NotificationManagerCompat.from(activity).areNotificationsEnabled() -> "Autorisez mes notifications dans les réglages Android : sans elles, je dois me taire dès que Fitness revient à l'écran."
             else -> null
         }
-        if (why != null) { journal.note(journal.Kind.ERROR, "appel de Fitness refusé"); speakFn(why); return }
+        if (why != null) { journal.note(com.yanis.arc.data.VoiceJournal.Kind.ERROR, "appel de Fitness refusé"); speakFn(why); return }
         if (busy) { stopSpeaking(); busy = false }
-        journal.note(journal.Kind.SPORT, "appelé par Fitness")
+        journal.note(com.yanis.arc.data.VoiceJournal.Kind.SPORT, "appelé par Fitness")
         startGemini(sport = true)
         var waited = 0
         while (waited < 4_000 && !com.yanis.arc.voice.gemini.GeminiForegroundService.running) { delay(100); waited += 100 }
-        if (!com.yanis.arc.voice.gemini.GeminiForegroundService.running) { journal.note(journal.Kind.ERROR, "Android a refusé le micro en arrière-plan"); return }
+        if (!com.yanis.arc.voice.gemini.GeminiForegroundService.running) { journal.note(com.yanis.arc.data.VoiceJournal.Kind.ERROR, "Android a refusé le micro en arrière-plan"); return }
         delay(250)
         sport.show(activity)
     }
