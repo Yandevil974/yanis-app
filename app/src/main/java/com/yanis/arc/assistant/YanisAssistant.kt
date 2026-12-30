@@ -218,7 +218,32 @@ class YanisAssistant(
         } else speakFn(text)
     }
 
-    private fun startGemini() {
+    /**
+     * Fitness appelle : une séance attend ou un chrono tourne. La vraie conversation s'ouvre, puis l'écran revient à Fitness.
+     * Le micro doit être ouvert pendant que YANIS est à l'écran ; ensuite Android le laisse continuer derrière une autre appli.
+     */
+    suspend fun joinSport() {
+        val sport = com.yanis.arc.control.SportBridge
+        val journal = com.yanis.arc.data.VoiceJournal
+        if (geminiActive) { sport.show(activity); return }
+        val why = when {
+            geminiKey() == null -> "Je n'ai pas de clé Gemini lisible : je ne peux pas suivre la séance."
+            !controller.hasMicPermission() -> "Il me faut l'autorisation du micro pour suivre la séance."
+            !androidx.core.app.NotificationManagerCompat.from(activity).areNotificationsEnabled() -> "Autorisez mes notifications dans les réglages Android : sans elles, je dois me taire dès que Fitness revient à l'écran."
+            else -> null
+        }
+        if (why != null) { journal.note(journal.Kind.ERROR, "appel de Fitness refusé"); speakFn(why); return }
+        if (busy) { stopSpeaking(); busy = false }
+        journal.note(journal.Kind.SPORT, "appelé par Fitness")
+        startGemini(sport = true)
+        var waited = 0
+        while (waited < 4_000 && !com.yanis.arc.voice.gemini.GeminiForegroundService.running) { delay(100); waited += 100 }
+        if (!com.yanis.arc.voice.gemini.GeminiForegroundService.running) { journal.note(journal.Kind.ERROR, "Android a refusé le micro en arrière-plan"); return }
+        delay(250)
+        sport.show(activity)
+    }
+
+    private fun startGemini(sport: Boolean = false) {
         resetJob?.cancel()
         if (!controller.hasMicPermission()) {
             geminiPending = true
@@ -227,7 +252,7 @@ class YanisAssistant(
             return
         }
         val key = geminiKey() ?: return
-        if (pendingOpening == null) com.yanis.arc.briefing.SpeakNow.next(activity, talking = true)?.let {
+        if (pendingOpening == null && !sport) com.yanis.arc.briefing.SpeakNow.next(activity, talking = true)?.let {
             com.yanis.arc.briefing.SpeakNow.told(activity, it); carried = it
             pendingOpening = com.yanis.arc.briefing.MorningBriefing.openingPrompt(it)
         }
@@ -272,7 +297,7 @@ class YanisAssistant(
         geminiLive = true
         engineLabel = "GEMINI LIVE"
         com.yanis.arc.voice.gemini.GeminiForegroundService.onStopRequested = {
-            activity.runOnUiThread { runCatching { gemini?.stop() } }
+            activity.runOnUiThread { runCatching { gemini?.quit() } }
         }
         com.yanis.arc.voice.gemini.GeminiForegroundService.start(activity)
         try {
@@ -299,6 +324,7 @@ class YanisAssistant(
             com.yanis.arc.voice.gemini.GeminiLiveSession.State.IDLE -> {
                 carried?.let(com.yanis.arc.briefing.SpeakNow::keep); carried = null
                 com.yanis.arc.voice.gemini.GeminiForegroundService.stop(activity)
+                com.yanis.arc.control.SportBridge.away(activity, gemini?.onPurpose == true)
                 geminiActive = false
                 geminiLive = false
                 pendingConfirmation = null
@@ -310,6 +336,7 @@ class YanisAssistant(
             com.yanis.arc.voice.gemini.GeminiLiveSession.State.ERROR -> {
                 carried?.let(com.yanis.arc.briefing.SpeakNow::keep); carried = null
                 com.yanis.arc.voice.gemini.GeminiForegroundService.stop(activity)
+                com.yanis.arc.control.SportBridge.away(activity, gemini?.onPurpose == true)
                 geminiActive = false
                 geminiLive = false
                 pendingConfirmation = null
@@ -449,7 +476,7 @@ class YanisAssistant(
     // ------------------------------------------------------------------
 
     fun onMicTap() {
-        if (geminiActive) { gemini?.stop(); return }
+        if (geminiActive) { gemini?.quit(); return }
         when {
             state == AssistantState.LISTENING -> stopListening()
             state == AssistantState.SPEAKING -> {

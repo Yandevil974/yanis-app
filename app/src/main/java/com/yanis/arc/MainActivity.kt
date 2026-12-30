@@ -217,7 +217,10 @@ class MainActivity : ComponentActivity() {
         }
 
         // Accès rapide « Parler à YANIS » ou réglages (raccourci, tuile, widget, mot d'activation)
-        if (wantsVoice(intent)) {
+        if (intent?.getBooleanExtra(EXTRA_SPORT, false) == true) {
+            YanisQuickAccess.skipGreeting = true
+            YanisQuickAccess.sportRequested = true
+        } else if (wantsVoice(intent)) {
             YanisQuickAccess.skipGreeting = true
             YanisQuickAccess.pendingWakeText = intent?.getStringExtra(EXTRA_WAKE_TEXT)
             YanisQuickAccess.voiceRequested = true
@@ -279,7 +282,10 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         // Bouton Accueil : on quitte Mon 2027.
         if (intent.hasCategory(Intent.CATEGORY_HOME)) com.yanis.arc.data.Plan2027Store.view.value = null
-        if (wantsVoice(intent)) {
+        if (intent?.getBooleanExtra(EXTRA_SPORT, false) == true) {
+            YanisQuickAccess.skipGreeting = true
+            YanisQuickAccess.sportRequested = true
+        } else if (wantsVoice(intent)) {
             YanisQuickAccess.skipGreeting = true
             YanisQuickAccess.pendingWakeText = intent.getStringExtra(EXTRA_WAKE_TEXT)
             YanisQuickAccess.voiceRequested = true
@@ -302,6 +308,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_VOICE = "yanis_voice"
+        /** Fitness appelle YANIS pour la séance. */
+        const val EXTRA_SPORT = "yanis_sport"
         const val EXTRA_WAKE_TEXT = "yanis_wake_text"
         const val EXTRA_OPEN_SETTINGS = "yanis_settings"
     }
@@ -615,6 +623,15 @@ fun YanisApp(
                 delay(if (pendingText.isNullOrBlank()) 900 else 350)
             }
             assistant.onWakeDetected(pendingText)
+        }
+    }
+
+    LaunchedEffect(YanisQuickAccess.sportRequested) {
+        if (YanisQuickAccess.sportRequested) {
+            if (phase != Phase.HOLO) phase = Phase.HOLO
+            // Dans un scope à part : remettre la demande à faux relance cet effet et l'annulerait.
+            scope.launch { assistant.joinSport() }
+            YanisQuickAccess.sportRequested = false
         }
     }
 
@@ -1360,6 +1377,9 @@ private fun ArmorFrame(m: Modifier) {
 object YanisQuickAccess {
     /** Demande d'ouverture en écoute (raccourci, tuile, widget, mot d'activation). */
     var voiceRequested by mutableStateOf(false)
+
+    /** Fitness appelle : une séance attend ou un chrono tourne. */
+    var sportRequested by mutableStateOf(false)
 
     /** Demande d'ouverture directe des réglages (widget). */
     var settingsRequested by mutableStateOf(false)

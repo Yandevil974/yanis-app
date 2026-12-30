@@ -72,6 +72,17 @@ object SportBridge {
     fun presence(ctx: Context, clear: Boolean = false) { runCatching { ctx.contentResolver.call(PROVIDER, "command", SportCoach.url("presence", "p" + java.lang.Long.toString(System.currentTimeMillis(), 36),
         mapOf("on" to "1") + (if (clear) mapOf("clear" to "1") else emptyMap())), null) } }
 
+    /** La conversation est finie. [quiet] : il l'a coupée lui-même, Fitness ne doit pas le rappeler. Une autre fin : elle le rappelle au prochain chrono. */
+    fun away(ctx: Context, quiet: Boolean) {
+        val app = ctx.applicationContext
+        pool.execute { runCatching { app.contentResolver.call(PROVIDER, "command", SportCoach.url("presence", "p" + java.lang.Long.toString(System.currentTimeMillis(), 36),
+            mapOf("on" to "0") + (if (quiet) mapOf("quiet" to "1") else emptyMap())), null) } }
+    }
+
+    /** Retour à l'écran de Fitness, telle qu'elle était. */
+    fun show(ctx: Context): Boolean = ctx.packageManager.getLaunchIntentForPackage(PKG)
+        ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)?.let { i -> runCatching { ctx.startActivity(i) }.isSuccess } ?: false
+
     private fun json(ctx: Context, method: String, ms: Long): org.json.JSONObject? {
         val app = ctx.applicationContext
         val job = pool.submit(java.util.concurrent.Callable {

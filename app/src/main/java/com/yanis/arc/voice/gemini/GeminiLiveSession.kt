@@ -44,6 +44,10 @@ class GeminiLiveSession(
     private val cancelledCalls = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     /** Ouverture (application, brouillon) en attente de la fin de la réponse parlée. */
     private var pendingLaunch: (() -> String?)? = null
+    /** Il a coupé lui-même (voix, notification, bouton) : personne ne doit rouvrir la conversation à sa place. */
+    @Volatile var onPurpose = false
+        private set
+    fun quit() { onPurpose = true; stop() }
     private val heardSinceLaunch = StringBuilder()
     private var launchTimer: Runnable? = null
     private val stall = GeminiStallWatch()
@@ -124,7 +128,7 @@ class GeminiLiveSession(
             lastStart = StartParams(apiKey, model, voice, smoothPlayback, reduceFalseInterruptions, communicationAudio, noiseFilter)
             readyAt = 0L
             idle.reset(android.os.SystemClock.elapsedRealtime())
-            VoiceJournal.note(VoiceJournal.Kind.START, model)
+            VoiceJournal.note(VoiceJournal.Kind.START, model); onPurpose = false
             resumeHandle = null; extras = true; extrasRetried = false; reconnects = 0
             // Nouvelle conversation, quelle qu'ait été la coupure : une séance en cours est rappelée.
             tools?.sportResume()
@@ -563,6 +567,7 @@ class GeminiLiveSession(
             if (again) stall.letGo()
             audio?.announcing()
             delivery.sent(fresh, now, again)
+            VoiceJournal.note(VoiceJournal.Kind.SPORT, if (again) "annonce redite" else "annonce de séance")
             done(sendNow(fresh + if (again) SportDelivery.AGAIN else "")); return
         }
         if (text.startsWith(PRIVATE)) privateTurns = 2
@@ -571,6 +576,7 @@ class GeminiLiveSession(
 
     private fun hangUp(why: String = "") {
         VoiceJournal.note(VoiceJournal.Kind.HANG_UP, why)
+        if (why.isEmpty()) onPurpose = true
         runCatching { tools?.execute(GeminiTools.CANCEL_PENDING, org.json.JSONObject()) }
         stop()
     }

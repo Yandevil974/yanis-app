@@ -517,6 +517,8 @@ GeminiTools.HANDISPORT_RECORD -> {
     override fun sportCue(calm: Boolean): String? {
         val bridge = com.yanis.arc.control.SportBridge
         if (!bridge.isInstalled(context)) return null
+        // Fitness sait que la conversation est ouverte : elle n'a pas à appeler YANIS.
+        if (System.currentTimeMillis() - presenceAt > 15_000L) { presenceAt = System.currentTimeMillis(); bridge.presence(context) }
         val report = bridge.coach(context, 1_500L)?.takeIf { it.optString("date") == bridge.todayKey() }
         // Fitness n'a pas répondu à temps : on garde ce qu'on sait, les annonces continuent.
         if (report == null && sportSpeech.running) return null
@@ -529,14 +531,12 @@ GeminiTools.HANDISPORT_RECORD -> {
         if (report != null) sportSpeech.update(restUntil, live?.let { if (it.finished) "" else "${it.exercise}, série ${it.set} sur ${it.sets}." }.orEmpty(), drill, System.currentTimeMillis())
         sportLive = live != null || drill != null || sportSpeech.running
         if (live == null) {
-            if (sportLive && System.currentTimeMillis() - presenceAt > 20_000L) { presenceAt = System.currentTimeMillis(); bridge.presence(context) }
             if (!calm || sportLive || System.currentTimeMillis() - flowAt < 15_000L) return null
             sportFlow.news(report, System.currentTimeMillis(), sportVoiceAt)?.let { return it }
             return sportFlow.ask(report, System.currentTimeMillis())?.let { askFlow(it) }
         }
         workoutAt = android.os.SystemClock.elapsedRealtime()
         val now = System.currentTimeMillis()
-        if (now - presenceAt > 20_000L) { presenceAt = now; bridge.presence(context) }
         // Pas de phrase qui chevaucherait une annonce du chrono, ni pendant qu'il parle ou répond.
         if (!calm || SportClock.near(now, restUntil)) return null
         // La présence suit toujours l'état ; la question d'enchaînement passe devant sa phrase.
