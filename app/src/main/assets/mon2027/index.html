@@ -35,6 +35,9 @@ input{width:100%;background:var(--b);border:1px solid var(--l);border-radius:8px
 .blk::before{content:'';position:absolute;left:3px;top:4px;bottom:4px;width:2px;background:var(--a)}.blk.rdv::before{background:var(--k)}
 .blk.mv{touch-action:none}.blk small{display:block;font:10px monospace;color:var(--m)}
 .blk.drag{z-index:6;border-color:var(--a);box-shadow:0 8px 20px #000a}
+.pop{animation:pp .5s both;transform-box:fill-box;transform-origin:50% 50%}@keyframes pp{from{opacity:0;transform:scale(.3)}}
+.orb,.moon{animation:tr 95s linear infinite}.moon,.inv{animation-direction:reverse}.inv .moon{animation-direction:normal}@keyframes tr{to{transform:rotate(360deg)}}
+.still .pop,.still .zoom{animation:none}@media(prefers-reduced-motion:reduce){.orb,.moon{animation:none}}
 </style></head><body><div id="app"></div>
 <script>
 const H0=6,HOURS=18,PX=41;
@@ -44,27 +47,63 @@ const Y=()=>window.YanisPlan;
 const card=(t,h,r='',w='')=>`<section class="card ${w}"><h2><span>${t}</span><span>${r}</span></h2>${h}</section>`;
 const hf=m=>`${Math.floor(m/60)} h${m%60?' '+String(m%60).padStart(2,'0'):''}`;
 const clk=t=>t.replace(':','h').replace(/h00$/,'h');
-function lines(t,x,y,size,col){const L=[''];String(t).split(' ').forEach(m=>{const i=L.length-1;if(L[i]&&(L[i]+' '+m).length>11)L.push(m);else L[i]=(L[i]+' '+m).trim()});
- const l=L.slice(0,3);if(L.length>3)l[2]+='…';
- return l.map((m,i)=>`<text x="${x}" y="${y+(i-(l.length-1)/2)*(size+2)+size/3}" font-size="${size}"${col?` style="fill:${col}"`:''}>${E(m.length>14?m.slice(0,13)+'…':m)}</text>`).join('')}
 const circ=(x,y,r,f,st,x2='')=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" stroke="${st}" stroke-width="1.5" ${x2}/>`;
 const glow='style="filter:drop-shadow(0 0 16px var(--a))"';
-function map(){const g=D.goals[D.goal];let s='';
- if(g&&D.sub>=0){const t=g.steps[D.sub];return '<div class="grid">'+card(E(g.title.toUpperCase())+' › '+E(t.text.toUpperCase()),
-  (t.actions.map(a=>`<div class="it">${E(a)}</div>`).join('')||'<div class="it mut">Dis « ajoute… » pour le remplir.</div>')+
-  (t.fit?`<div class="row"><button onclick="Y().open('goal:${D.goal}')">← retour</button></div>`:`<p style="margin:8px 0">Rythme proposé : <b>${t.perWeek} fois par semaine</b> à <b>${clk(t.time)}</b></p><div class="row"><button class="on" onclick="Y().scheduleStep(${D.goal},${D.sub})">Mettre dans ma semaine</button><button onclick="Y().open('goal:${D.goal}')">← retour</button></div>`),t.fit?'programme Fitness':'préparé par Yanis','w')+'</div>'}
- if(!g){const N=D.goals.map((o,i)=>({n:o.title,i}));if(N.length<10)N.push({n:'+ objectif',add:1});
-  const P=i=>{const a=i/N.length*6.283-1.571;return[200+Math.cos(a)*148,200+Math.sin(a)*148]};
-  N.forEach((o,i)=>{const[x,y]=P(i);s+=`<line x1="200" y1="200" x2="${x}" y2="${y}" stroke="var(--m)" stroke-dasharray="2 5"/>`});
-  s+=circ(200,200,56,'var(--a)','var(--a)',glow)+'<text x="200" y="206" font-size="19" style="fill:#140a05">MON 2027</text>';
-  N.forEach((o,i)=>{const[x,y]=P(i);s+=`<g${o.add?'':` onclick="Y().open('goal:${o.i}')"`}>`+circ(x,y,43,'var(--c)',o.add?'var(--l)':'var(--a)',o.add?'stroke-dasharray="4 4"':'')+lines(o.n,x,y,11,o.add?'var(--m)':'')+'</g>'});
- }else{const items=g.steps.map((t,j)=>({n:t.text,j,done:t.done}));if(items.length<8)items.push({n:'+ ajouter',add:1});const h=Math.ceil(items.length/2);
-  items.forEach((b,i)=>{const L=i<h,row=L?i:i-h,n=L?h:items.length-h,y=200+(row-(n-1)/2)*82,x=L?60:340;
-   s+=`<path d="M200 200C${L?130:270} 200 ${L?150:250} ${y} ${x} ${y}" fill="none" stroke="var(--m)"/><g${b.add?'':` onclick="Y().open('sub:${D.goal}:${b.j}')"`}><rect x="${x-58}" y="${y-22}" width="116" height="44" rx="20" fill="var(--c)" stroke="${b.done?'var(--a)':'var(--l)'}"${b.add?' stroke-dasharray="4 4"':''}/>${lines(b.n,x,y,11,b.add?'var(--m)':'')}</g>`});
-  s+=`<g onclick="Y().open('map')">`+circ(200,200,62,'var(--a)','var(--a)',glow)+lines(g.title,200,194,15,'#140a05')+'<text x="200" y="240" font-size="10" style="fill:#140a05">← carte</text></g>'}
- let h='<div class="grid">'+card(g?'MON OBJECTIF':'MA CARTE',`<svg id="map" viewBox="0 0 400 400"><g class="zoom">${s}</g></svg>`+(D.goals.length?'':'<p class="mut" style="text-align:center">Dis « on prépare 2027 ».</p>'),g?g.percent+' %':'touche une bulle','w');
- if(g){h+=card('À SAVOIR',`<p><b>Pourquoi :</b> ${E(g.why)||'à dire'}</p><p><b>Plan B :</b> ${E(g.planB)||'à dire'}</p>${g.due?`<p><b>Échéance :</b> ${E(g.due)}</p>`:''}${g.fit?`<p><b>Fitness :</b> ${E(g.fit)}</p>`:''}`,'','w');
-  if(g.tips.length)h+=card('PISTES À TRAVAILLER',g.tips.map(t=>`<div class="it">${E(t)}</div>`).join(''),'préparées par Yanis','w')}
+/* Texte d'une bulle : n lignes au plus, coupées proprement. */
+function wrap(t,max,n){const L=[''];String(t||'').split(' ').forEach(m=>{if(m.length>max+2)m=m.slice(0,max+1)+'…';const i=L.length-1;if(L[i]&&(L[i]+' '+m).length>max)L.push(m);else L[i]=(L[i]+' '+m).trim()});
+ const l=L.slice(0,n);if(L.length>n)l[n-1]=l[n-1].replace(/…?$/,'…');return l}
+const txt=(t,x,y,size,max=12,col='',n=4)=>{const l=wrap(t,max,n);return l.map((m,i)=>`<text x="${x}" y="${y+(i-(l.length-1)/2)*(size+2.4)+size/3}" font-size="${size}"${col?` style="fill:${col}"`:''}>${E(m)}</text>`).join('')};
+const pop=i=>`class="pop" style="animation-delay:${i*.13+.15}s"`;
+/* L'orbite continue là où elle en était quand la page se redessine. */
+const TURN=95,phase=()=>`animation-delay:-${(Date.now()/1000%TURN).toFixed(2)}s`;
+const dot=(x,y,u,v,st='')=>`<line x1="${x}" y1="${y}" x2="${u}" y2="${v}" stroke="var(--m)" stroke-dasharray="2 5"${st}/>`;
+let sel=-1;
+const pick=i=>{sel=i;render(D)};
+function carte(){
+ const G=D.goals,n=G.length,R=38,O=68,L=26,add=n<10,tags=G.some(o=>o.linked||o.label),far=tags?286:268,far2=tags?502:437;
+ // Autour de 2027 : les quatre coins, puis dessous et dessus, puis un deuxième cercle.
+ const S=[[-100,-99],[100,-99],[100,99],[-100,99],[0,far],[0,-far],[-100,-far2],[100,-far2],[100,far2],[-100,far2]].slice(0,n+(add?1:0));
+ if(add&&n===4)S[4][1]=196;
+ const fi=G.findIndex(o=>o.linked),free=S.slice(),own=[];
+ if(fi>=0)own[fi]=free.splice(free.reduce((m,c,q)=>c[1]<free[m][1]?q:m,0),1)[0];
+ G.forEach((o,k)=>{if(k!==fi)own[k]=free.shift()});
+ const plus=add?free[0]:null,name=o=>o.linked?'Géré par Fitness':o.label;
+ const lo=Math.min(-62,...own.map((c,k)=>c[1]-(name(G[k])&&c[1]<0?134:100)),plus?plus[1]-46:0),hi=Math.max(62,...own.map((c,k)=>c[1]+(name(G[k])&&c[1]>0?134:100)),plus?plus[1]+46:0),H=hi-lo,cy=-lo;
+ let s='';const at=c=>[200+c[0],cy+c[1]];
+ [...own,...(plus?[plus]:[])].forEach(c=>{const[x,y]=at(c);s+=dot(200,cy,x,y,' opacity=".7"')});
+ s+=circ(200,cy,41,'var(--a)','var(--a)',glow)+`<text x="200" y="${cy+5}" font-size="14.5" style="fill:#140a05">MON 2027</text>`;
+ G.forEach((o,k)=>{const[x,y]=at(own[k]),q=o.steps.map((t,b)=>[t.short,b,t.done]),m=q.length>6?[...q.slice(0,5),['+ '+(q.length-5)+' autres',-1]]:q,tag=name(o),up=own[k][1]<0?-1:1;
+  s+=`<circle cx="${x}" cy="${y}" r="${O}" fill="#17191d" fill-opacity=".85" stroke="#7f9cb6" stroke-opacity=".22"/>`;
+  if(tag){const w=Math.min(124,tag.length*5.7+26),px=S.length>5&&x!==200?(x<200?w/2+4:396-w/2):x,py=y+up*115,c=o.linked?'var(--k)':'#a9bccd';
+   s+=`<line x1="${x}" y1="${y}" x2="${px}" y2="${py}" stroke="${c}" stroke-dasharray="2 4" opacity=".7"/><rect x="${px-w/2}" y="${py-13}" width="${w}" height="26" rx="13" fill="var(--b)" stroke="${c}" stroke-width="1.1"/><text x="${px}" y="${py+3.6}" font-size="10" style="fill:${c}">${E(tag)}</text>`}
+  s+=`<g class="orb${k%2?' inv':''}" style="transform-origin:${x}px ${y}px;${phase()}">`+m.map(([t,b,ok],i)=>{const a=i/m.length*6.283-(m.length%2?1.571:.785)+(o.linked?.5:0),u=x+Math.cos(a)*O,v=y+Math.sin(a)*O;
+   return`<g class="moon" style="transform-origin:${u}px ${v}px;${phase()}" onclick="Y().open('${b<0?`goal:${k}`:`sub:${k}:${b}`}')"><circle cx="${u}" cy="${v}" r="${L}" fill="${ok?'#2b4256':'#1b232c'}" stroke="#7f9cb6" stroke-opacity="${ok?1:.6}" stroke-width="1.1"/>${txt(t,u,v,8.3,11,'#d3dee8',3)}</g>`}).join('')+'</g>';
+  s+=`<g onclick="Y().open('goal:${k}')">`+circ(x,y,R,'var(--c)','var(--a)')+txt(o.title,x,y,o.title.length>18?9.6:11,12)+'</g>'});
+ if(plus){const[x,y]=at(plus);s+=circ(x,y,34,'var(--c)','#55555c','stroke-dasharray="4 4"')+txt('+ objectif',x,y,10.5,12,'var(--m)')}
+ return card('MA CARTE',`<svg id="map" style="aspect-ratio:400/${H}" viewBox="0 0 400 ${H}"><g class="zoom">${s}</g></svg>`+(n?'':'<p class="mut" style="text-align:center">Dites vos objectifs, tous d’un coup.</p>'),'touche une bulle','w')}
+function sous(g,t){
+ const B=t.actions.map((a,i)=>({k:t.fit?'PROGRAMME':'ACTION '+(i+1),n:a,act:1,done:t.doneActions.includes(a)}));
+ if(t.fit){if(t.dates)B.push({k:'DATES',n:t.dates})}else{B.push({k:'RYTHME',n:t.perWeek+' fois par semaine'},{k:'HEURE',n:clk(t.time)});if(g.due)B.push({k:'ÉCHÉANCE',n:g.due})}
+ const r=B.length>7?40:49,P=i=>{const a=i/B.length*6.283-1.571;return[200+Math.cos(a)*146,204+Math.sin(a)*146]};let s='';
+ B.forEach((b,i)=>{const[x,y]=P(i);s+=`<g ${pop(i)}>${dot(200,204,x,y)}</g>`});
+ s+=circ(200,204,60,'var(--a)','var(--a)',glow)+txt(t.short,200,204,13.5,12,'#140a05');
+ B.forEach((b,i)=>{const[x,y]=P(i);s+=`<g ${pop(i)} onclick="pick(${i})">`+circ(x,y,r,b.done?'#3a1c0e':'var(--c)',b.act||sel===i?'var(--a)':'var(--m)',(b.done?'':'stroke-dasharray="5 5"')+(sel===i?' style="stroke-width:2.6"':''))+
+  `<text x="${x}" y="${y-r+20}" font-size="7.5" style="fill:${b.act?'var(--a)':'var(--m)'};letter-spacing:1px">${b.k}</text>`+txt(b.n,x,y+4,r<49?9.5:11,r<49?11:12,'',3)+(b.done?`<text x="${x}" y="${y+r-8}" font-size="12" style="fill:var(--a)">✓</text>`:'')+'</g>'});
+ const b=B[sel];
+ return card(E(g.title.toUpperCase()),`<svg id="map" style="aspect-ratio:400/408" viewBox="0 0 400 408">${s}</svg>`,'touche une bulle','w')+
+  card(b?b.k:'DÉTAIL',b?`<p class="big" style="font-size:18px">${E(b.n)}</p>${b.act&&!t.fit?`<p class="mut" style="margin-top:6px">${b.done?'Fait.':'Dites « c’est fait » pour remplir la bulle.'}</p>`:''}`:`<p class="mut">${t.actions.length?'Touchez une bulle pour voir son détail ici.':'Dites « ajoute… » pour le remplir.'}</p>`,t.fit?'programme Fitness':'','w')+
+  `<div class="row w">${t.fit?'':`<button class="on" onclick="Y().scheduleStep(${D.goal},${D.sub})">Mettre dans ma semaine</button>`}<button onclick="Y().open('map')">← ma carte</button></div>`}
+function map(){const g=D.goals[D.goal];
+ if(!g)return'<div class="grid">'+carte()+'</div>';
+ if(D.sub>=0)return'<div class="grid">'+sous(g,g.steps[D.sub])+'</div>';
+ const it=g.steps.map((t,b)=>({n:t.short,b,done:t.done}));if(it.length<8)it.push({n:'+ ajouter',add:1});
+ const r=it.length>6?38:45,ring=i=>{const a=i/it.length*6.283-1.571;return[200+Math.cos(a)*144,200+Math.sin(a)*144]};let s='';
+ it.forEach((b,i)=>{const[x,y]=ring(i);s+=dot(200,200,x,y)});
+ s+=`<g onclick="Y().open('map')">`+circ(200,200,60,'var(--a)','var(--a)',glow)+txt(g.title,200,194,13,12,'#140a05')+'<text x="200" y="244" font-size="10" style="fill:#140a05">← carte</text></g>';
+ it.forEach((b,i)=>{const[x,y]=ring(i);s+=`<g${b.add?'':` onclick="Y().open('sub:${D.goal}:${b.b}')"`}>`+circ(x,y,r,b.add?'var(--c)':b.done?'#2b4256':'#1b232c',b.add?'var(--l)':'#7f9cb6',b.add?'stroke-dasharray="4 4"':'')+txt(b.n,x,y,r<45?10:11,12,b.add?'var(--m)':'')+'</g>'});
+ let h='<div class="grid">'+card('MON OBJECTIF',`<svg id="map" viewBox="0 0 400 400"><g class="zoom">${s}</g></svg>`,g.percent+' %','w');
+ h+=card('À SAVOIR',`<p><b>Pourquoi :</b> ${E(g.why)||'à dire'}</p><p><b>Plan B :</b> ${E(g.planB)||'à dire'}</p>${g.due?`<p><b>Échéance :</b> ${E(g.due)}</p>`:''}${g.linked?`<p><b>Géré par Fitness.</b> ${E(g.fit)}</p>`:''}`,'','w');
+ if(g.tips.length)h+=card('PISTES À TRAVAILLER',g.tips.map(t=>`<div class="it">${E(t)}</div>`).join(''),'préparées par Yanis','w');
  return h+'</div>'}
 function today(){const t=D.today,n=t.events.filter(e=>e.done).length;
  const meals=[0,1,2,3].filter(i=>t.meals>>i&1).length;
@@ -96,10 +135,10 @@ function grab(ev,i,min){const b=ev.currentTarget,x=ev.clientX,y=ev.clientY;b.set
   const moved=Math.abs(u.clientX-x)+Math.abs(u.clientY-y)>8;stop();
   if(c>=0&&moved)Y().moveBlock(i,c,Math.max(H0*60,Math.min(23*60,Math.round((min+(u.clientY-y)/PX*60)/15)*15)))}}
 function render(data){D=data;document.body.className=data.color==='bleu'?'bleu':'';
- const v=data.view,key=v+':'+data.goal+':'+data.sub+(data.week?data.week.label:''),same=key===last;last=key;
+ const v=data.view,key=v+':'+data.goal+':'+data.sub+(data.week?data.week.label:''),same=key===last;last=key;if(!same)sel=-1;
  const sem=document.getElementById('sem'),pos=sem&&[sem.scrollLeft,sem.scrollTop],y=window.scrollY,typed=(document.getElementById('note')||{}).value;
  const tab=(n,t)=>`<button class="${v===n?'on':''}" onclick="Y().open('${n==='week'?'week:0':n}')">${t}</button>`;
- const app=document.getElementById('app');app.className=same?'':'anim';
+ const app=document.getElementById('app');app.className=same?'still':'anim';
  app.innerHTML=`<header><div class="big" style="font-size:19px" onclick="Y().open('map')">◉ MON 2027</div><button onclick="Y().color()">Couleur</button></header><nav>${tab('today','Aujourd’hui')}${tab('week','Semaine')}</nav>`+
   (v==='today'?today():v==='week'?week():map());
  if(same){window.scrollTo(0,y);if(pos&&document.getElementById('sem')){document.getElementById('sem').scrollLeft=pos[0];document.getElementById('sem').scrollTop=pos[1]}

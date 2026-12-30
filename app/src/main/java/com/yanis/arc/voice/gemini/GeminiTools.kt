@@ -146,7 +146,7 @@ object GeminiTools {
                 Param("days", "NUMBER", "week : nombre de jours", false), Param("mode", "STRING", "reminder : on ou off", false),
                 Param("time", "STRING", "reminder : heure du jeudi", false))))
         .put(tool(PLAN_2027, "Mon 2027 : sa carte d'objectifs, ses sous-objectifs, son semainier, sa journée, ton carnet et le check de chaque jour. " +
-            "Actions : status (tout relire), show (afficher : view map, today, week, goal ou sub), hide, add_goal (un ou plusieurs objectifs d'un coup, le titre suffit ; s'ajoute, ne remplace rien), goal_info (pourquoi, plan B, échéance, pistes), remove_goal, " +
+            "Actions : status (tout relire), show (afficher : view map, today, week, goal ou sub), hide, add_goal (un ou plusieurs objectifs d'un coup, le titre suffit ; s'ajoute, ne remplace rien), goal_info (pourquoi, plan B, échéance, pistes), remove_goal, label (petite étiquette fixe sur un objectif, ex. « avant juin » ; vide = l'enlever), action_done, action_undone (une action d'un sous-objectif, dans title), " +
             "add_step, remove_step, step_done, step_undone, schedule_step (mettre un sous-objectif dans la semaine), do_today (le faire aujourd'hui), check (cocher ce qui est fait), color (orange ou bleu), save, " +
             "add_block, move_block, remove_block (rendez-vous et blocs du semainier), log (eau, repas, sommeil, activité, humeur, énergie, habitudes, séance), note, idea, idea_done, month (point du mois sur son objectif sportif), forget, reminder (le check).",
             listOf(Param("action", "STRING", "Une des actions", true),
@@ -156,9 +156,10 @@ object GeminiTools {
                 Param("goal", "STRING", "Nom de l'objectif", false), Param("step", "STRING", "Sous-objectif (nom ou numéro) ; add_step : nom, ou objet JSON {\"text\",\"actions\",\"per_week\",\"time\"}", false),
                 Param("why", "STRING", "goal_info : le pourquoi, avec ses mots", false), Param("plan_b", "STRING", "goal_info : quoi faire si la semaine est manquée", false),
                 Param("due", "STRING", "goal_info : échéance, ex. juin", false), Param("tips", "STRING", "goal_info : liste JSON de 4 pistes au plus", false),
+                Param("label", "STRING", "label : texte de l'étiquette, 22 caractères au plus", false),
                 Param("per_week", "NUMBER", "schedule_step : fois par semaine", false),
                 Param("day", "STRING", "Jour du bloc", false), Param("date", "STRING", "add_block : date AAAA-MM-JJ pour un rendez-vous d'un seul jour ; vide si c'est chaque semaine", false),
-                Param("time", "STRING", "Heure du bloc ou du check", false), Param("title", "STRING", "Nom du bloc", false),
+                Param("time", "STRING", "Heure du bloc ou du check", false), Param("title", "STRING", "Nom du bloc, ou de l'action", false),
                 Param("to_day", "STRING", "Nouveau jour", false), Param("to_time", "STRING", "Nouvelle heure", false),
                 Param("water", "NUMBER", "Verres à ajouter", false), Param("meals", "STRING", "Repas pris : matin, midi, collation, soir", false),
                 Param("move", "NUMBER", "Minutes d'activité à ajouter", false), Param("mood", "NUMBER", "Humeur de 1 à 5, seulement s'il la dit", false),
@@ -367,7 +368,7 @@ object GeminiTools {
     /** Le coach de vie « Mon 2027 ». */
     const val PLAN_RULES =
         "MON 2027 (plan_2027) : tu es aussi son coach de l'année. « On prépare 2027 » = show map, pars des objectifs déjà écrits, puis une seule question : ce qu'il veut accomplir d'autre. " +
-        "OBJECTIFS : jusqu'à dix, sportifs ou non. Laisse-le tous les dire, puis UN SEUL add_goal avec la liste entière et un seul accord ; ne détaille rien avant. Ensuite seulement, demande s'il veut en détailler un : 3 à 6 sous-objectifs (3 actions, un rythme, une heure), puis pourquoi et plan B ; s'il n'en veut pas, passe. " +
+        "OBJECTIFS : jusqu'à dix, sportifs ou non (sport true seulement s'il dit que c'est du sport). Laisse-le tous les dire, puis UN SEUL add_goal avec la liste entière et un seul accord ; ne détaille rien avant. Ensuite seulement, demande s'il veut en détailler un : 3 à 6 sous-objectifs (3 actions, un rythme, une heure), puis pourquoi et plan B ; s'il n'en veut pas, passe. " +
         "Un des objectifs est lié à Fitness, qui fait foi : ses étapes sont les phases du programme, n'en invente pas. Les autres objectifs sportifs vivent à côté sans le remplacer. Changer celui de Fitness = sport_coach change. Ses séances arrivent toutes seules : n'en recrée jamais en blocs. " +
         "Afficher : show map, today, week, goal ou sub ; hide pour fermer. Ce qu'il a bu, mangé, bougé ou dormi = log, sans commenter son sommeil. Idée = idea, avec ses mots. Point du mois = month. Voyage : seulement s'il en annonce un, liste gardée avec note, sans rappel. " +
         "Chaque jour à l'heure du check, aide-le à compléter sa journée, une question courte à la fois ; reminder pour changer l'heure ou arrêter. Bloc souvent manqué ou objectif qui n'avance plus : propose une adaptation, rappelle son pourquoi, sans reproche ni flatterie. Aucune fiche sur d'autres personnes. " +

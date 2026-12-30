@@ -23,8 +23,9 @@ object Plan2027Screen {
         val o = JSONObject().put("view", name).put("color", s.color)
             .put("goals", JSONArray(s.goals.map { g ->
                 JSONObject().put("title", g.title).put("why", g.why).put("planB", g.planB).put("due", g.due).put("percent", g.percent).put("fit", if (g.fit) fitLine(s, today) else "")
-                    .put("tips", JSONArray(g.tips)).put("steps", JSONArray(g.steps.map {
+                    .put("linked", g.fit).put("label", g.label).put("tips", JSONArray(g.tips)).put("steps", JSONArray(g.steps.map {
                         JSONObject().put("text", it.text).put("done", it.done).put("actions", JSONArray(it.actions)).put("perWeek", it.perWeek).put("time", it.time).put("fit", it.fit)
+                            .put("short", it.short).put("doneActions", JSONArray(it.doneActions)).put("dates", if (it.fit) it.text.substringAfter(", ", "") else "")
                     }))
             }))
         val goal = parts.getOrNull(1)?.toIntOrNull()?.takeIf { (name == "goal" || name == "sub") && it in s.goals.indices }

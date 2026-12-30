@@ -91,7 +91,7 @@ class Plan2027Test {
 
     @Test fun unObjectifSportifSuitFitness_dansLesDeuxSens() {
         val today = LocalDate.parse("2026-12-29")
-        val g = Plan2027.goals("""[{"title":"Prendre du muscle","due":"juin"},{"title":"Vendre mes applis"}]""")
+        val g = Plan2027.goals("""[{"title":"Prendre du muscle","sport":true,"due":"juin"},{"title":"Vendre mes applis"}]""")
         assertTrue(g[0].sport); assertFalse(g[1].sport)
         assertEquals("2027-06-30", Plan2027.dueDate("juin", today).toString()); assertEquals("2027-05-15", Plan2027.dueDate("15 mai 2027", today).toString()); assertNull(Plan2027.dueDate("bientôt", today))
         val fit = listOf(Plan2027.Fit("2026-12-28", "17:00", "Pectoraux", "completed"), Plan2027.Fit("2026-12-30", "17:00", "Jambes", "planned"))

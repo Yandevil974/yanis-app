@@ -28,7 +28,7 @@ class SituationTest {
         assertEquals("seul l'objectif lié suit", listOf("Prendre du muscle", "Vendre mes applis", "Courir 10 km"), changed.goals.map { it.title })
         assertTrue(changed.notes.single().text.contains("Squat à 140 kilos"))
         val auto = "Plus musclé et dessiné, abdos et biceps en priorité, avec des changements visibles."
-        assertEquals(old.goals, sync(old, auto).goals)
+        assertEquals("ses mots restent, son objectif est lié", old.goals.map { it.title }, sync(old, auto).goals.map { it.title }); assertEquals(0, Plan2027.linked(sync(old, auto)))
         assertEquals("Plus musclé et dessiné, abdos et biceps en priorité", sync(Plan2027.State(), auto).goals[0].title)
     }
     @Test fun plusieursObjectifs_sportifsCompris_jusquaDix() {
@@ -42,6 +42,31 @@ class SituationTest {
         assertEquals(10, all.goals.size); assertEquals(listOf("Projet 6", "Projet 7"), left.map { it.title })
         assertTrue(Plan2027.count(next).contains("encore en ajouter 5")); assertTrue(Plan2027.count(all).contains("plein"))
         assertTrue(Situation.text(Situation.Facts(emptyList(), emptyList(), next, emptyList(), Situation.Fresh.NOW), today, 0).contains("Courir un semi"))
+    }
+    @Test fun developperMesCompetences_nestPasDuSport() {
+        assertFalse(Plan2027.looksSport("Développer mes compétences")); assertTrue(Plan2027.looksSport("Développé couché à 100 kg"))
+        assertFalse(Plan2027.goals("""[{"title":"Développer mes compétences"}]""")[0].sport)
+        val v96 = """{"v":2,"goals":[{"title":"Être plus musclé","sport":true},{"title":"Développer mes compétences","sport":true}]}"""
+        val s = sync(Plan2027.fromJson(v96), "Plus musclé et dessiné, abdos et biceps.")
+        assertEquals(listOf("Être plus musclé", "Développer mes compétences"), s.goals.map { it.title })
+        assertTrue(s.goals[0].fit && s.goals[0].steps.all { it.fit }); assertFalse(s.goals[1].sport || s.goals[1].fit); assertTrue(s.goals[1].steps.isEmpty())
+        // L'ordre inverse ne change rien.
+        val t = sync(Plan2027.State(goals = listOf(Plan2027.Goal("Développer mes compétences"), Plan2027.Goal("Être plus musclé"))), "Plus musclé et dessiné, abdos et biceps.")
+        assertEquals(1, Plan2027.linked(t)); assertEquals("Construction", t.goals[1].steps[0].short)
+    }
+    @Test fun titreEcraseParLaVersion96_revient() {
+        val v96 = """{"v":2,"goals":[{"title":"Squat à 140 kilos","why":"mon métier","sport":true,"steps":[{"text":"Construction","fit":true},{"text":"Monter une vidéo"}]}],"notes":[{"date":"2026-12-30","text":"Objectif sportif repris de Fitness ; avant, ici : Développer mes compétences"}]}"""
+        val s = Plan2027.fromJson(v96)
+        assertEquals(listOf("Squat à 140 kilos", "Développer mes compétences"), s.goals.map { it.title })
+        assertEquals("mon métier", s.goals[1].why); assertEquals(listOf("Monter une vidéo"), s.goals[1].steps.map { it.text })
+        assertEquals("une seule fois", s, Plan2027.fromJson(Plan2027.toJson(s)))
+    }
+    @Test fun etiquette_etActionsFaites_sontGardees() {
+        val s = Plan2027.State(goals = listOf(Plan2027.Goal("Voyager", label = "avant juin", steps = listOf(Plan2027.Step("Budget", actions = listOf("Compter", "Réserver"), doneActions = listOf("Compter"))))))
+        assertEquals(s, Plan2027.fromJson(Plan2027.toJson(s)))
+        val g = Plan2027Screen.model(s, "map", today, emptyList()).getJSONArray("goals").getJSONObject(0)
+        assertEquals("avant juin", g.getString("label")); assertFalse(g.getBoolean("linked"))
+        assertEquals("Compter", g.getJSONArray("steps").getJSONObject(0).getJSONArray("doneActions").getString(0))
     }
     @Test fun versionPrecedente_lObjectifAvecPhasesResteLeLie() {
         val v96 = """{"v":2,"goals":[{"title":"Prendre du muscle","sport":true,"steps":[{"text":"Construction, du 28/12 au 7/2","fit":true,"from":"2026-12-28","to":"2027-02-07"}]}]}"""

@@ -19,7 +19,12 @@ object Plan2027 {
     /** Un sous-objectif : ce qu'il contient ([actions]) et le rythme proposé. */
     data class Step(val text: String, val done: Boolean = false, val actions: List<String> = emptyList(), val perWeek: Int = 1, val time: String = "18:00",
         /** Étape du vrai programme de Fitness, avec ses dates : elle suit Fitness et ne se modifie pas ici. */
-        val fit: Boolean = false, val from: String = "", val to: String = "")
+        val fit: Boolean = false, val from: String = "", val to: String = "",
+        /** Les actions déjà faites. */
+        val doneActions: List<String> = emptyList()) {
+        /** Pour une petite bulle : sans les dates. */
+        val short: String get() = if (fit) text.substringBefore(", du ") else text
+    }
     /** Une phase du programme, telle que Fitness la donne. */
     data class Phase(val name: String, val what: String, val from: String, val to: String, val needsYes: Boolean = false)
     data class Goal(
@@ -27,7 +32,9 @@ object Plan2027 {
         val planB: String = "", val due: String = "", val tips: List<String> = emptyList(),
         val sport: Boolean = false,
         /** L'objectif partagé avec Fitness, qui donne ses étapes, ses séances et ses progrès. Un seul ; les autres restent libres. */
-        val fit: Boolean = false
+        val fit: Boolean = false,
+        /** Petite étiquette fixe, dictée par lui. */
+        val label: String = ""
     ) {
         val percent: Int get() = if (steps.isEmpty()) 0 else steps.count { it.done } * 100 / steps.size
     }
@@ -75,7 +82,7 @@ object Plan2027 {
 
     /** Une séance à lui ; l'entraînement des jeunes qu'il encadre n'en est pas une. */
     fun isSession(title: String) = !Regex("handisport|\\bjeunes?\\b|\\bclub\\b|\\bequipe\\b|\\bcoach").containsMatchIn(plain(title)) && Regex("\\b(sport|seance|seances|muscu|musculation|entrainement|salle)\\b").containsMatchIn(plain(title))
-    fun looksSport(title: String): Boolean = Regex("muscl|muscu|\\bsport|\\bforce\\b|squat|developpe|souleve|traction|pompe|abdo|biceps|silhouette|physique|\\bseche\\b|\\bmasse\\b|maigrir|mincir|\\bpoids\\b|\\bkilos?\\b|\\bcourir|\\bcourse a pied|marathon|\\bnager|natation|cardio|fitness|1 ?rm").containsMatchIn(plain(title))
+    fun looksSport(title: String): Boolean = Regex("muscl|muscu|\\bsport|\\bforce\\b|squat|developpe (couche|incline|decline|militaire|halteres?)|souleve|traction|pompe|abdo|biceps|silhouette|physique|\\bseche\\b|\\bmasse\\b|maigrir|mincir|\\bpoids\\b|\\bkilos?\\b|\\bcourir|\\bcourse a pied|marathon|\\bnager|natation|cardio|fitness|1 ?rm").containsMatchIn(plain(title))
 
     private val MONTH_NAMES = listOf("janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout", "septembre", "octobre", "novembre", "decembre")
     /** « juin », « fin juin », « 15 mai 2027 », « 2027-06-30 » → une date à venir, ou null. */
@@ -119,27 +126,36 @@ object Plan2027 {
     /** Le but écrit d'office par Fitness quand il n'en a pas dicté : il ne remplace jamais ses mots. */
     private const val DEFAULT_GOAL = "Plus musclé et dessiné, abdos et biceps en priorité"
 
-    /** L'objectif de Fitness prend sa place à côté des siens, sans en remplacer aucun. */
-    private fun linkGoal(s: State, goal: String, date: LocalDate?, today: LocalDate): State {
+    /**
+     * L'objectif de Fitness prend sa place à côté des siens, sans en remplacer aucun. S'il en a déjà un qui dit la même chose
+     * (« Être plus musclé »), c'est celui-là qui est lié, avec ses mots à lui. [before] : ce que Fitness donnait la dernière fois.
+     */
+    private fun linkGoal(s: State, goal: String, before: String, date: LocalDate?, today: LocalDate): State {
         val title = shortGoal(goal)
         if (title.length < 5) return s
-        // Version précédente : les phases étaient déjà posées sur un objectif, c'est lui qui est lié.
-        val was = if (linked(s) >= 0) -1 else s.goals.indexOfFirst { g -> g.steps.any { it.fit } }
-        val old = if (was < 0) s else s.copy(goals = s.goals.mapIndexed { k, g -> if (k == was) g.copy(fit = true) else g })
-        val mine = old.goals.getOrNull(linked(old))
         val auto = goal.startsWith(DEFAULT_GOAL)
+        val mine = s.goals.getOrNull(linked(s))
         if (mine != null) {
-            if (plain(mine.title) == plain(title)) return followFitness(old, goal, date)
-            if (auto) return old
-            return note(followFitness(old, goal, date), today, "Objectif changé dans Fitness ; avant : ${mine.title}")
+            if (plain(mine.title) == plain(title)) return followFitness(s, goal, date)
+            if (auto || before.isEmpty() || shortGoal(before) == title) return s
+            return note(followFitness(s, goal, date), today, "Objectif changé dans Fitness ; avant : ${mine.title}")
         }
-        if (old.goals.none { plain(it.title) == plain(title) } && (plain(old.fitHidden) == plain(title) || auto && old.goals.any { it.sport })) return old
-        return followFitness(old, goal, date)
+        fun stems(t: String) = plain(t).split(Regex("[^a-z0-9]+")).filter { it.length >= 5 }.map { it.take(6) }.toSet()
+        val same = s.goals.indexOfFirst { looksSport(it.title) && plain(it.title) == plain(title) }.takeIf { it >= 0 }
+            ?: s.goals.indexOfFirst { looksSport(it.title) && stems(it.title).any { w -> w in stems(title) } }.takeIf { it >= 0 }
+            ?: if (auto) s.goals.indexOfFirst { looksSport(it.title) } else -1
+        if (same >= 0) return s.copy(goals = s.goals.mapIndexed { k, g -> if (k != same) g else g.copy(sport = true, fit = true,
+            due = g.due.ifEmpty { followFitness(State(), goal, date).goals.firstOrNull()?.due.orEmpty() }) })
+        if (plain(s.fitHidden) == plain(title) || s.goals.any { plain(it.title) == plain(title) }) return s
+        return followFitness(s, goal, date)
     }
 
     private fun shortDate(iso: String) = runCatching { LocalDate.parse(iso).let { "${it.dayOfMonth}/${it.monthValue}" } }.getOrDefault(iso)
     /** Les étapes de l'objectif sportif : les phases du programme. Celles qu'il a ajoutées lui-même restent. */
-    private fun withPhases(s: State, phases: List<Phase>, today: LocalDate): State {
+    private fun withPhases(from: State, phases: List<Phase>, today: LocalDate): State {
+        // Une phase de sport n'a rien à faire sur un autre objectif.
+        val s = if (from.goals.none { g -> !g.fit && g.steps.any { it.fit } }) from
+            else from.copy(goals = from.goals.map { g -> if (g.fit) g else g.copy(steps = g.steps.filterNot { it.fit }) })
         val i = linked(s)
         if (i < 0 || phases.isEmpty()) return s
         val g = s.goals[i]
@@ -157,7 +173,7 @@ object Plan2027 {
     fun withFitness(s: State, fit: List<Fit>, info: String, goal: String, goalDate: LocalDate?, today: LocalDate, phases: List<Phase> = emptyList()): State {
         val rows = fit.sortedWith(compareBy({ it.date }, { it.time })).take(80)
         var next = s.copy(fit = rows, fitInfo = info.take(260), fitGoal = goal)
-        next = withPhases(linkGoal(next, goal, goalDate, today), phases, today)
+        next = withPhases(linkGoal(next, goal, s.fitGoal, goalDate, today), phases, today)
         if (s.started) for (d in rows.filter { it.done && it.date <= today.toString() }.map { it.date }.distinct())
             runCatching { LocalDate.parse(d) }.getOrNull()?.let { day -> if (!next.log(day).sport) next = edit(next, day) { it.copy(sport = true) } }
         return next
@@ -204,7 +220,8 @@ object Plan2027 {
         return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { o ->
             Goal(o.optString("title").trim().take(60), o.optString("why").trim().take(200), steps(o.optJSONArray("steps")),
                 o.optString("plan_b").trim().take(200), o.optString("due").trim().take(30), texts(o.optJSONArray("tips"), 4, 100),
-                o.optBoolean("sport") || looksSport(o.optString("title")))
+                // C'est lui qui dit si un objectif est sportif, jamais un mot du titre.
+                o.optBoolean("sport"))
         }.filter { it.title.isNotEmpty() }.take(MAX_GOALS)
     }
 
@@ -364,7 +381,7 @@ object Plan2027 {
         val log = s.log(today)
         val (done, planned) = sport(s, today)
         val goals = s.goals.joinToString(" ; ") { g ->
-            g.title + (if (g.fit) " (lié à Fitness)" else "") + (if (g.due.isNotEmpty()) " (pour ${g.due})" else "") + (if (g.why.isNotEmpty()) " (pourquoi : ${g.why})" else "") +
+            g.title + (if (g.fit) " (lié à Fitness)" else "") + (if (g.due.isNotEmpty()) " (pour ${g.due})" else "") + (if (g.label.isNotEmpty()) " (étiquette : ${g.label})" else "") + (if (g.why.isNotEmpty()) " (pourquoi : ${g.why})" else "") +
                 (if (g.planB.isNotEmpty()) " (plan B : ${g.planB})" else "") + ", ${g.percent} %" +
                 (if (g.steps.isNotEmpty()) " [" + g.steps.joinToString(", ") { it.text + (if (it.fit) " (étape de Fitness)" else if (g.fit) " (pas dans Fitness)" else "") + if (it.done) " : fait" else "" } + "]" else "")
         }
@@ -386,13 +403,13 @@ object Plan2027 {
     // ---- JSON ----
 
     fun toJson(s: State): String = JSONObject()
-        .put("v", 2)
+        .put("v", 3)
         .put("color", s.color)
         .put("goals", JSONArray(s.goals.map { g ->
-            JSONObject().put("title", g.title).put("why", g.why).put("plan_b", g.planB).put("due", g.due).put("tips", JSONArray(g.tips)).put("sport", g.sport).put("fit", g.fit)
+            JSONObject().put("title", g.title).put("why", g.why).put("plan_b", g.planB).put("due", g.due).put("tips", JSONArray(g.tips)).put("sport", g.sport).put("fit", g.fit).put("label", g.label)
                 .put("steps", JSONArray(g.steps.map {
                     JSONObject().put("text", it.text).put("done", it.done).put("actions", JSONArray(it.actions)).put("per_week", it.perWeek).put("time", it.time)
-                        .also { o -> if (it.fit) o.put("fit", true).put("from", it.from).put("to", it.to) }
+                        .also { o -> if (it.doneActions.isNotEmpty()) o.put("done_actions", JSONArray(it.doneActions)); if (it.fit) o.put("fit", true).put("from", it.from).put("to", it.to) }
                 }))
         }))
         .put("blocks", JSONArray(s.blocks.map { JSONObject().put("day", it.day).put("time", it.time).put("title", it.title).put("date", it.date).put("minutes", it.minutes) }))
@@ -416,13 +433,15 @@ object Plan2027 {
         val o = runCatching { JSONObject(text.orEmpty()) }.getOrNull() ?: return State()
         val logs = o.optJSONObject("logs")
         val r = o.optJSONObject("reminder")
-        return State(
+        val read = State(
             goals = o.optJSONArray("goals").objects().map { g ->
                 Goal(g.optString("title"), g.optString("why"), g.optJSONArray("steps").objects().map {
                     Step(it.optString("text"), it.optBoolean("done"), texts(it.optJSONArray("actions"), 6, 90), it.optInt("per_week", 1), it.optString("time", "18:00"),
-                        it.optBoolean("fit"), it.optString("from"), it.optString("to"))
+                        it.optBoolean("fit"), it.optString("from"), it.optString("to"), texts(it.optJSONArray("done_actions"), 6, 90))
                 }, g.optString("plan_b"), g.optString("due"), texts(g.optJSONArray("tips"), 4, 100),
-                    if (g.has("sport")) g.optBoolean("sport") else looksSport(g.optString("title")), g.optBoolean("fit"))
+                    // Avant la version 3, « Développer mes compétences » était pris pour un développé couché.
+                    (if (g.has("sport")) g.optBoolean("sport") else true) && (o.optInt("v") >= 3 || g.optBoolean("fit") || looksSport(g.optString("title"))),
+                    g.optBoolean("fit"), g.optString("label"))
             },
             blocks = o.optJSONArray("blocks").objects().map { Block(it.optInt("day"), it.optString("time"), it.optString("title"), it.optString("date"), it.optInt("minutes", 60)) },
             logs = logs?.keys()?.asSequence()?.map { it.toString() }?.toList().orEmpty().sorted().associateWith { k ->
@@ -441,5 +460,18 @@ object Plan2027 {
                 r.optJSONArray("days")?.let { a -> (0 until a.length()).map { a.optInt(it) }.toSet() } ?: (1..7).toSet(), r.optString("skip")
             )
         )
+        return if (o.optInt("v") >= 3) read else repair(read)
+    }
+
+    /** La version 96 a pu donner à un objectif non sportif le titre de l'objectif de Fitness : il revient avec son contenu. */
+    private fun repair(s: State): State {
+        val mark = "Objectif sportif repris de Fitness ; avant, ici : "
+        val n = s.notes.lastOrNull { it.text.startsWith(mark) } ?: return s
+        val title = n.text.removePrefix(mark).trim()
+        val i = s.goals.indexOfFirst { g -> g.sport && g.steps.any { it.fit } }.takeIf { it >= 0 } ?: s.goals.indexOfFirst { it.sport }
+        if (looksSport(title) || title.isEmpty() || i < 0 || s.goals.any { plain(it.title) == plain(title) }) return s
+        val g = s.goals[i]
+        val back = Goal(title, g.why, g.steps.filterNot { it.fit }, g.planB, tips = g.tips)
+        return s.copy(goals = (s.goals.mapIndexed { k, x -> if (k == i) Goal(g.title, steps = g.steps.filter { it.fit }, due = g.due, sport = true) else x } + back).take(MAX_GOALS))
     }
 }

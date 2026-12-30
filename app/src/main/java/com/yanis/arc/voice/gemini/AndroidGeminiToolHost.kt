@@ -1231,7 +1231,7 @@ GeminiTools.HANDISPORT_RECORD -> {
 
     private val plan2027 by lazy { Plan2027Voice(context, { synchronized(saidNow) { (saidBefore + saidNow.toString()).joinToString(" ") } }, { confirmation.summary() }) { summary, replace, run -> pendPlan(summary, replace, run) } }
 
-    private val agendaBook by lazy { AgendaBookVoice(context, ::bookPhoto) { summary, run -> pendPlan(summary, run) } }
+    private val agendaBook by lazy { AgendaBookVoice(context, ::bookPhoto) { summary, run -> pendPlan(summary, false, run) } }
 
     /** Plus grande que la photo ordinaire : l'écriture à la main doit rester lisible. */
     private fun bookPhoto(): GeminiToolHost.Outcome {

@@ -121,6 +121,27 @@ class Plan2027Voice(
                 val title = s.goals[i].title
                 ask("retirer l'objectif « $title »") { save { p -> p.copy(goals = p.goals.filterNot { it.title == title }, fitHidden = if (s.goals[i].fit) Plan2027.shortGoal(p.fitGoal.ifEmpty { title }) else p.fitHidden) }; Plan2027Store.view.value = "map"; "Objectif retiré." + if (s.goals[i].fit) " Il reste écrit dans Fitness : demande-lui par quoi le remplacer là-bas, s'il le souhaite." else "" }
             }
+            "label" -> {
+                val i = Plan2027.goalIndex(s, text("goal"))
+                if (i < 0) return no(unknownGoal(s))
+                if (s.goals[i].fit) return no("Cet objectif porte déjà l'étiquette « Géré par Fitness », qui se met toute seule.")
+                val label = text("label").replace(Regex("\\s+"), " ").take(22).trim()
+                editGoal(i) { it.copy(label = label) }
+                Plan2027Store.view.value = "map"
+                yes(if (label.isEmpty()) "Étiquette enlevée de « ${s.goals[i].title} »." else "Étiquette « $label » posée sur « ${s.goals[i].title} ».")
+            }
+            "action_done", "action_undone" -> {
+                val i = Plan2027.goalIndex(s, text("goal"))
+                val wanted = Plan2027.plain(text("title"))
+                val at = (if (i >= 0) listOf(i) else s.goals.indices.toList()).flatMap { a -> s.goals[a].steps.withIndex().flatMap { (b, st) ->
+                    st.actions.filter { wanted.isNotEmpty() && wanted in Plan2027.plain(it) && !st.fit }.map { Triple(a, b, it) } } }
+                if (at.size != 1) return no("Je ne trouve pas une seule action qui corresponde : demande laquelle.")
+                val (a, b, action) = at[0]
+                val done = text("action") == "action_done"
+                editGoal(a) { g -> g.copy(steps = g.steps.mapIndexed { k, st -> if (k != b) st else st.copy(doneActions = if (done) (st.doneActions + action).distinct() else st.doneActions - action) }) }
+                Plan2027Store.view.value = "sub:$a:$b"
+                yes("Noté : « $action » ${if (done) "fait" else "à refaire"}.")
+            }
             "goal_info" -> {
                 val i = Plan2027.goalIndex(s, text("goal"))
                 if (i < 0) return no(unknownGoal(s))
