@@ -22,6 +22,8 @@ class SportVoice {
     private var saidAt = 0L
     /** Cardio et piscine : étape déjà annoncée d'avance, mouvements déjà expliqués, mi-parcours dit. */
     private var told = -1
+    /** Déroulé déjà terminé : Fitness, en arrière-plan, peut encore l'envoyer. */
+    private var over = ""
     private var half = -1
     private val seen = HashSet<String>()
 
@@ -37,6 +39,7 @@ class SportVoice {
         val list = if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map {
             Step(it.optString("name"), it.optString("instruction"), it.optInt("seconds"), it.optLong("endsAt"), it.optBoolean("rest") || REST_NAME.containsMatchIn(it.optString("name")))
         }
+        if (id.isNotEmpty() && id == over) { steps = emptyList(); at = -1; return }
         if (id.isNotEmpty() && id != drill) { drill = id; at = -1; back = false; told = -1; seen.clear(); half = -1 }
         // Le même déroulé revient après une pause : on reprend, on ne recommence pas.
         else if (id.isNotEmpty() && steps.isEmpty() && at == -1 && list.isNotEmpty()) back = true
@@ -98,7 +101,7 @@ class SportVoice {
         val warm = title.contains("chauffement")
         if (i < 0) {
             val end = title; val last = steps.last().endsAt
-            steps = emptyList(); at = -1
+            steps = emptyList(); at = -1; over = drill
             return if (now - last > 20_000L) null
             else free(if (stretch) "les étirements sont terminés." else if (warm) "l'échauffement est terminé." + (if (next.isEmpty()) "" else " Place à la musculation, premier exercice : $next") else "$end : c'est terminé.")
         }
