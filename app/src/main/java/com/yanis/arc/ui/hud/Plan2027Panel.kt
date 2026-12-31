@@ -136,7 +136,7 @@ fun Plan2027Panel(view: String, modifier: Modifier = Modifier) {
                 view.startsWith("week:") -> PhoneCalendar.upcoming(ctx, Plan2027Screen.monday(view, today), 7)
                 else -> emptyList()
             }
-            Plan2027Screen.model(s, view, today, rdv).toString()
+            Plan2027Screen.model(s, view, today, rdv, if (view.startsWith("week:")) com.yanis.arc.voice.gemini.PhoneDesk.routines(ctx) else emptyList()).toString()
         }
         page.evaluateJavascript("try{render($data);YanisPlan.shown();''}catch(e){String(e)}") { r ->
             if (r != null && r != "null" && r != "\"\"") trouble = r.take(200)

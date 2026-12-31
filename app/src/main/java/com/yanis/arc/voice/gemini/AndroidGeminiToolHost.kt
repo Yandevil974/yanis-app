@@ -1317,7 +1317,7 @@ GeminiTools.HANDISPORT_RECORD -> {
     }
     override fun sportCue(calm: Boolean): String? = cueSport(calm) ?: portraitCue(calm)
 
-    private val plan2027 by lazy { Plan2027Voice(context, { synchronized(saidNow) { (saidBefore + saidNow.toString()).joinToString(" ") } }, { confirmation.summary() }) { summary, replace, run -> pendPlan(summary, replace, run) } }
+    private val plan2027 by lazy { Plan2027Voice(PhoneDesk(context), { synchronized(saidNow) { (saidBefore + saidNow.toString()).joinToString(" ") } }, { confirmation.summary() }) { summary, replace, run -> pendPlan(summary, replace, run) } }
 
     private val agendaBook by lazy { AgendaBookVoice(context, ::bookPhoto) { summary, run -> pendPlan(summary, false, run) } }
 
@@ -1349,6 +1349,7 @@ GeminiTools.HANDISPORT_RECORD -> {
         if (!s.started) return@runCatching emptyList<String>()
         val today = java.time.LocalDate.now()
         listOf("Mon 2027, " + com.yanis.arc.data.Plan2027.count(s), "Mon 2027. " + com.yanis.arc.data.Plan2027.summary(s, today),
+            "Mon 2027. " + com.yanis.arc.data.Plan2027.actionsText(s), "Mon 2027. " + com.yanis.arc.data.Plan2027.datedText(s, today).ifEmpty { "Aucun rendez-vous d'un seul jour." },
             "Carnet Mon 2027 : " + s.notes.takeLast(20).joinToString(" ; ") { "${it.date} ${it.text}" }.ifEmpty { "vide" }.takeLast(1_200),
             "Suivi récent : " + com.yanis.arc.data.Plan2027.history(s, today).ifEmpty { "aucun" })
     }.getOrDefault(emptyList())

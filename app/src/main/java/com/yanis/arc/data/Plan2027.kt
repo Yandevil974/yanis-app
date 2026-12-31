@@ -12,6 +12,7 @@ object Plan2027 {
     const val WATER_GOAL = 8
     const val MAX_GOALS = 10
     const val MAX_STEPS = 8
+    const val MAX_ACTIONS = 8
     /** Le check de chaque jour : 17 h 30, modifiable à la voix. */
     const val DEFAULT_CHECK = 17 * 60 + 30
     val DAYS = listOf("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
@@ -39,7 +40,11 @@ object Plan2027 {
         val percent: Int get() = if (steps.isEmpty()) 0 else steps.count { it.done } * 100 / steps.size
     }
     /** [day] : 1 = lundi … 7 = dimanche. [time] : « HH:mm ». [date] vide : chaque semaine ; sinon ce jour-là seulement. */
-    data class Block(val day: Int, val time: String, val title: String, val date: String = "", val minutes: Int = 60)
+    data class Block(val day: Int, val time: String, val title: String, val date: String = "", val minutes: Int = 60,
+        /** Séance ajoutée exprès par lui, alors que Fitness donne déjà les siennes : elle se voit les jours sans séance de Fitness. */
+        val own: Boolean = false)
+    /** Un moment que YANIS tient lui-même : briefing, check, bilan. */
+    data class Routine(val title: String, val minutes: Int, val days: Set<Int>, val from: LocalDate? = null)
     data class Log(
         val water: Int = 0, val sleep: String = "", val prep: Boolean = false, val sport: Boolean = false,
         /** Bits : matin, midi, collation, soir. */
@@ -65,7 +70,9 @@ object Plan2027 {
         /** Ce que Fitness a donné : séances, progrès en une ligne, dernier objectif lu. */
         val fit: List<Fit> = emptyList(), val fitInfo: String = "", val fitGoal: String = "",
         /** Objectif de Fitness qu'il a retiré d'ici : ne pas le remettre tant qu'il n'a pas changé. */
-        val fitHidden: String = ""
+        val fitHidden: String = "",
+        /** Briefing, check et bilan visibles dans le semainier. */
+        val routines: Boolean = true
     ) {
         val started: Boolean get() = goals.isNotEmpty()
         fun log(date: LocalDate): Log = logs[date.toString()] ?: Log()
@@ -75,7 +82,7 @@ object Plan2027 {
         fun blocksOn(date: LocalDate): List<Block> =
             blocks.filter { if (it.date.isEmpty()) it.day == date.dayOfWeek.value else it.date == date.toString() }
                 // Fitness donne ses vraies séances pour ces jours-là : un bloc « Sport » de plus ferait doublon.
-                .filterNot { it.date.isEmpty() && isSession(it.title) && fitKnows(date) }.sortedBy { it.time }
+                .filterNot { it.date.isEmpty() && isSession(it.title) && fitKnows(date) && (!it.own || fitOn(date).isNotEmpty()) }.sortedBy { it.time }
         fun fitKnows(date: LocalDate): Boolean = fit.isNotEmpty() && date.toString() >= fit.first().date && date.toString() <= fit.last().date
         fun fitOn(date: LocalDate): List<Fit> = fit.filter { it.date == date.toString() }.sortedBy { it.time }
     }
@@ -201,6 +208,7 @@ object Plan2027 {
             val min = m.groupValues[2].ifEmpty { "0" }.toInt()
             return if (h in 0..23 && min in 0..59) h * 60 + min else null
         }
+        Plan2027Say.clock(text)?.let { return it }
         return when {
             "matin" in t -> 10 * 60
             "midi" in t && "apres" !in t -> 12 * 60
@@ -234,7 +242,7 @@ object Plan2027 {
         val o = value as? JSONObject ?: return null
         val text = o.optString("text").trim().take(60)
         if (text.isEmpty()) return null
-        return Step(text, actions = texts(o.optJSONArray("actions"), 6, 90), perWeek = o.optInt("per_week", 1).coerceIn(1, 7),
+        return Step(text, actions = texts(o.optJSONArray("actions"), MAX_ACTIONS, 90), perWeek = o.optInt("per_week", 1).coerceIn(1, 7),
             time = minutes(o.optString("time"))?.let { clock(it) } ?: "18:00")
     }
 
@@ -393,6 +401,15 @@ object Plan2027 {
             "Séances cette semaine : $done sur $planned." + (if (s.fitInfo.isEmpty()) "" else " D'après Fitness : ${s.fitInfo}")
     }
 
+    /** Les actions (les bulles) de chaque sous-objectif : la voix doit les connaître pour ne rien créer en double. */
+    fun actionsText(s: State): String = s.goals.flatMap { g -> g.steps.filter { !it.fit && it.actions.isNotEmpty() }.map { st ->
+        "« ${st.text} » (${g.title}) : " + st.actions.joinToString(", ") { it + if (it in st.doneActions) " (fait)" else "" } } }
+        .let { if (it.isEmpty()) "Aucune action dans les sous-objectifs pour l'instant." else "Actions déjà dans les sous-objectifs : " + it.joinToString(" ; ") + "." }
+
+    /** Les rendez-vous d'un seul jour, à venir. */
+    fun datedText(s: State, today: LocalDate): String = s.blocks.filter { it.date >= today.toString() && it.date.isNotEmpty() }.sortedWith(compareBy({ it.date }, { it.time })).take(15)
+        .let { if (it.isEmpty()) "" else "Prévu un seul jour : " + it.joinToString(" ; ") { b -> "${LocalDate.parse(b.date).let { d -> DAYS[d.dayOfWeek.value - 1] + " ${d.dayOfMonth}/${d.monthValue}" }} ${b.time} ${b.title}" } + "." }
+
     /** Tous ses objectifs en une ligne, et la place qui reste : YANIS n'a aucune limite à deviner. */
     fun count(s: State): String = "${s.goals.size} objectif${if (s.goals.size > 1) "s" else ""} : ${s.goals.joinToString(", ") { it.title }}." +
         (MAX_GOALS - s.goals.size).let { if (it > 0) " Il peut encore en ajouter $it, sportifs ou non." else " C'est plein : en retirer un pour en ajouter." }
@@ -412,7 +429,8 @@ object Plan2027 {
                         .also { o -> if (it.doneActions.isNotEmpty()) o.put("done_actions", JSONArray(it.doneActions)); if (it.fit) o.put("fit", true).put("from", it.from).put("to", it.to) }
                 }))
         }))
-        .put("blocks", JSONArray(s.blocks.map { JSONObject().put("day", it.day).put("time", it.time).put("title", it.title).put("date", it.date).put("minutes", it.minutes) }))
+        .put("blocks", JSONArray(s.blocks.map { JSONObject().put("day", it.day).put("time", it.time).put("title", it.title).put("date", it.date).put("minutes", it.minutes).also { o -> if (it.own) o.put("own", true) } }))
+        .put("routines", s.routines)
         .put("logs", JSONObject().also { o ->
             s.logs.forEach { (k, l) ->
                 o.put(k, JSONObject().put("water", l.water).put("sleep", l.sleep).put("prep", l.prep).put("sport", l.sport).put("meals", l.meals)
@@ -436,14 +454,15 @@ object Plan2027 {
         val read = State(
             goals = o.optJSONArray("goals").objects().map { g ->
                 Goal(g.optString("title"), g.optString("why"), g.optJSONArray("steps").objects().map {
-                    Step(it.optString("text"), it.optBoolean("done"), texts(it.optJSONArray("actions"), 6, 90), it.optInt("per_week", 1), it.optString("time", "18:00"),
-                        it.optBoolean("fit"), it.optString("from"), it.optString("to"), texts(it.optJSONArray("done_actions"), 6, 90))
+                    Step(it.optString("text"), it.optBoolean("done"), texts(it.optJSONArray("actions"), MAX_ACTIONS, 90), it.optInt("per_week", 1), it.optString("time", "18:00"),
+                        it.optBoolean("fit"), it.optString("from"), it.optString("to"), texts(it.optJSONArray("done_actions"), MAX_ACTIONS, 90))
                 }, g.optString("plan_b"), g.optString("due"), texts(g.optJSONArray("tips"), 4, 100),
                     // Avant la version 3, « Développer mes compétences » était pris pour un développé couché.
                     (if (g.has("sport")) g.optBoolean("sport") else true) && (o.optInt("v") >= 3 || g.optBoolean("fit") || looksSport(g.optString("title"))),
                     g.optBoolean("fit"), g.optString("label"))
             },
-            blocks = o.optJSONArray("blocks").objects().map { Block(it.optInt("day"), it.optString("time"), it.optString("title"), it.optString("date"), it.optInt("minutes", 60)) },
+            blocks = o.optJSONArray("blocks").objects().map { Block(it.optInt("day"), it.optString("time"), it.optString("title"), it.optString("date"), it.optInt("minutes", 60), it.optBoolean("own")) },
+            routines = o.optBoolean("routines", true),
             logs = logs?.keys()?.asSequence()?.map { it.toString() }?.toList().orEmpty().sorted().associateWith { k ->
                 val l = logs!!.optJSONObject(k) ?: JSONObject()
                 Log(l.optInt("water"), l.optString("sleep"), l.optBoolean("prep"), l.optBoolean("sport"), l.optInt("meals"), l.optInt("move"),

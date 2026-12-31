@@ -17,7 +17,7 @@ object Plan2027Screen {
     /** Le lundi de la semaine montrée. */
     fun monday(view: String, today: LocalDate): LocalDate = Plan2027.weekDates(today).first().plusWeeks(offset(view).toLong())
 
-    fun model(s: Plan2027.State, view: String, today: LocalDate, rdv: List<AgendaBook.Rdv>): JSONObject {
+    fun model(s: Plan2027.State, view: String, today: LocalDate, rdv: List<AgendaBook.Rdv>, routines: List<Plan2027.Routine> = emptyList()): JSONObject {
         val parts = view.split(':')
         val name = parts[0]
         val o = JSONObject().put("view", name).put("color", s.color)
@@ -32,7 +32,7 @@ object Plan2027Screen {
         o.put("goal", goal ?: -1)
         o.put("sub", parts.getOrNull(2)?.toIntOrNull()?.takeIf { goal != null && it in s.goals[goal].steps.indices } ?: -1)
         if (name == "today") o.put("today", today(s, today, rdv))
-        if (name == "week") o.put("week", week(s, monday(view, today), today, rdv))
+        if (name == "week") o.put("week", week(s, monday(view, today), today, rdv, if (s.routines) routines else emptyList()))
         return o
     }
 
@@ -97,7 +97,7 @@ object Plan2027Screen {
         return n
     }
 
-    private fun week(s: Plan2027.State, monday: LocalDate, today: LocalDate, rdv: List<AgendaBook.Rdv>): JSONObject {
+    private fun week(s: Plan2027.State, monday: LocalDate, today: LocalDate, rdv: List<AgendaBook.Rdv>, routines: List<Plan2027.Routine>): JSONObject {
         val days = (0L..6L).map { monday.plusDays(it) }
         fun label(d: LocalDate) = "${d.dayOfMonth} ${MONTHS[d.monthValue - 1]}"
         return JSONObject().put("label", "${label(days.first())} – ${label(days.last())}")
@@ -108,7 +108,10 @@ object Plan2027Screen {
                 val others = rdv.filter { it.date == d }.map { JSONObject().put("i", -1).put("t", it.title).put("m", it.start).put("dur", it.duration) }
                 JSONObject().put("short", SHORT[i]).put("num", d.dayOfMonth).put("today", d == today).put("events", JSONArray(s.fitOn(d).map {
                     JSONObject().put("i", -1).put("t", (if (it.done) "✓ " else "") + it.name).put("m", Plan2027.minutes(it.time) ?: 0).put("dur", it.minutes)
-                } + blocks + others))
+                } + blocks + others + routines.filter { r -> d.dayOfWeek.value in r.days && (r.from == null || d >= r.from) }
+                    // Écrit aussi de sa main au même moment : une seule fois.
+                    .filter { r -> s.blocksOn(d).none { Plan2027Say.same(it.title, r.title) } }
+                    .map { JSONObject().put("i", -2).put("t", it.title).put("m", it.minutes).put("dur", 30) }))
             }))
     }
 }
