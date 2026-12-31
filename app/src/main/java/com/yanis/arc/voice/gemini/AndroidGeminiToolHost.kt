@@ -41,6 +41,7 @@ class AndroidGeminiToolHost(private val context: Context, private val bridge: To
         else if (name != GeminiTools.CONFIRM_PENDING) learning = null
         val outcome = dispatch(name, args)
         if (name == GeminiTools.SPORT_COACH) { if (outcome.silent) learning = before else if (!outcome.ok) learning = null else if (confirmation.summary() == null) learnNow() }
+        if (outcome.ok) actLabel(name, args)?.let { runCatching { com.yanis.arc.data.OneYanis.act(context, it, false) } }
         if (outcome.ok) habitLabel(name, args)?.let { runCatching { com.yanis.arc.data.HabitRoutines.record(context, it) } }
         // En arrière-plan, Android bloque les ouvertures directes sans lever d'erreur.
         val sport = if (name == GeminiTools.SPORT_COACH) args.optString("action").trim().lowercase() else ""
@@ -63,6 +64,15 @@ class AndroidGeminiToolHost(private val context: Context, private val bridge: To
         GeminiTools.APP_SEARCH -> args.optString("app").takeIf { it.isNotBlank() }?.let { "chercher dans $it" }
         GeminiTools.WEB_SITE -> args.optString("site").takeIf { it.isNotBlank() }?.let { "ouvrir le site ${it.take(30)}" }
         else -> null
+    }
+
+    /** Ce qu'il vient de demander et qui n'attend pas de oui, pour le fil. Un message ou une série n'y passent pas. */
+    private fun actLabel(name: String, args: JSONObject): String? = when (name) {
+        GeminiTools.REMIND_AT, GeminiTools.REMIND_IN -> args.optString("text").takeIf { it.isNotBlank() }?.let { "un rappel, ${it.take(80)}" }
+        GeminiTools.ASK_CLAUDE -> args.optString("question").takeIf { it.isNotBlank() }?.let { "un travail confié à Claude, ${it.take(100)}" }
+        GeminiTools.PROJECT_DO -> args.optString("summary").takeIf { it.isNotBlank() && args.optString("action") == "send" }?.let { "une demande pour l'atelier, ${it.take(100)}" }
+        GeminiTools.SPORT_DO, GeminiTools.WEB_SITE -> null
+        else -> habitLabel(name, args)
     }
 
     /** Hors de l'écran, Android refuse l'ouverture directe : une notification plein écran ouvre l'appli (écran éteint compris). */
@@ -281,9 +291,10 @@ GeminiTools.HANDISPORT_RECORD -> {
     }
 
     private fun currentApp(): GeminiToolHost.Outcome {
-        if (!YanisControlService.isConnected()) return GeminiToolHost.Outcome(false, "Impossible de vérifier : $noControl")
-        val pkg = YanisControlService.foregroundPackage() ?: return GeminiToolHost.Outcome(false, "Je ne vois pas quelle application est ouverte.")
-        return GeminiToolHost.Outcome(true, "Application au premier plan : ${appLabel(pkg)}.")
+        val label = com.yanis.arc.data.OneYanis.here(context)
+            ?: return GeminiToolHost.Outcome(false, "Je ne peux pas dire quelle application est ouverte : c'est l'écran d'accueil, une appli protégée, ou l'accès à l'usage n'est pas autorisé.")
+        toldPlace = label
+        return GeminiToolHost.Outcome(true, "Application au premier plan : $label.")
     }
 
     private fun screenRead(): GeminiToolHost.Outcome {
@@ -335,7 +346,27 @@ GeminiTools.HANDISPORT_RECORD -> {
 
     @Volatile private var watch: com.yanis.arc.control.CameraWatch? = null
 
-    override fun sessionClosed() { watch?.stop(); watch = null }
+    override fun sessionClosed() { watch?.stop(); watch = null; keepUnanswered() }
+
+    /** Une série de sport n'est pas gardée ici : Fitness sait déjà ce qui est noté. */
+    override fun keepUnanswered() { if (!sportAsk) confirmation.summary()?.let { runCatching { com.yanis.arc.data.OneYanis.leave(context, it) } } }
+
+    override fun dropPending() { confirmation.cancel(); dropSportAsk(); onPendingChanged?.invoke(null) }
+
+    @Volatile private var toldPlace = "YANIS"
+    override fun place(): String? {
+        val now = runCatching { com.yanis.arc.data.OneYanis.here(context) }.getOrNull() ?: return null
+        if (now == toldPlace) return null
+        toldPlace = now
+        return now
+    }
+
+    private fun startPlace(): String {
+        val from = runCatching { com.yanis.arc.data.OneYanis.from(context) }.getOrNull()
+        val shown = com.yanis.arc.voice.WakeWordService.activityVisible
+        toldPlace = if (shown || from == null) "YANIS" else from
+        return if (from == null) "" else if (shown) "Il est sur l'écran de YANIS ; juste avant, il était dans $from." else "Il est en ce moment dans $from."
+    }
 
     private fun watchWithMe(args: JSONObject): GeminiToolHost.Outcome {
         val running = watch?.running == true
@@ -405,6 +436,7 @@ GeminiTools.HANDISPORT_RECORD -> {
                     onPendingChanged?.invoke(null)
                 }
                 GeminiConfirmation.Status.CANCELLED -> {
+                    com.yanis.arc.data.OneYanis.settled(context)
                     if (flow != null) { flowAsk = null; sportSay = flow.no; wake() }
                     lastOutcome = GeminiToolHost.Outcome(true, if (flow != null) "Il a dit non. La suite t'arrive dans un message [SYSTÈME] : ne dis rien d'ici là." else if (sportAsk) "Il a dit non : rien n'est enregistré. Demande ce qu'il faut corriger, en une phrase." else "L'utilisateur a dit non : annulé, rien n'est parti.")
                     dropSportAsk()
@@ -647,7 +679,11 @@ GeminiTools.HANDISPORT_RECORD -> {
         if (confirmation.summary()?.let { SayOnce.same(it, summary) } == true) return GeminiToolHost.Outcome(true,
             "Cette demande attend déjà son oui et tu l'as déjà lue. Ne la relis pas sauf s'il le demande, n'ajoute rien, attends sa réponse.")
         lastOutcome = null // le résultat d'une action précédente ne répond pas à celle-ci
-        confirmation.create(summary, run = run)
+        com.yanis.arc.data.OneYanis.settled(context)
+        confirmation.create(summary) { run().also { r ->
+            com.yanis.arc.data.OneYanis.settled(context)
+            com.yanis.arc.data.OneYanis.act(context, summary.take(100) + ", résultat : " + r.take(55), true)
+        } }
         onPendingChanged?.invoke(summary)
         return GeminiToolHost.Outcome(true,
             "RIEN N'EST ENCORE PARTI. Lis à voix haute : « $summary ». Demande « Tu confirmes ? » puis attends son oui. " +
@@ -1224,6 +1260,7 @@ GeminiTools.HANDISPORT_RECORD -> {
     override fun actedRecently(): Boolean = executing.get() > 0 || System.currentTimeMillis() - lastOutcomeAt < 60_000L
 
     private fun cancelPending(): GeminiToolHost.Outcome {
+        com.yanis.arc.data.OneYanis.settled(context)
         val had = confirmation.cancel()
         dropSportAsk()
         onPendingChanged?.invoke(null)
@@ -1268,7 +1305,8 @@ GeminiTools.HANDISPORT_RECORD -> {
             "Suivi récent : " + com.yanis.arc.data.Plan2027.history(s, today).ifEmpty { "aucun" })
     }.getOrDefault(emptyList())
 
-    override fun recentTalk(): String = runCatching { com.yanis.arc.data.ConversationLog.recap(context) }.getOrDefault("")
+    override fun recentTalk(): String = listOf(runCatching { com.yanis.arc.data.ConversationLog.recap(context) }.getOrDefault(""),
+        runCatching { com.yanis.arc.data.OneYanis.section(context, startPlace()) }.getOrDefault("")).filter { it.isNotBlank() }.joinToString(" ")
 
     // Le vocabulaire d'abord : il ne doit jamais être coupé quand la mémoire est longue.
     override fun memoryNotes(): List<String> = planNotes() + runCatching { SpeechStyle.notes(context) }.getOrDefault(emptyList()) + memory.all().entries.sortedByDescending { (k, v) -> "vocabulaire" in (k + v).lowercase() }.map { (k, v) ->
@@ -1322,7 +1360,9 @@ GeminiTools.HANDISPORT_RECORD -> {
         if (spoken.isEmpty()) return GeminiToolHost.Outcome(false, "Nom d'application manquant.")
         val app = AppCatalog.find(context, spoken)
             ?: return GeminiToolHost.Outcome(false, "Aucune application « $spoken » trouvée sur ce téléphone.")
-        return GeminiToolHost.Outcome(true, "${app.label} : à ouvrir après ta réponse.") {
+        // Sans la notification « YANIS écoute », Android nous oblige à couper le micro derrière une autre appli : le dire.
+        val stays = NotificationManagerCompat.from(context).areNotificationsEnabled()
+        return GeminiToolHost.Outcome(true, "${app.label} : à ouvrir après ta réponse. " + (if (stays) "Tu restes avec lui." else "Préviens-le en une phrase : ses notifications YANIS sont bloquées dans les réglages Android, la conversation va donc s'arrêter.")) {
             val result = bridge.execute("open_app", JSONObject().put("app", app.label))
             if (result.ok) null else result.spoken
         }

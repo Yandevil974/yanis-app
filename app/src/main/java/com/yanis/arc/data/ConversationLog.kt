@@ -14,7 +14,7 @@ import org.json.JSONObject
  * « Oublie notre conversation » efface tout. Logique pure testable : [add], [recap].
  */
 object ConversationLog {
-    data class Turn(val at: Long, val user: String, val reply: String, val gemini: Boolean = true)
+    data class Turn(val at: Long, val user: String, val reply: String, val gemini: Boolean = true, val place: String = "")
 
     private const val DAY = 86_400_000L
     private const val KEEP = 60
@@ -56,18 +56,18 @@ object ConversationLog {
         val parts = ArrayList<String>()
         if (older.isNotEmpty()) parts.add("Plus ancien : " + older.joinToString(" ; ") { "${whenText(it.at, now, zone)}, il a dit « ${it.user.take(80)} »" } + ".")
         if (recent.isNotEmpty()) parts.add("Derniers échanges, du plus ancien au plus récent : " + recent.joinToString(" ; ") {
-            whenText(it.at, now, zone) + (if (it.user.isNotEmpty()) ", lui : « ${it.user} »" else "") + (if (it.reply.isNotEmpty()) ", toi : « ${it.reply} »" else "")
+            whenText(it.at, now, zone) + (if (it.place.isNotEmpty()) ", dans ${it.place}" else "") + (if (it.user.isNotEmpty()) ", lui : « ${it.user} »" else "") + (if (it.reply.isNotEmpty()) ", toi : « ${it.reply} »" else "")
         } + ".")
         return parts.joinToString(" ")
     }
 
     fun toJson(list: List<Turn>): String = JSONArray(list.map {
-        JSONObject().put("t", it.at).put("u", it.user).put("a", it.reply).put("g", it.gemini)
+        JSONObject().put("t", it.at).put("u", it.user).put("a", it.reply).put("g", it.gemini).put("p", it.place)
     }).toString()
 
     fun parse(json: String?): List<Turn> = runCatching {
         val a = JSONArray(json ?: "[]")
-        (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { Turn(it.optLong("t"), it.optString("u"), it.optString("a"), it.optBoolean("g", true)) }
+        (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { Turn(it.optLong("t"), it.optString("u"), it.optString("a"), it.optBoolean("g", true), it.optString("p")) }
     }.getOrDefault(emptyList())
 
     // ---- téléphone
@@ -75,10 +75,12 @@ object ConversationLog {
 
     @Synchronized fun load(ctx: Context): List<Turn> = parse(prefs(ctx).getString("turns", null))
 
-    @Synchronized fun record(ctx: Context, user: String, reply: String, hideReply: Boolean, gemini: Boolean) {
-        val next = add(load(ctx), Turn(System.currentTimeMillis(), user, reply, gemini), hideReply)
+    @Synchronized fun record(ctx: Context, user: String, reply: String, hideReply: Boolean, gemini: Boolean, place: String = "") {
+        val next = add(load(ctx), Turn(System.currentTimeMillis(), user, reply, gemini, place), hideReply)
         prefs(ctx).edit().putString("turns", toJson(next)).apply()
     }
+
+    fun lastAt(ctx: Context): Long = load(ctx).lastOrNull()?.at ?: 0L
 
     fun recap(ctx: Context): String = recap(load(ctx), System.currentTimeMillis(), ZoneId.systemDefault())
 
@@ -88,6 +90,8 @@ object ConversationLog {
 
     @Synchronized fun clear(ctx: Context): String {
         prefs(ctx).edit().remove("turns").putLong("cleared", System.currentTimeMillis()).apply()
+        OneYanis.clear(ctx)
+        com.yanis.arc.voice.gemini.GeminiLiveSession.forgetTalk()
         return "C'est oublié : j'ai effacé le fil de nos conversations. Ce que tu m'as demandé de retenir est toujours là."
     }
     fun clearedAt(ctx: Context): Long = prefs(ctx).getLong("cleared", 0L)

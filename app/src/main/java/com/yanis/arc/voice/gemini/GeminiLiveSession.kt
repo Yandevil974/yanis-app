@@ -12,6 +12,14 @@ class GeminiLiveSession(
 ) {
     enum class State { IDLE, CONNECTING, LISTENING, ERROR }
     companion object {
+        // Commun à tout YANIS : une seule conversation à la fois, et celle qu'on vient de quitter. En mémoire seulement.
+        @Volatile private var lastTalk: Talk? = null
+        @Volatile private var forget = false
+        @Volatile private var live: GeminiLiveSession? = null
+        /** « Oublie notre conversation » : ni celle en cours ni la précédente ne seront reprises. */
+        fun forgetTalk() { lastTalk = null; forget = true }
+        /** Une ancienne copie de l'écran parlait encore : elle se tait, son fil est repris par la nouvelle. */
+        fun stopOthers(mine: GeminiLiveSession?) { live?.takeIf { it !== mine }?.stop() }
         /** En tête d'un résultat privé (courrier) : la réponse n'est pas gardée dans le fil des conversations. */
         const val PRIVATE = "[PRIVÉ]"
     }
@@ -40,6 +48,8 @@ class GeminiLiveSession(
             done.await(20, java.util.concurrent.TimeUnit.SECONDS) && sent.get()
         }
     }
+    private data class Talk(val handle: String, val model: String, val at: Long)
+
     private val guard = GeminiToolGuard()
     private val cancelledCalls = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     /** Ouverture (application, brouillon) en attente de la fin de la réponse parlée. */
@@ -129,7 +139,11 @@ class GeminiLiveSession(
             readyAt = 0L
             idle.reset(android.os.SystemClock.elapsedRealtime())
             VoiceJournal.note(VoiceJournal.Kind.START, model); onPurpose = false
-            resumeHandle = null; extras = true; extrasRetried = false; reconnects = 0
+            // Un seul Yanis : la conversation quittée il y a peu reprend avec tout ce qui s'y est dit.
+            val past = lastTalk?.takeIf { it.model == model && System.currentTimeMillis() - it.at in 0..com.yanis.arc.data.OneYanis.RESUME_MS }
+            lastTalk = null; forget = false
+            resumeHandle = past?.handle; extras = true; extrasRetried = false; reconnects = 0
+            if (past != null) VoiceJournal.note(VoiceJournal.Kind.START, "suite de la conversation précédente")
             // Nouvelle conversation, quelle qu'ait été la coupure : une séance en cours est rappelée.
             tools?.sportResume()
             startInternal(apiKey, model, voice, true, smoothPlayback, reduceFalseInterruptions, communicationAudio, noiseFilter)
@@ -142,12 +156,17 @@ class GeminiLiveSession(
     private fun handleClose(message: String, retryable: Boolean) {
         val p = lastStart
         if (p != null) {
-            if (state == State.CONNECTING && extras && !extrasRetried) {
+            // Google n'a plus l'ancienne conversation : on repart avec le résumé, sans rien perdre d'autre.
+            val sport = tools?.training() == true
+            if (state == State.CONNECTING && resumeHandle != null && (readyAt == 0L || !sport || reconnects >= 2)) {
+                VoiceJournal.note(VoiceJournal.Kind.RECONNECT, "reprise refusée, nouvelle conversation : $message")
+                resumeHandle = null; reconnect(p); return
+            }
+            if (state == State.CONNECTING && extras && !extrasRetried && (readyAt == 0L || !sport)) {
                 VoiceJournal.note(VoiceJournal.Kind.RECONNECT, "configuration simple, après : $message")
                 extras = false; extrasRetried = true; resumeHandle = null
                 reconnect(p); return
             }
-            val sport = tools?.training() == true
             if (retryable && (state == State.LISTENING || sport && state == State.CONNECTING && readyAt != 0L)) {
                 if (state == State.LISTENING && android.os.SystemClock.elapsedRealtime() - readyAt > 60_000L) reconnects = 0
                 if (reconnects < if (sport) 20 else 3) {
@@ -202,7 +221,7 @@ class GeminiLiveSession(
                 // Mesurer avant flush : une lecture à 0 après flush ne dit pas si la file était vide.
                 evidence.event(event.audio.isNotEmpty(), event.turnComplete, event.interrupted,
                     queuedMs)
-                event.resumptionHandle?.let { resumeHandle = it }
+                event.resumptionHandle?.let { if (!forget) resumeHandle = it }
                 cancelledCalls.addAll(event.cancelledToolCalls)
                 val clock = android.os.SystemClock.elapsedRealtime()
                 if (event.interrupted) { stall.interrupted(); delivery.cut(queuedMs, clock) }
@@ -279,6 +298,7 @@ class GeminiLiveSession(
             override fun onClosed(message: String, retryable: Boolean) = post(id) { handleClose(message, retryable) }
         })
         connection = transport
+        live = this
         update(State.CONNECTING, null)
         if (generation != id) return
         val timeout = Runnable {
@@ -294,6 +314,13 @@ class GeminiLiveSession(
         }
         connectionTimeout = timeout
         main.postDelayed(timeout, 20_000L)
+        // Une reprise qui ne répond pas ne doit pas faire attendre.
+        if (resumeHandle != null && readyAt == 0L) main.postDelayed({
+            if (generation == id && state == State.CONNECTING && audio == null && resumeHandle != null) lastStart?.let { p ->
+                VoiceJournal.note(VoiceJournal.Kind.RECONNECT, "reprise trop lente, nouvelle conversation")
+                resumeHandle = null; reconnect(p)
+            }
+        }, 5_000L)
         try {
             if (direct) transport.connectDirect(
                 secret, model, voice, reduceFalseInterruptions,
@@ -378,6 +405,8 @@ class GeminiLiveSession(
             } catch (_: Exception) {
                 GeminiToolHost.Outcome(false, "L'action a échoué.")
             }
+            // Il a changé d'appli depuis la dernière fois : la voix l'apprend avec ce résultat, sans avoir à parler.
+            val place = if (outcome.silent) null else runCatching { host.place() }.getOrNull()
             post(id) {
                 main.removeCallbacks(limit)
                 if (answered) return@post
@@ -404,14 +433,15 @@ class GeminiLiveSession(
                 if (outcome.ok && (real.name == GeminiTools.PROJECT_DO || real.name == GeminiTools.CONFIRM_PENDING)) projectActed = true
                 if (outcome.recap != null && SayOnce.covers(said.toString(), outcome.recap)) { reply(call, true, SayOnce.ASK_ONLY, real.name); return@post }
                 if (outcome.recap != null && real.name == GeminiTools.SPORT_COACH && SayOnce.coversNumbers(said.toString(), outcome.recap)) { reply(call, true, SayOnce.ASK_SPORT, real.name); return@post }
-                reply(call, outcome.ok, outcome.message + (if (announced) SayOnce.ALREADY else ""), real.name, later == null && !quiet && !outcome.silent)
+                reply(call, outcome.ok, outcome.message + (if (announced) SayOnce.ALREADY else ""), real.name, later == null && !quiet && !outcome.silent, place)
             }
         }
     }
 
-    private fun reply(call: GeminiLiveProtocol.ToolCall, ok: Boolean, message: String, tool: String, expectsSpeech: Boolean = true) {
+    private fun reply(call: GeminiLiveProtocol.ToolCall, ok: Boolean, message: String, tool: String, expectsSpeech: Boolean = true, place: String? = null) {
         stall.toolAnswered(tool, message, android.os.SystemClock.elapsedRealtime(), expectsSpeech)
-        connection?.sendToolResponse(GeminiLiveProtocol.toolResponse(call.id, call.name, ok, message))
+        connection?.sendToolResponse(GeminiLiveProtocol.toolResponse(call.id, call.name, ok,
+            message + (if (place == null) "" else " (Pour toi seul, n'en parle pas : il est maintenant dans $place.)")))
     }
 
     /** Chaque seconde : relance Gemini s'il se tait, puis rend la main avec la voix du téléphone. */
@@ -442,6 +472,7 @@ class GeminiLiveSession(
                     onModelRefused?.invoke(used, "il est resté muet"); return
                 }
                 val speech = GeminiStallWatch.fallbackSpeech(stall.tool, stall.result)
+                resumeHandle = null // restée muette : on ne reprend pas celle-là
                 stop()
                 onStalled?.invoke(speech)
                 return
@@ -576,14 +607,17 @@ class GeminiLiveSession(
 
     private fun hangUp(why: String = "") {
         VoiceJournal.note(VoiceJournal.Kind.HANG_UP, why)
-        if (why.isEmpty()) onPurpose = true
-        runCatching { tools?.execute(GeminiTools.CANCEL_PENDING, org.json.JSONObject()) }
+        if (why.isEmpty()) onPurpose = true else tools?.keepUnanswered()
+        if (why.isNotEmpty()) runCatching { tools?.dropPending() }
+        else runCatching { tools?.execute(GeminiTools.CANCEL_PENDING, org.json.JSONObject()) }
         stop()
     }
 
     /** Arrêt de la capture, de la lecture et du réseau, sans attendre un tour de parole. */
     fun stop() {
         requireMain()
+        if (readyAt != 0L && !forget) resumeHandle?.let { h -> lastStart?.let { lastTalk = Talk(h, it.model, System.currentTimeMillis()) } }
+        resumeHandle = null
         closeResources()
         update(State.IDLE, null)
     }
@@ -612,6 +646,7 @@ class GeminiLiveSession(
         audio = null
         connection?.stop()
         connection = null
+        if (live === this) live = null
     }
 
     private fun post(id: Long, action: () -> Unit) {
