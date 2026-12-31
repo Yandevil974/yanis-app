@@ -46,6 +46,7 @@ class AndroidGeminiToolHost(private val context: Context, private val bridge: To
         // En arrière-plan, Android bloque les ouvertures directes sans lever d'erreur.
         val sport = if (name == GeminiTools.SPORT_COACH) args.optString("action").trim().lowercase() else ""
         if ((name == GeminiTools.SPORT_DO || sport in setOf("start", "set", "fix", "go", "keep", "look", "feel", "load")) && outcome.ok) workoutAt = android.os.SystemClock.elapsedRealtime()
+        if (sport == "start" && outcome.ok) runCatching { com.yanis.arc.data.HabitRoutines.record(context, "commencer la séance") }
         if (sport in setOf("start", "set", "fix", "go", "feel", "load")) sportVoiceAt = System.currentTimeMillis()
         if (outcome.later != null && !canOpenApps()) {
             if (name == GeminiTools.OPEN_APP) openByNotification(args.optString("app").trim())?.let { return it }
@@ -127,6 +128,7 @@ class AndroidGeminiToolHost(private val context: Context, private val bridge: To
             pend("Oublier ce que YANIS retient à propos de « $topic »") { forget(topic).message }
         }
         GeminiTools.LIST_MEMORY -> listMemory()
+        GeminiTools.PORTRAIT -> portrait.run(args)
         GeminiTools.FORGET_CHAT -> GeminiToolHost.Outcome(true, com.yanis.arc.data.ConversationLog.clear(context))
         GeminiTools.CALL_CONTACT -> launching("dial", JSONObject().put("target", args.optString("target")), "Composeur")
         GeminiTools.PREPARE_SMS -> launching("compose_sms",
@@ -362,6 +364,7 @@ GeminiTools.HANDISPORT_RECORD -> {
     }
 
     private fun startPlace(): String {
+        talkAt = System.currentTimeMillis(); talkTurns = 0
         val from = runCatching { com.yanis.arc.data.OneYanis.from(context) }.getOrNull()
         val shown = com.yanis.arc.voice.WakeWordService.activityVisible
         toldPlace = if (shown || from == null) "YANIS" else from
@@ -450,7 +453,7 @@ GeminiTools.HANDISPORT_RECORD -> {
     }
 
     override fun modelTurnEnded() {
-        synchronized(saidNow) { saidNow.toString().trim().takeIf { it.isNotEmpty() }?.let { saidBefore.addLast(it.take(700)); while (saidBefore.size > 3) saidBefore.removeFirst() } }
+        synchronized(saidNow) { saidNow.toString().trim().takeIf { it.isNotEmpty() }?.let { talkTurns++; saidBefore.addLast(it.take(700)); while (saidBefore.size > 3) saidBefore.removeFirst() } }
         synchronized(saidNow) { saidNow.setLength(0) }
         confirmation.arm()
     }
@@ -549,7 +552,7 @@ GeminiTools.HANDISPORT_RECORD -> {
         return "[SYSTÈME] Séance : sa série attend toujours. Redemande son accord en trois ou quatre mots, autrement que la première fois, sans relire la série."
     }
     @Volatile private var planSyncAt = 0L
-    override fun sportCue(calm: Boolean): String? {
+    private fun cueSport(calm: Boolean): String? {
         val bridge = com.yanis.arc.control.SportBridge
         if (!bridge.isInstalled(context)) return null
         // Fitness sait que la conversation est ouverte : elle n'a pas à appeler YANIS.
@@ -1268,6 +1271,23 @@ GeminiTools.HANDISPORT_RECORD -> {
     }
 
     private val memory by lazy { MemoryStore(context) }
+    private val portrait by lazy { PortraitVoice(context, { synchronized(saidNow) { (saidBefore.takeLast(2) + saidNow.toString()).joinToString(" ") } },
+        { memory.all().map { (k, v) -> if (v.startsWith(k, ignoreCase = true)) v else "$k : $v" } }) }
+
+    /** Une question par jour au plus, dans un vrai moment calme : jamais en séance, ni au début d'une conversation. */
+    @Volatile private var talkAt = 0L
+    @Volatile private var talkTurns = 0
+    @Volatile private var watchedAt = 0L
+    private fun portraitCue(calm: Boolean): String? {
+        val now = System.currentTimeMillis()
+        if (talkAt == 0L || sportLive || executing.get() > 0) return null
+        if (now - watchedAt > 30 * 60_000L) { watchedAt = now; runCatching { com.yanis.arc.data.Portrait.observe(context) } }
+        val resting = workoutAt != 0L && android.os.SystemClock.elapsedRealtime() - workoutAt < 30 * 60_000L
+        if (!calm || resting || talkTurns < 2 || now - talkAt < 60_000L || now - flowAt < 60_000L || flowAsk != null) return null
+        if (java.time.LocalTime.now().hour !in 8..21 || com.yanis.arc.data.TaskQueue.tasks.value.any { it.state == com.yanis.arc.data.TaskQueue.State.RUNNING }) return null
+        return runCatching { com.yanis.arc.data.Portrait.next(context) }.getOrNull()
+    }
+    override fun sportCue(calm: Boolean): String? = cueSport(calm) ?: portraitCue(calm)
 
     private val plan2027 by lazy { Plan2027Voice(context, { synchronized(saidNow) { (saidBefore + saidNow.toString()).joinToString(" ") } }, { confirmation.summary() }) { summary, replace, run -> pendPlan(summary, replace, run) } }
 
@@ -1309,7 +1329,7 @@ GeminiTools.HANDISPORT_RECORD -> {
         runCatching { com.yanis.arc.data.OneYanis.section(context, startPlace()) }.getOrDefault("")).filter { it.isNotBlank() }.joinToString(" ")
 
     // Le vocabulaire d'abord : il ne doit jamais être coupé quand la mémoire est longue.
-    override fun memoryNotes(): List<String> = planNotes() + runCatching { SpeechStyle.notes(context) }.getOrDefault(emptyList()) + memory.all().entries.sortedByDescending { (k, v) -> "vocabulaire" in (k + v).lowercase() }.map { (k, v) ->
+    override fun memoryNotes(): List<String> = planNotes() + runCatching { com.yanis.arc.data.Portrait.notes(com.yanis.arc.data.Portrait.load(context)) }.getOrDefault(emptyList()) + runCatching { SpeechStyle.notes(context) }.getOrDefault(emptyList()) + memory.all().entries.sortedByDescending { (k, v) -> "vocabulaire" in (k + v).lowercase() }.map { (k, v) ->
         if (v.startsWith(k, ignoreCase = true)) v else "$k : $v"
     } + runCatching { com.yanis.arc.control.SportBridge.note(context) }.getOrDefault(emptyList()) + styleNote() + runCatching { com.yanis.arc.data.HabitRoutines.dueNote(context) }.getOrDefault(emptyList())
 
@@ -1333,7 +1353,8 @@ GeminiTools.HANDISPORT_RECORD -> {
     }
 
     private fun forget(topic: String): GeminiToolHost.Outcome {
-        val removed = memory.forget(topic) + runCatching { SpeechStyle.forgetAbout(context, topic) }.getOrDefault(0)
+        val removed = memory.forget(topic) + runCatching { SpeechStyle.forgetAbout(context, topic) }.getOrDefault(0) +
+            runCatching { com.yanis.arc.data.Portrait.update(context) { com.yanis.arc.data.Portrait.forget(it, topic) }.size }.getOrDefault(0)
         return if (removed > 0) GeminiToolHost.Outcome(true, "$removed information(s) oubliée(s) à propos de « $topic ».")
         else GeminiToolHost.Outcome(false, "Je n'ai rien trouvé à propos de « $topic » dans la mémoire.")
     }

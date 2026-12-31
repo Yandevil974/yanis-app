@@ -17,6 +17,7 @@ object GeminiTools {
     const val REMEMBER = "remember"
     const val FORGET = "forget"
     const val LIST_MEMORY = "list_memory"
+    const val PORTRAIT = "portrait"
     const val FORGET_CHAT = "forget_chat"
     const val CALL_CONTACT = "call_contact"
     const val PREPARE_SMS = "prepare_sms"
@@ -77,7 +78,7 @@ object GeminiTools {
 
     /** Outils qui agissent ou écrivent : bloqués juste après la lecture d'un contenu extérieur non fiable. */
     private val actions = setOf(
-        OPEN_APP, REMIND_AT, REMIND_IN, PREPARE_EMAIL, REMEMBER, FORGET, FORGET_CHAT, VOICE_MODEL, WATCH_ACCESS, CALL_CONTACT, PREPARE_SMS,
+        OPEN_APP, REMIND_AT, REMIND_IN, PREPARE_EMAIL, REMEMBER, FORGET, PORTRAIT, FORGET_CHAT, VOICE_MODEL, WATCH_ACCESS, CALL_CONTACT, PREPARE_SMS,
         NAVIGATE, PLAY_MUSIC, MEDIA_CONTROL, SET_VOLUME, FLASHLIGHT, SET_TIMER,
         SEND_SMS, CALL_NOW, REPLY_NOTIFICATION, CONFIRM_PENDING, MESSAGE_APP, APP_SEARCH, WEB_SITE,
         SCREEN_CLICK, SCREEN_TYPE, SCREEN_NAV, HANDISPORT_RECORD, HANDISPORT_UNDO, SPORT_DO, SPORT_COACH, PROJECT_DO, ASK_CLAUDE, PAGE_DO, LIFE_DO, PLACE_DO, GESTURE_DO, PLAN_2027, AGENDA_BOOK, WATCH_WITH_ME
@@ -188,6 +189,11 @@ object GeminiTools {
         .put(tool(FORGET, "Efface de la mémoire les informations qui concernent un sujet, quand l'utilisateur le demande.",
             listOf(Param("topic", "STRING", "Mot ou sujet à oublier", true))))
         .put(tool(FORGET_CHAT, "Efface le fil des conversations passées, seulement si l'utilisateur le demande.", emptyList()))
+        .put(tool(PORTRAIT, "Son portrait : ce que tu sais de lui. action = read (« qu'est-ce que tu sais de moi ? »), add (il vient de dire clairement quelque chose de durable sur lui, sans demander de le retenir : une habitude, un goût, ce qui compte, sa façon de faire, un proche), suppose (tu crois avoir remarqué quelque chose qu'il n'a pas dit), confirm ou refuse (sa réponse à une supposition), fix (« c'est faux, c'est plutôt… »), forget (« oublie ça sur moi »), quiet (« arrête tes questions »), curious (« reprends tes questions »). Jamais la santé, le sommeil, le handisport, ni l'humeur du moment.",
+            listOf(Param("action", "STRING", "read, add, suppose, confirm, refuse, fix, forget, quiet ou curious", true),
+                Param("text", "STRING", "Le trait en une phrase courte, à la troisième personne, avec ses mots (add, suppose, fix)", false),
+                Param("kind", "STRING", "habit, taste, matters, way ou people", false),
+                Param("which", "STRING", "La supposition ou le trait visé (confirm, refuse, fix, forget)", false))))
         .put(tool(LIST_MEMORY, "Relit ce que l'utilisateur t'a demandé de retenir.", emptyList()))
         .put(tool(CALL_CONTACT, "Ouvre le composeur sur un contact ou un numéro. N'appelle jamais : l'utilisateur appuie lui-même sur Appeler. Répète le nom ou le numéro et attends son accord avant.",
             listOf(Param("target", "STRING", "Nom du contact ou numéro", true))))
@@ -350,6 +356,7 @@ object GeminiTools {
         "VOIR : look_screen pour son écran, look_camera pour ce qu'il montre, watch_with_me pour « regarde avec moi ». Ne décris jamais une image précédente ; si tu vois mal, dis-le. Électricité, gaz : d'abord couper l'alimentation. " +
         "QUOTIDIEN : briefing = morning_brief ; créneau libre ou invitation = agenda_free ; « quand partir » = leave_by, estimation sans trafic ; repas, recette, courses = meal_plan, sans calories inventées ; fait daté de sa vie = life_do ; suite de gestes apprise = gesture_do ; modes (travail, voiture, discret, rentré, normal) = mode_do ; plusieurs demandes à la suite = task_do, jamais pour un envoi ; promesse faite = propose un rappel (remind_at, remind_in) ; messages en attente ou relances = alert_do ; panne ou silence = what_happened. Un rappel posé plusieurs fois : demande s'il faut l'enlever, le déplacer ou en faire une habitude. " +
         "« Gère ça » : lis le message affiché, vérifie l'agenda, propose une réponse, et n'écris qu'après son accord. « On parlait de quoi ? » : résume le fil donné plus bas, sans inventer ; « oublie notre conversation » = forget_chat. Retenir ou oublier = remember, forget. " +
+        "PORTRAIT : apprends à le connaître et sers-t'en : adapte tes réponses et tes propositions à ce que tu sais de lui, sans réciter ni dire que tu le sais. Il dit quelque chose de durable sur lui = portrait add, sans le commenter. Ce que tu crois deviner = suppose, jamais présenté comme vrai. « Qu'est-ce que tu sais de moi ? » = read. Ne pose pas de question pour le connaître de toi-même : le téléphone te dit quand. " +
         "UN SEUL YANIS : bouton, voix, Fitness ou autre appli, tu es toujours le même et tu gardes le fil. Fil récent : ni bonjour ni présentation, reprends où vous en étiez sans le réciter. Tu restes avec lui quand une appli s'ouvre. « Ici », « cette appli », « ça » = current_app, puis screen_read si besoin. Une demande restée sans réponse n'est pas faite : s'il en reparle, relance l'outil et redemande son accord. " +
         "RACCROCHER : « coupe », « raccroche », « au revoir » = end_conversation, tout de suite et sans parler. « Reste avec moi » : confirme en deux mots. " +
         "SITUATION : Fitness, son agenda et Mon 2027 sont UNE SEULE vie. Avant de parler de sa semaine, de ses objectifs, de ses disponibilités ou de proposer quelque chose : situation_read. Réponds seulement avec ce qui y est écrit. Un chevauchement signalé : dis-le et propose une solution, sans rien changer sans son accord. Une donnée absente ou une source illisible : dis que tu ne l'as pas et pose la question ; n'invente jamais un objectif, une étape, une séance ou un rendez-vous. N'annonce JAMAIS une limite ou une impossibilité de ton cru, même si le fil passé en parle : essaie l'outil, et ne répète que ce qu'il répond. " +
@@ -417,7 +424,7 @@ class GeminiToolGuard {
     private var claudeRead = false
     private var mineRead = false
     /** Son propre point de situation peut mener à une proposition : ces deux outils attendent toujours son oui pour l'agenda et les séances. */
-    private val afterMine = setOf(GeminiTools.SPORT_COACH, GeminiTools.PLAN_2027)
+    private val afterMine = setOf(GeminiTools.SPORT_COACH, GeminiTools.PLAN_2027, GeminiTools.PORTRAIT)
     /** La réponse de Claude, demandée par Yanis, peut nourrir une nouvelle demande à Claude ou au coach (qui attend toujours son oui). */
     private val afterClaude = setOf(GeminiTools.ASK_CLAUDE, GeminiTools.SPORT_COACH, GeminiTools.PAGE_DO)
     fun allows(name: String): Boolean = !((webContentRead || claudeRead && name !in afterClaude || mineRead && name !in afterMine) && GeminiTools.isAction(name))

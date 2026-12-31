@@ -57,6 +57,15 @@ object HabitRoutines {
         prefs(ctx).edit().putString("habits", j.toString()).apply()
     }
 
+    /** Pour le portrait : demande → (jour, minute). */
+    fun asks(ctx: Context): Map<String, List<Pair<String, Int>>> = load(ctx).mapValues { (_, v) -> v.map { it.day to it.minute } }
+
+    /** Pour le portrait : rappels reposés ces 14 derniers jours. */
+    @Synchronized fun repeated(ctx: Context, now: Long = System.currentTimeMillis()): Map<String, Int> {
+        val j = runCatching { JSONObject(prefs(ctx).getString("reminders", "{}") ?: "{}") }.getOrDefault(JSONObject())
+        return j.keys().asSequence().associateWith { k -> val a = j.optJSONArray(k); Habits.repeats((0 until (a?.length() ?: 0)).map { a!!.optLong(it) }, now) }
+    }
+
     /** Note de début de conversation : à proposer en une phrase, jamais à faire sans accord. */
     fun dueNote(ctx: Context, now: LocalDateTime = LocalDateTime.now()): List<String> {
         val due = Habits.due(load(ctx), now)

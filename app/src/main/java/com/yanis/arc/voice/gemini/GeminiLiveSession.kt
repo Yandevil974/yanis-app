@@ -598,7 +598,7 @@ class GeminiLiveSession(
             if (again) stall.letGo()
             audio?.announcing()
             delivery.sent(fresh, now, again)
-            VoiceJournal.note(VoiceJournal.Kind.SPORT, if (again) "annonce redite" else "annonce de séance")
+            VoiceJournal.note(VoiceJournal.Kind.SPORT, if (text.startsWith("[SYSTÈME] Moment calme")) "question pour le portrait" else if (again) "annonce redite" else "annonce de séance")
             done(sendNow(fresh + if (again) SportDelivery.AGAIN else "")); return
         }
         if (text.startsWith(PRIVATE)) privateTurns = 2
