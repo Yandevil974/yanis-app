@@ -29,6 +29,7 @@ object VoiceJournal {
         "situation_read" -> "le point de situation"
         "portrait" -> "votre portrait"
         "initiative" -> "mes propositions"
+        "improve" -> "vos remarques"
         "meal_plan" -> "la fiche de repas"
         "agenda_free", "next_events", "leave_by" -> "l'agenda"
         "web_search" -> "la recherche sur le Web"

@@ -1193,6 +1193,7 @@ fun YanisSettingsScreen(
                 ActionButton("EFFACER LES PRÉFÉRENCES", y.alert) {
                     assistant.memory.clear()
                     com.yanis.arc.data.Portrait.clear(ctx)
+                    com.yanis.arc.data.Improve.clear(ctx)
                     memoryItems = emptyList()
                     status = "Préférences effacées."
                 }

@@ -129,6 +129,7 @@ class AndroidGeminiToolHost(private val context: Context, private val bridge: To
         }
         GeminiTools.LIST_MEMORY -> listMemory()
         GeminiTools.PORTRAIT -> portrait.run(args)
+        GeminiTools.IMPROVE -> improve.run(args)
         GeminiTools.INITIATIVE -> initiative(args.optString("action").trim().lowercase())
         GeminiTools.FORGET_CHAT -> GeminiToolHost.Outcome(true, com.yanis.arc.data.ConversationLog.clear(context))
         GeminiTools.CALL_CONTACT -> launching("dial", JSONObject().put("target", args.optString("target")), "Composeur")
@@ -596,7 +597,10 @@ GeminiTools.HANDISPORT_RECORD -> {
     }
 
     /** Projets d'applis : YANIS transmet et suit ; rien ne part sans un « oui » entendu par le téléphone. */
+    /** Appelé seulement si la demande est vraiment partie à l'atelier. */
+    private var afterSend: (() -> Unit)? = null
     private fun projectDo(args: JSONObject): GeminiToolHost.Outcome {
+        val after = afterSend; afterSend = null
         val a = com.yanis.arc.data.Atelier
         com.yanis.arc.briefing.SpeakNow.forget(com.yanis.arc.briefing.MorningBriefing.MARK_PROJECT)
         val words = args.optString("words").trim().take(3_000)
@@ -631,7 +635,7 @@ GeminiTools.HANDISPORT_RECORD -> {
                 if (p != null && p.step == com.yanis.arc.data.Atelier.Step.READY)
                     return no("La version ${p.version} de ${p.app} n'est pas encore gardée : une nouvelle demande repartirait sans elle. Demande-lui s'il la garde (keep), s'il veut la corriger (answer) ou l'abandonner (cancel). Rien n'est parti.")
                 val summary = args.optString("summary").trim().take(200)
-                pend("Projet pour ${app.name} : « $words »") { a.send(context, app, words, summary) }
+                pend("Projet pour ${app.name} : « $words »") { a.send(context, app, words, summary).also { if (!it.startsWith("ÉCHEC")) after?.invoke() } }
             }
             "answer" -> {
                 if (p == null) return no("Aucun projet en cours : pour une nouvelle demande, utilise send.")
@@ -1317,6 +1321,22 @@ GeminiTools.HANDISPORT_RECORD -> {
     }
     override fun sportCue(calm: Boolean): String? = cueSport(calm) ?: portraitCue(calm)
 
+    private val improve by lazy { ImproveVoice(object : ImproveVoice.Desk {
+        override val now get() = System.currentTimeMillis()
+        override val version get() = com.yanis.arc.BuildConfig.VERSION_NAME
+        override fun load() = com.yanis.arc.data.Improve.load(context)
+        override fun update(change: (com.yanis.arc.data.Improve.State) -> com.yanis.arc.data.Improve.State) { com.yanis.arc.data.Improve.update(context, change) }
+        override fun heard() = synchronized(saidNow) { (saidBefore.takeLast(1) + saidNow.toString()).joinToString(" ").trim() }
+        override fun last() = com.yanis.arc.data.ConversationLog.load(context).lastOrNull()?.takeIf { now - it.at < 10 * 60_000L }?.let { it.user to it.reply } ?: ("" to "")
+        override fun trace() = com.yanis.arc.data.Improve.trace(com.yanis.arc.data.VoiceJournal.load(context), now)
+        override fun workshop(words: String, summary: String, sent: () -> Unit): GeminiToolHost.Outcome {
+            afterSend = sent
+            return projectDo(JSONObject().put("action", "send").put("app", "YANIS").put("words", words).put("summary", summary))
+        }
+        override fun copy(text: String) { (context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Remarques YANIS", text)) }
+        override fun ask(summary: String, run: () -> String) = pendPlan(summary, false, run)
+    }) }
+
     private val plan2027 by lazy { Plan2027Voice(PhoneDesk(context), { synchronized(saidNow) { (saidBefore + saidNow.toString()).joinToString(" ") } }, { confirmation.summary() }) { summary, replace, run -> pendPlan(summary, replace, run) } }
 
     private val agendaBook by lazy { AgendaBookVoice(context, ::bookPhoto) { summary, run -> pendPlan(summary, false, run) } }
@@ -1358,7 +1378,7 @@ GeminiTools.HANDISPORT_RECORD -> {
         runCatching { com.yanis.arc.data.OneYanis.section(context, startPlace()) }.getOrDefault("")).filter { it.isNotBlank() }.joinToString(" ")
 
     // Le vocabulaire d'abord : il ne doit jamais être coupé quand la mémoire est longue.
-    override fun memoryNotes(): List<String> = planNotes() + runCatching { com.yanis.arc.data.Portrait.notes(com.yanis.arc.data.Portrait.load(context)) }.getOrDefault(emptyList()) + runCatching { SpeechStyle.notes(context) }.getOrDefault(emptyList()) + memory.all().entries.sortedByDescending { (k, v) -> "vocabulaire" in (k + v).lowercase() }.map { (k, v) ->
+    override fun memoryNotes(): List<String> = runCatching { com.yanis.arc.data.Improve.notes(com.yanis.arc.data.Improve.load(context)) }.getOrDefault(emptyList()) + planNotes() + runCatching { com.yanis.arc.data.Portrait.notes(com.yanis.arc.data.Portrait.load(context)) }.getOrDefault(emptyList()) + runCatching { SpeechStyle.notes(context) }.getOrDefault(emptyList()) + memory.all().entries.sortedByDescending { (k, v) -> "vocabulaire" in (k + v).lowercase() }.map { (k, v) ->
         if (v.startsWith(k, ignoreCase = true)) v else "$k : $v"
     } + runCatching { com.yanis.arc.control.SportBridge.note(context) }.getOrDefault(emptyList()) + styleNote() + runCatching { com.yanis.arc.data.HabitRoutines.dueNote(context) }.getOrDefault(emptyList())
 
