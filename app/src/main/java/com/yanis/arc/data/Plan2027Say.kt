@@ -72,7 +72,7 @@ object Plan2027Say {
 
     // ---- heure et durée
 
-    private val CLOCK = Regex("\\b(\\d{1,2})\\s*(?:heures?|h|:)\\s*(\\d{2})?(?!\\d)( et demie?| et quart| moins le quart| moins quart)?")
+    private val CLOCK = Regex("\\b(\\d{1,2})\\s*(?:heures?|h|:)(?:\\s*(\\d{2})(?!\\d))?(\\s*et demie?|\\s*et quart|\\s*moins le quart|\\s*moins quart)?")
     private fun clocks(t: String): List<Int> = CLOCK.findAll(t).mapNotNull { m ->
         val h = m.groupValues[1].toInt(); val min = m.groupValues[2].ifEmpty { "0" }.toInt()
         if (h > 23 || min > 59) return@mapNotNull null
@@ -87,7 +87,7 @@ object Plan2027Say {
     /** « 1 h 30 », « 45 min », « 90 », « une heure ». */
     fun length(text: String): Int? {
         val t = flat(text).replace("une heure", "1 h").replace("deux heures", "2 h").replace("une demi-heure", "30").replace("demi-heure", "30")
-        Regex("^(\\d{1,2})\\s*(?:h|heures?|:)\\s*(\\d{1,2})?( et demie?)?").find(t)?.let { m -> return (m.groupValues[1].toInt() * 60 + (m.groupValues[2].toIntOrNull() ?: 0) + if (m.groupValues[3].isEmpty()) 0 else 30).takeIf { it in 5..1_440 } }
+        Regex("^(\\d{1,2})\\s*(?:heures?|h|:)(?:\\s*(\\d{1,2}))?(\\s*et demie?)?").find(t)?.let { m -> return (m.groupValues[1].toInt() * 60 + (m.groupValues[2].toIntOrNull() ?: 0) + if (m.groupValues[3].isEmpty()) 0 else 30).takeIf { it in 5..1_440 } }
         return Regex("^(\\d{1,3})(\\.0)?\\s*(min|mn|$)").find(t)?.groupValues?.get(1)?.toInt()?.takeIf { it in 5..720 }
     }
 

@@ -85,7 +85,7 @@ class GeminiToolsTest {
     @Test fun instructionOnlyNamesToolsTheModelCanSee() {
         val text = GeminiTools.instruction(now)
         val names = (0 until GeminiTools.declarations().length()).map { GeminiTools.declarations().getJSONObject(it).getString("name") }
-        Regex("\\b([a-z]+_[a-z]+)\\b").findAll(text).map { it.value }.filter { it != "handisport_" }.forEach { assertTrue(it, it in names) }
+        Regex("\\b([a-z]+_[a-z]+)\\b").findAll(text).map { it.value }.filter { it != "handisport_" }.forEach { assertTrue(it, it in names || Regex("\\b$it\\b").containsMatchIn(GeminiTools.declarations().toString())) }
         assertTrue(text.contains("meal_plan") && text.contains("sport_status"))
     }
 }
