@@ -129,6 +129,7 @@ class AndroidGeminiToolHost(private val context: Context, private val bridge: To
         }
         GeminiTools.LIST_MEMORY -> listMemory()
         GeminiTools.PORTRAIT -> portrait.run(args)
+        GeminiTools.INITIATIVE -> initiative(args.optString("action").trim().lowercase())
         GeminiTools.FORGET_CHAT -> GeminiToolHost.Outcome(true, com.yanis.arc.data.ConversationLog.clear(context))
         GeminiTools.CALL_CONTACT -> launching("dial", JSONObject().put("target", args.optString("target")), "Composeur")
         GeminiTools.PREPARE_SMS -> launching("compose_sms",
@@ -430,6 +431,7 @@ GeminiTools.HANDISPORT_RECORD -> {
                 GeminiConfirmation.Status.CONFIRMED -> {
                     val failed = r.message.startsWith("ÉCHEC")
                     if (!failed) learnNow()
+                    if (!failed && flow == null) runCatching { com.yanis.arc.data.Initiatives.heard(context, true) }
                     if (flow != null) { flowAsk = null; if (failed) { sportSay = SportVoice.afterYes(r.message); wake() } }
                     else if (wasSport) { sportSay = SportVoice.afterYes(r.message) + (runCatching { SpeechStyle.avoid(context) }.getOrDefault("")); wake() }
                     lastOutcome = GeminiToolHost.Outcome(!failed, if (flow != null && !failed) "C'est lancé par le téléphone : ne dis rien de plus et n'appelle aucun outil, la suite t'arrive dans un message [SYSTÈME]."
@@ -440,6 +442,7 @@ GeminiTools.HANDISPORT_RECORD -> {
                 }
                 GeminiConfirmation.Status.CANCELLED -> {
                     com.yanis.arc.data.OneYanis.settled(context)
+                    if (flow == null) runCatching { com.yanis.arc.data.Initiatives.heard(context, false) }
                     if (flow != null) { flowAsk = null; sportSay = flow.no; wake() }
                     lastOutcome = GeminiToolHost.Outcome(true, if (flow != null) "Il a dit non. La suite t'arrive dans un message [SYSTÈME] : ne dis rien d'ici là." else if (sportAsk) "Il a dit non : rien n'est enregistré. Demande ce qu'il faut corriger, en une phrase." else "L'utilisateur a dit non : annulé, rien n'est parti.")
                     dropSportAsk()
@@ -1285,7 +1288,32 @@ GeminiTools.HANDISPORT_RECORD -> {
         val resting = workoutAt != 0L && android.os.SystemClock.elapsedRealtime() - workoutAt < 30 * 60_000L
         if (!calm || resting || talkTurns < 2 || now - talkAt < 60_000L || now - flowAt < 60_000L || flowAsk != null) return null
         if (java.time.LocalTime.now().hour !in 8..21 || com.yanis.arc.data.TaskQueue.tasks.value.any { it.state == com.yanis.arc.data.TaskQueue.State.RUNNING }) return null
-        return runCatching { com.yanis.arc.data.Portrait.next(context) }.getOrNull()
+        // Une initiative utile passe avant une question ; jamais les deux à la suite.
+        if (now - ideaAt < 10 * 60_000L) return null
+        if (now - lookedAt > 5 * 60_000L) {
+            lookedAt = now
+            runCatching { com.yanis.arc.data.Initiatives.next(context) }.getOrNull()?.let { ideaAt = now; return com.yanis.arc.data.Initiatives.cue(it) }
+        }
+        return runCatching { com.yanis.arc.data.Portrait.next(context) }.getOrNull()?.also { ideaAt = now }
+    }
+    @Volatile private var ideaAt = 0L
+    @Volatile private var lookedAt = 0L
+
+    private fun initiative(action: String): GeminiToolHost.Outcome {
+        val ideas = com.yanis.arc.data.Initiatives; val now = System.currentTimeMillis()
+        fun ok(m: String) = GeminiToolHost.Outcome(true, m)
+        return when (action) {
+            "list", "" -> { ideaAt = now; val l = ideas.look(context, true)
+                // La première est celle qu'il entend : sa réponse porte sur elle.
+                l.firstOrNull { it.key !in ideas.load(context).closed }?.let { i -> ideas.update(context) { it.copy(openKey = i.key, openAt = now) } }
+                ok(ideas.listText(ideas.load(context), l, now)) }
+            "yes" -> { ideas.update(context) { ideas.answer(it, true, now) }; ok("Son accord est noté. Rien n'est encore fait : prépare maintenant l'action avec l'outil indiqué.") }
+            "no" -> { ideas.update(context) { ideas.answer(it, false, now) }; ok("C'est noté, ce ne sera plus proposé. Un mot suffit, n'insiste pas.") }
+            "later" -> { ideas.update(context) { ideas.later(it, now) }; ok("Noté, le téléphone en reparlera demain au plus tôt. Un mot suffit.") }
+            "quiet" -> { ideas.update(context) { it.copy(quiet = true) }; ok("Plus aucune proposition. Il peut dire « reprends tes propositions ».") }
+            "resume" -> { ideas.update(context) { it.copy(quiet = false, paused = emptyMap(), noes = emptyMap()) }; ok("Les propositions reprennent, deux par jour au plus.") }
+            else -> GeminiToolHost.Outcome(false, "Action inconnue.")
+        }
     }
     override fun sportCue(calm: Boolean): String? = cueSport(calm) ?: portraitCue(calm)
 

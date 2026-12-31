@@ -1174,7 +1174,7 @@ private fun EdithHoloScreen(
         LaunchedEffect(Unit) {
             com.yanis.arc.data.Plan2027Store.load(ctx)
             // une mise à jour efface les alarmes : on réarme le check du jour
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { com.yanis.arc.briefing.Plan2027Reminder.schedule(ctx) } }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { com.yanis.arc.briefing.InitiativeAlarm.schedule(ctx) }; runCatching { com.yanis.arc.briefing.Plan2027Reminder.schedule(ctx) } }
         }
         if (!live && planView == null) Box(
             Modifier

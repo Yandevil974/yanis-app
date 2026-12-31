@@ -238,6 +238,9 @@
             android:name=".briefing.AgendaThursdayReceiver"
             android:exported="false" />
         <receiver
+            android:name=".briefing.InitiativeReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".briefing.SportReminderReceiver"
             android:exported="false" />
 
