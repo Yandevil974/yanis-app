@@ -24,6 +24,28 @@ class Plan2027Voice(
     /** Les étapes et conseils de l'objectif lié à Fitness viennent de Fitness ou de lui, jamais d'une invention. */
     private fun honest(g: Plan2027.Goal): Plan2027.Goal = if (!g.fit) g
         else said().let { w -> g.copy(steps = g.steps.filter { Plan2027.saidByHim(it.text, w) }, tips = g.tips.filter { Plan2027.saidByHim(it, w) }) }
+    /** [tick] : Mon 2027 peut cocher la séance. */
+    private class Session(val tick: Boolean, val text: String)
+
+    /** Il dit avoir fait sa séance : on regarde Fitness, et on l'y valide si ses mots le disent. */
+    private fun sessionDone(today: java.time.LocalDate): Session? {
+        val fresh = desk.sync()
+        val s = desk.load()
+        if (s.fit.isEmpty() && s.fitGoal.isEmpty()) return null
+        val rows = s.fit.filter { it.date == today.toString() }
+        val left = rows.filter { it.status == "planned" }
+        if (rows.any { it.done } && left.isEmpty()) return Session(true, "Fitness l'avait déjà validée : ne demande rien de plus sur le sport.")
+        if (!fresh) return Session(false, "Fitness n'a pas répondu : la séance n'est ni vérifiée ni cochée. Dis-le-lui.")
+        if (left.isEmpty()) return null
+        if (!com.yanis.arc.data.SportDay.saysDone(said())) return Session(false, "Fitness ne l'a pas validée et il n'a pas dit clairement l'avoir faite : rien n'est validé.")
+        val named = Plan2027.plain(said()).let { w -> left.filter { Plan2027.plain(it.name) in w } }
+        val row = named.singleOrNull() ?: left.singleOrNull()
+            ?: return Session(false, "Deux séances sont prévues aujourd'hui (${left.joinToString(", ") { it.name }}) : demande laquelle il a faite.")
+        val reply = desk.completeSession(row.name, row.date) ?: return null
+        val checked = desk.sync() && desk.load().fit.any { it.date == row.date && it.name == row.name && it.done }
+        return if (checked) Session(true, "Vérifié : « ${row.name} » est maintenant validée dans Fitness. Dis-le-lui.")
+            else Session(false, "La validation de « ${row.name} » n'est pas confirmée par Fitness : ${reply.text} Dis-le-lui tel quel, sans dire que c'est fait.")
+    }
     private val fitStep = "Cette étape vient du programme de Fitness : elle se change là-bas, avec sport_coach."
     private fun save(change: (Plan2027.State) -> Plan2027.State) = desk.update(change)
 
@@ -194,8 +216,8 @@ class Plan2027Voice(
         fun text(k: String) = args.optString(k).trim()
         fun number(k: String): Int? = text(k).toDoubleOrNull()?.toInt()?.takeIf { it in 0..1000 }
         return when (text("action")) {
-            "status" -> { desk.sync(); val p = desk.load()
-                yes(Plan2027.summary(p, today) + " " + Plan2027.actionsText(p) + " " + Plan2027.datedText(p, today) + " Jours précédents : " + Plan2027.history(p, today).ifEmpty { "aucun" } +
+            "status" -> { val fresh = desk.sync(); val p = desk.load()
+                yes((com.yanis.arc.data.SportDay.line(p, today, fresh)?.let { "$it " } ?: "") + Plan2027.summary(p, today) + " " + Plan2027.actionsText(p) + " " + Plan2027.datedText(p, today) + " Jours précédents : " + Plan2027.history(p, today).ifEmpty { "aucun" } +
                     ". Carnet : " + p.notes.joinToString(" ; ") { "${it.date} ${it.text}" }.ifEmpty { "vide" } + ". Idées à trier : " + p.ideas.joinToString(" ; ") { "${it.date} ${it.text}" }.ifEmpty { "aucune" } + ".") }
             "show" -> {
                 val wanted = text("view")
@@ -398,15 +420,17 @@ class Plan2027Voice(
                 }
             }
             "log" -> {
+                // La séance passe d'abord par Fitness : Mon 2027 ne la coche que comme Fitness la connaît.
+                val session = if (text("sport").isEmpty() || text("sport") == "non") null else sessionDone(today)
                 val water = number("water"); val move = number("move")
                 val mood = number("mood")?.takeIf { it in 1..5 }; val energy = number("energy")?.takeIf { it in 1..5 }
-                val sleep = text("sleep").take(12); val prep = text("prep"); val sport = text("sport"); val phone = text("phone")
+                val sleep = text("sleep").take(12); val prep = text("prep"); val sport = if (session?.tick == false) "" else text("sport"); val phone = text("phone")
                 var meals = 0
                 Plan2027.plain(text("meals")).let { m ->
                     listOf(listOf("matin", "petit"), listOf("midi", "dejeuner"), listOf("collation", "gouter"), listOf("soir", "diner"))
                         .forEachIndexed { i, names -> if (names.any { it in m }) meals = meals or (1 shl i) }
                 }
-                if (water == null && move == null && mood == null && energy == null && meals == 0 && sleep.isEmpty() && prep.isEmpty() && sport.isEmpty() && phone.isEmpty()) return no("Rien à noter.")
+                if (water == null && move == null && mood == null && energy == null && meals == 0 && sleep.isEmpty() && prep.isEmpty() && sport.isEmpty() && phone.isEmpty()) return session?.let { GeminiToolHost.Outcome(it.tick, it.text) } ?: no("Rien à noter.")
                 val replace = text("mode") == "replace"
                 val next = save { p -> Plan2027.edit(p, today) { l ->
                     l.copy(
@@ -421,7 +445,7 @@ class Plan2027Voice(
                     )
                 } }
                 val l = next.log(today)
-                yes("Noté. Aujourd'hui : ${l.water} verres, ${l.mealCount} repas sur 4, ${l.move} minutes d'activité, sommeil ${l.sleep.ifEmpty { "non dit" }}. Ne commente pas le sommeil.")
+                yes("Noté. Aujourd'hui : ${l.water} verres, ${l.mealCount} repas sur 4, ${l.move} minutes d'activité, sommeil ${l.sleep.ifEmpty { "non dit" }}. Ne commente pas le sommeil." + (session?.let { " " + it.text } ?: ""))
             }
             "note" -> {
                 val note = text("note")

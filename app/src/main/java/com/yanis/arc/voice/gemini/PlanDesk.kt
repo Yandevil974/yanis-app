@@ -19,7 +19,10 @@ interface PlanDesk {
     var view: String?
     fun load(): Plan2027.State
     fun update(change: (Plan2027.State) -> Plan2027.State): Plan2027.State
-    fun sync() {}
+    /** Vrai si Fitness vient de répondre. */
+    fun sync(): Boolean = false
+    /** Enregistre dans Fitness une séance déjà faite. null : Fitness n'est pas là. */
+    fun completeSession(name: String, date: String): SportCoach.Reply? = null
     fun schedule() {}
     fun later(minutes: Int) {}
     /** null : Fitness n'est pas là. */
@@ -36,7 +39,9 @@ class PhoneDesk(private val context: Context) : PlanDesk {
         set(v) { Plan2027Store.view.value = v }
     override fun load() = Plan2027Store.load(context)
     override fun update(change: (Plan2027.State) -> Plan2027.State) = Plan2027Store.update(context, change)
-    override fun sync() { runCatching { Plan2027Store.syncSport(context) } }
+    override fun sync(): Boolean = runCatching { Plan2027Store.syncSport(context, SportBridge.coach(context, 5_000L)) }.getOrDefault(false)
+    override fun completeSession(name: String, date: String): SportCoach.Reply? = if (!SportBridge.isInstalled(context)) null
+        else SportBridge.coachCommand(context, "complete", mapOf("name" to name, "date" to date))
     override fun schedule() = Plan2027Reminder.schedule(context)
     override fun later(minutes: Int) = Plan2027Reminder.later(context, minutes)
     override fun sendGoal(json: String): SportCoach.Reply? = if (!SportBridge.isInstalled(context)) null

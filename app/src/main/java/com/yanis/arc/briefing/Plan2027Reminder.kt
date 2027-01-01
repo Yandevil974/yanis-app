@@ -50,7 +50,7 @@ object Plan2027Reminder {
 
     fun run(ctx: Context, asked: Boolean) {
         val app = ctx.applicationContext
-        runCatching { Plan2027Store.syncSport(app) }
+        val fresh = runCatching { Plan2027Store.syncSport(app) }.getOrDefault(false)
         val s = Plan2027Store.load(app)
         val today = LocalDate.now()
         val monthly = com.yanis.arc.data.MonthPoint.due(today) && s.reminder.on && com.yanis.arc.control.SportBridge.isInstalled(app)
@@ -60,7 +60,8 @@ object Plan2027Reminder {
         if (calling || training) { later(app, 45); return }
         val sunday = today.dayOfWeek.value == 7
         val text = if (monthly) "Bilan de la semaine et point du mois sur ton objectif." else if (!s.started) "Bilan de la semaine : tes idées à trier."
-            else (if (sunday) "Bilan de la semaine Mon 2027. " else "") + Plan2027.checkText(s, today)
+            else (if (sunday) "Bilan de la semaine Mon 2027. " else "") + Plan2027.checkText(s, today) +
+                (if (fresh && s.fit.any { it.date == today.toString() && it.status == "completed" }) " Séance déjà validée dans Fitness." else "")
         MorningBriefing.postVoice(app, CHANNEL, "Mon 2027 (check du jour)", NOTIF, REQ_OPEN, "YANIS — Mon 2027", text,
             MorningBriefing.MARK_2027 + text, wake = false)
     }
