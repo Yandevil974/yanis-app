@@ -561,7 +561,13 @@ GeminiTools.HANDISPORT_RECORD -> {
     @Volatile private var rehearsal: JSONObject? = null
     @Volatile private var rehearsalUntil = 0L
     override fun sportSoon(): Boolean = sportLive || System.currentTimeMillis() - sportSoonAt < 60_000L
-    override fun sportAvoid(): String = runCatching { SpeechStyle.avoid(context) }.getOrDefault("")
+    override fun sportAvoid(): String = runCatching { SpeechStyle.avoid(context) + SpeechStyle.sessionAvoid(context) }.getOrDefault("")
+    override fun sportSpoke(said: String) { Thread { runCatching { SpeechStyle.spoke(context, said); SpeechStyle.sessionSaid(context, said) } }.start() }
+    override fun sportAbout(): String = runCatching {
+        (com.yanis.arc.data.Portrait.notes(com.yanis.arc.data.Portrait.load(context)).filterNot { "SUPPOSÉ" in it } + SpeechStyle.notes(context) +
+            com.yanis.arc.data.ConversationLog.recap(com.yanis.arc.data.ConversationLog.load(context), System.currentTimeMillis(), java.time.ZoneId.systemDefault(), 4, 0))
+            .filter { it.isNotBlank() }.joinToString(" ")
+    }.getOrDefault("")
 
     /** « Teste le chrono » : trois faux exercices annoncés par la vraie chaîne, et l'état du lien avec Fitness. */
     private fun rehearse(): GeminiToolHost.Outcome {

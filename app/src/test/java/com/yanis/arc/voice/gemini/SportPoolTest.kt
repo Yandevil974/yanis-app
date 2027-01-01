@@ -19,7 +19,7 @@ class SportPoolTest {
         val d = drill(*steps.toTypedArray()); val v = SportVoice(); val said = ArrayList<Pair<Long, String>>()
         val total = steps.sumOf { it.second }
         for (s in 0..total + 5) { val now = t0 + s * 1000L; v.update(0L, "", d, now); v.due(now)?.let { said += s.toLong() to it } }
-        assertEquals(1, said.count { "c'est terminé" in it.second }); assertTrue(said.last().second.contains("terminé") && said.last().first >= total)
+        assertEquals(1, said.count { ": terminé." in it.second }); assertTrue(said.last().second.contains("terminé") && said.last().first >= total)
         val guided = said.filter { "Séance guidée" in it.second }
         assertEquals(steps.size, guided.size)
         assertTrue(guided.filter { "20 sur" !in it.second && "EFFORT, 20" in it.second.substringBefore("Ensuite") }.isEmpty())
@@ -38,7 +38,7 @@ class SportPoolTest {
     @Test fun echauffement_inchange() {
         val d = drill("Vélo" to 60, "Bras" to 30).put("title", "Échauffement guidé"); val v = SportVoice()
         v.update(0L, "", d, t0); assertTrue(v.due(t0)!!.contains("deux phrases simples")); assertNull(v.due(t0 + 46_000))
-        v.update(0L, "", d, t0 + 60_100); assertTrue(v.due(t0 + 60_100)!!.contains("on passe au suivant : Bras"))
+        v.update(0L, "", d, t0 + 60_100); assertTrue(v.due(t0 + 60_100)!!.contains("exercice suivant : Bras"))
     }
     @Test fun proposeePuisEnregistree() {
         val f = SportFlow()

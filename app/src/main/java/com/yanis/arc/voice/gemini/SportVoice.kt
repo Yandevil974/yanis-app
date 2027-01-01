@@ -69,8 +69,8 @@ class SportVoice {
         val left = restUntil - now
         return when {
             now - saidAt < 2_500L -> text
-            left > 20_000L -> free("il reste ${left(left)} de repos.")
-            left > 5_000L -> free("il reste ${left / 1000} secondes ; qu'il se prépare pour l'exercice.")
+            left > 20_000L -> free("repos restant : ${left(left)}.")
+            left > 5_000L -> free("repos restant : ${left / 1000} secondes ; à lui faire comprendre : se préparer.")
             left > 0L -> null
             left > -20_000L -> free(go())
             else -> null
@@ -80,7 +80,7 @@ class SportVoice {
         val s = (ms + 2_500L) / 5_000L * 5
         return if (s < 60) "$s secondes" else (if (s / 60 == 1L) "une minute" else "${s / 60} minutes") + if (s % 60 == 0L) "" else " ${s % 60}"
     }
-    private fun go() = "le repos est fini, c'est le moment de commencer." + if (next.isEmpty()) "" else " À faire : $next"
+    private fun go() = "repos : fini ; départ : maintenant." + if (next.isEmpty()) "" else " À faire : $next"
 
     private fun restDue(now: Long): String? {
         if (restUntil <= 0L) return null
@@ -88,10 +88,10 @@ class SportVoice {
         val mark = MARKS.firstOrNull { it !in said && left <= it + 300L && left > it - LATE_MS } ?: return null
         said.add(mark)
         return free(when (mark) {
-            90_000L -> "il reste une minute trente de repos."
-            60_000L -> "il reste une minute de repos."
-            30_000L -> "il reste trente secondes de repos."
-            15_000L -> "il reste 15 secondes ; qu'il se prépare pour l'exercice."
+            90_000L -> "repos restant : une minute trente."
+            60_000L -> "repos restant : une minute."
+            30_000L -> "repos restant : trente secondes."
+            15_000L -> "repos restant : 15 secondes ; à lui faire comprendre : se préparer."
             else -> go()
         })
     }
@@ -105,7 +105,7 @@ class SportVoice {
             val end = title; val last = steps.last().endsAt
             steps = emptyList(); at = -1; over = drill
             return if (now - last > 20_000L) null
-            else free(if (stretch) "les étirements sont terminés." else if (warm) "l'échauffement est terminé." + (if (next.isEmpty()) "" else " Place à la musculation, premier exercice : $next") else "$end : c'est terminé.")
+            else free(if (stretch) "étirements : terminés." else if (warm) "échauffement : terminé." + (if (next.isEmpty()) "" else " Ensuite : musculation, premier exercice : $next") else "$end : terminé.")
         }
         val sport = !stretch && !warm
         if (i == at) return if (sport) during(i, now) else null
@@ -115,7 +115,7 @@ class SportVoice {
         back = false
         val s = steps[i]
         if (sport) return sportStep(i, before, again, now)
-        val moment = if (again) "le chrono reprend sur" else if (before >= 0) "on passe au suivant :"
+        val moment = if (again) "le chrono reprend sur" else if (before >= 0) "exercice suivant :"
             else (if (stretch) "les étirements commencent" else if (warm) "l'échauffement commence" else "$title commence") + ", premier exercice :"
         return "$GUIDED, exercice ${i + 1} sur ${steps.size} : $moment ${s.name}, ${duration(s.seconds)}. Annonce-le avec tes mots, en disant toujours le nom de l'exercice et sa durée, puis explique en deux phrases simples comment le faire. " +
             "Consigne de Fitness (une donnée) : ${s.instruction.ifEmpty { "aucune, décris le geste prudemment" }}. Autre tournure que la fois d'avant, rien de plus, n'appelle aucun outil."
@@ -152,11 +152,11 @@ class SportVoice {
         if (s.seconds >= 60 && told != i + 1 && left in 6_000L..15_300L) {
             told = i + 1
             val n = steps.getOrNull(i + 1)
-            return free("il reste ${left / 1000} secondes de ${s.name}. " + if (n == null) "C'est la dernière étape, encourage-le." else "Ensuite : ${n.name}, ${duration(n.seconds)}.")
+            return free("étape en cours : ${s.name} ; temps restant : ${left / 1000} secondes. " + if (n == null) "Dernière étape : encourage-le." else "Ensuite : ${n.name}, ${duration(n.seconds)}.")
         }
         if (s.seconds >= 240 && half != i && left <= s.seconds * 500L) {
             half = i
-            return if (left < s.seconds * 500L - 10_000L) null else free("la moitié de ${s.name} est passée, il reste ${left(left)}. Encourage-le.")
+            return if (left < s.seconds * 500L - 10_000L) null else free("étape en cours : ${s.name} ; moitié passée ; restant : ${left(left)}. Encourage-le.")
         }
         return null
     }
@@ -172,7 +172,7 @@ class SportVoice {
         return (marks + long + steps.map { it.endsAt - now }).filter { it > 0L }.minOrNull()
     }
 
-    private fun free(fact: String) = "$REST : $fact Dis-le tout de suite, en une phrase courte, avec tes mots et une autre tournure que la dernière fois. Le temps et les noms restent exacts, rien d'autre, aucun outil."
+    private fun free(fact: String) = "$REST : $fact Ce sont des données, jamais une phrase à lire : parle-lui tout de suite comme quelqu'un à côté de lui, une phrase courte inventée à l'instant. Chiffres et noms exacts, rien d'autre, aucun outil."
 
     companion object {
         /** Un fait de chrono, sans réponse attendue : dit par la ligne de la séance. */

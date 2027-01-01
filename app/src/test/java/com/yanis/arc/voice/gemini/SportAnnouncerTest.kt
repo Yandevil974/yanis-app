@@ -53,9 +53,9 @@ class SportAnnouncerTest {
             val at = w.sent.first { "Geste de $n" in it.second }.first
             assertTrue("$n à l'heure : ${at - t0 - i * 40_000L}", at - t0 - i * 40_000L in 0L..1_500L)
         }
-        assertEquals(1, said.count { "l'échauffement est terminé" in it })
-        assertTrue(said.toString(), said.any { "une minute de repos" in it } && said.any { "trente secondes" in it } && said.any { "15 secondes" in it })
-        assertTrue("le départ, même si Fitness efface le repos à la seconde zéro", said.any { "le repos est fini" in it })
+        assertEquals(1, said.count { "échauffement : terminé" in it })
+        assertTrue(said.toString(), said.any { "repos restant : une minute." in it } && said.any { "trente secondes" in it } && said.any { "15 secondes" in it })
+        assertTrue("le départ, même si Fitness efface le repos à la seconde zéro", said.any { "repos : fini" in it })
         assertEquals("tout a été entendu", said.size, w.played.size)
         assertEquals(1, w.dials)
     }
@@ -82,6 +82,16 @@ class SportAnnouncerTest {
         assertTrue(l.hold("r1".toByteArray())); assertTrue(l.hold("r2".toByteArray())); assertTrue(l.holdDone()); l.announce("B".toByteArray())
         assertEquals(listOf("A", "B"), w.played); l.end(); assertEquals(listOf("A", "B", "r1", "r2"), w.played); assertEquals(2, w.completes)
         l.begin(); l.hold("vieux".toByteArray()); assertTrue(l.holdCut()); l.end(); assertEquals(4, w.played.size); assertFalse(l.holdCut())
+    }
+
+    @Test fun laVoixDeSeanceLeConnait_etRetientCeQuElleDit() {
+        val about = "Portrait, ses goûts : aime les phrases directes"
+        assertTrue(SportAnnouncer.instruction("", about).contains("phrases directes"))
+        val w = World(); val heard = ArrayList<String>(); w.voice.spoke = { heard += it }
+        w.voice.keep(); w.run(w.now + 500L); w.answers = false; w.voice.say("x") {}
+        w.listener!!.onEvent(GeminiLiveProtocol.parse("""{"serverContent":{"outputTranscription":{"text":"Allez, c'est reparti."},"modelTurn":{"parts":[{"inlineData":{"mimeType":"audio/pcm;rate=24000","data":"QUI="}}]}}}"""))
+        w.listener!!.onEvent(GeminiLiveProtocol.parse("""{"serverContent":{"turnComplete":true}}""")); w.run(w.now + 100L)
+        assertEquals(listOf("Allez, c'est reparti."), heard)
     }
 
     @Test fun essaiDUneMinute() {

@@ -598,11 +598,11 @@ class GeminiLiveSession(
         dial = { listener ->
             val p = lastStart ?: error("aucune session")
             val line = GeminiLiveConnection(listener)
-            line.connectDirect(p.secret, p.model, p.voice, instruction = SportAnnouncer.instruction(tools?.sportAvoid().orEmpty()), outputTranscript = false)
+            line.connectDirect(p.secret, p.model, p.voice, instruction = SportAnnouncer.instruction(tools?.sportAvoid().orEmpty(), tools?.sportAbout().orEmpty()), outputTranscript = true)
             object : SportAnnouncer.Link { override fun say(text: String) = line.sendText(text); override fun stop() = line.stop() }
         },
         later = { ms, run -> main.postDelayed(run, ms) }, clock = { android.os.SystemClock.elapsedRealtime() }, lane = lane,
-        note = { what, ms -> VoiceJournal.note(VoiceJournal.Kind.SPORT, what, ms) })
+        note = { what, ms -> VoiceJournal.note(VoiceJournal.Kind.SPORT, what, ms) }).also { it.spoke = { said -> tools?.sportSpoke(said) } }
     /** Annonce de séance : dite avec le temps exact, protégée du bruit, et redite si elle n'a pas été entendue. */
     private fun announce(id: Long, text: String, again: Boolean = false) = deliverWhenQuiet(id, text, 0, again) {}
 

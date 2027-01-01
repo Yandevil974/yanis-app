@@ -103,7 +103,7 @@ class SportPresenceTest {
         assertNull(v.due(t + 10_000))
         assertTrue(v.due(t + 30_000)!!.contains("une minute trente"))
         assertNull(v.due(t + 31_000))
-        assertTrue(v.due(t + 60_000)!!.contains("une minute de repos"))
+        assertTrue(v.due(t + 60_000)!!.contains("repos restant : une minute."))
         assertTrue(v.due(t + 90_000)!!.contains("trente secondes"))
         assertTrue(v.due(t + 105_000)!!.let { "15 secondes" in it && "prépare" in it })
         assertTrue(v.due(t + 120_000)!!.contains("Leg curl, série 2"))
@@ -117,7 +117,7 @@ class SportPresenceTest {
         assertTrue(v.due(t + 1_000)!!.contains("Vélo"))
         assertNull(v.due(t + 2_000))
         v.update(0L, "", d, t + 30_000) // même déroulé relu : on continue
-        assertTrue(v.due(t + 61_000)!!.let { "on passe au suivant" in it && "Cercles" in it })
+        assertTrue(v.due(t + 61_000)!!.let { "exercice suivant" in it && "Cercles" in it })
         assertTrue(v.due(t + 91_000)!!.contains("terminé"))
         assertNull(v.due(t + 92_000))
         val stopped = SportVoice(); stopped.update(0L, "", d, t); stopped.due(t + 1_000); stopped.update(0L, "", null, t + 10_000)
