@@ -32,7 +32,9 @@ class SportVoice {
 
     /** Dernier état connu de la séance. */
     @Synchronized fun update(restUntil: Long, next: String, drillJson: JSONObject?, now: Long) {
-        if (restUntil != this.restUntil) { this.restUntil = restUntil; said.clear() }
+        // Fitness efface le repos à la seconde où il finit : le départ doit quand même être dit.
+        val ended = restUntil <= 0L && this.restUntil > 0L && now >= this.restUntil - 1_500L && now < this.restUntil + 12_000L
+        if (restUntil != this.restUntil && !ended) { this.restUntil = restUntil; said.clear() }
         this.next = next
         val a = drillJson?.optJSONArray("steps")
         val id = drillJson?.optString("id").orEmpty()
@@ -173,6 +175,15 @@ class SportVoice {
     private fun free(fact: String) = "$REST : $fact Dis-le tout de suite, en une phrase courte, avec tes mots et une autre tournure que la dernière fois. Le temps et les noms restent exacts, rien d'autre, aucun outil."
 
     companion object {
+        /** Un fait de chrono, sans réponse attendue : dit par la ligne de la séance. */
+        fun announces(text: String): Boolean = text.startsWith(REST) || text.startsWith(GUIDED)
+        /** Regarder Fitness : toujours si elle est installée. Le calme ne compte que pour parler, pas pour voir. */
+        fun looks(calm: Boolean, training: Boolean, fitness: Boolean): Boolean = calm || training || fitness
+
+        /** Trois exercices factices de quinze secondes : vérifie la voix du chrono en une minute, sans séance. */
+        fun rehearsal(now: Long): JSONObject = JSONObject().put("id", "essai-$now").put("title", "Échauffement").put("steps", org.json.JSONArray(listOf(
+            "Marche sur place" to "Montez les genoux doucement, bras souples.", "Cercles d'épaules" to "Grands cercles lents vers l'arrière.", "Rotations du buste" to "Pieds fixes, tournez lentement de chaque côté.").mapIndexed { i, (n, t) ->
+            JSONObject().put("name", n).put("instruction", t).put("seconds", 15).put("endsAt", now + 15_000L * (i + 1)) }))
         private val MARKS = longArrayOf(90_000L, 60_000L, 30_000L, 15_000L, 0L).toList()
         private val REST_NAME = Regex("repos|r[ée]cup|en place|transition|souffl", RegexOption.IGNORE_CASE)
         private const val REST = "[SYSTÈME] Chrono de séance"

@@ -345,9 +345,14 @@ class GeminiLiveSession(
         // Fin du tour, ou autre étape : la suite a droit à sa réponse.
         if (event.turnComplete || event.interrupted || event.toolCalls.isNotEmpty()) muted = false
         val sound = audio?.takeIf { soundReady } ?: return hush to 0L
+        if (event.audio.isNotEmpty() && !hush) mainTalking = true
+        if (event.turnComplete || event.interrupted || event.generationComplete) mainTalking = false
+        // Une annonce de séance est en cours : la conversation ne la coupe pas, sa réponse suit.
+        if (event.interrupted && lane.holdCut()) return hush to 0L
         val queued = if (event.interrupted) sound.queuedMilliseconds() else 0L
         if (event.interrupted) sound.interruptPlayback()
         else if (!hush) for (chunk in event.audio) {
+            if (lane.hold(chunk)) continue
             val problem = when (sound.enqueue(chunk)) {
                 GeminiLiveAudio.EnqueueResult.OK -> null
                 GeminiLiveAudio.EnqueueResult.INVALID_AUDIO -> "Audio Gemini non reconnu ou trop volumineux."
@@ -357,7 +362,7 @@ class GeminiLiveSession(
             post(id) { fail(problem) }
             break
         }
-        if (event.generationComplete || event.turnComplete || event.toolCalls.isNotEmpty()) sound.answerComplete()
+        if (event.generationComplete || event.turnComplete || event.toolCalls.isNotEmpty()) { if (!lane.holdDone()) sound.answerComplete() }
         return hush to queued
     }
 
@@ -569,13 +574,16 @@ class GeminiLiveSession(
             if (now - userAt > 1_500L && !stall.toolRunning && (audio?.queuedMilliseconds() ?: 0L) <= 0L) delivery.lost(now)?.let { VoiceJournal.note(VoiceJournal.Kind.NUDGE, "annonce redite"); announce(id, it, true) }
             // Jamais par-dessus lui, une réponse, un outil ou une question en attente.
             val calm = state == State.LISTENING && (audio?.queuedMilliseconds() ?: 0L) <= 0L && !stall.toolRunning && now - userAt > 3_000L && said.isBlank() && !host.waitingForYes()
-            if (!calm && !host.training()) { sportTick(id); return@postDelayed }
+            // Fitness est toujours regardée, même dans le bruit : attendre le calme l'empêchait de voir la séance commencer.
+            if (!SportVoice.looks(calm, host.training(), host.sportWatch())) { sportTick(id); return@postDelayed }
             val pool = sportPool ?: java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "yanis-seance").apply { isDaemon = true } }.also { sportPool = it }
             pool.execute {
                 val cue = runCatching { host.sportCue(calm) }.getOrNull()
                 main.post {
                     if (generation != id) return@post
-                    if (cue != null) announce(id, cue)
+                    if (host.sportSoon()) announcer.keep() else if (!host.training()) announcer.close()
+                    // Chrono découvert à l'instant : annoncé tout de suite, sans attendre le passage suivant.
+                    (host.sportMark() ?: cue)?.let { announce(id, it) }
                     sportTick(id)
                 }
             }
@@ -583,18 +591,32 @@ class GeminiLiveSession(
     }
 
     private val delivery = SportDelivery()
+    /** Une réponse de la conversation est en train d'arriver. */
+    @Volatile private var mainTalking = false
+    private val lane = VoiceLane({ chunk -> audio?.takeIf { soundReady }?.enqueue(chunk) }, { audio?.answerComplete() })
+    private val announcer = SportAnnouncer(
+        dial = { listener ->
+            val p = lastStart ?: error("aucune session")
+            val line = GeminiLiveConnection(listener)
+            line.connectDirect(p.secret, p.model, p.voice, instruction = SportAnnouncer.instruction(tools?.sportAvoid().orEmpty()), outputTranscript = false)
+            object : SportAnnouncer.Link { override fun say(text: String) = line.sendText(text); override fun stop() = line.stop() }
+        },
+        later = { ms, run -> main.postDelayed(run, ms) }, clock = { android.os.SystemClock.elapsedRealtime() }, lane = lane,
+        note = { what, ms -> VoiceJournal.note(VoiceJournal.Kind.SPORT, what, ms) })
     /** Annonce de séance : dite avec le temps exact, protégée du bruit, et redite si elle n'a pas été entendue. */
     private fun announce(id: Long, text: String, again: Boolean = false) = deliverWhenQuiet(id, text, 0, again) {}
 
-    private fun deliverWhenQuiet(id: Long, text: String, attempt: Int, again: Boolean? = null, done: (Boolean) -> Unit) {
+    private fun deliverWhenQuiet(id: Long, text: String, attempt: Int, again: Boolean? = null, direct: Boolean = false, done: (Boolean) -> Unit) {
         if (generation != id || state != State.LISTENING) { done(false); return }
         idle.active(android.os.SystemClock.elapsedRealtime())
-        if (attempt < 40 && ((audio?.queuedMilliseconds() ?: 0L) > 0L || stall.toolRunning || tools?.clockSpeaking() == true)) {
-            main.postDelayed({ deliverWhenQuiet(id, text, attempt + 1, again, done) }, 300L); return
+        if (attempt < 40 && ((audio?.queuedMilliseconds() ?: 0L) > 0L || stall.toolRunning && !SportVoice.announces(text) || tools?.clockSpeaking() == true || mainTalking || announcer.busy)) {
+            main.postDelayed({ deliverWhenQuiet(id, text, attempt + 1, again, direct, done) }, 300L); return
         }
         if (again != null) {
             val fresh = tools?.sportFresh(text) ?: run { done(false); return }
             val now = android.os.SystemClock.elapsedRealtime()
+            // La ligne de la séance d'abord : elle n'a pas de micro, rien ne la coupe. Sert aussi de secours à toute annonce perdue.
+            if (!direct && (again || SportVoice.announces(fresh)) && announcer.say(fresh) { if (generation == id) { VoiceJournal.note(VoiceJournal.Kind.NUDGE, "annonce reprise par la conversation"); deliverWhenQuiet(id, fresh, 0, false, true, {}) } }) { done(true); return }
             if (again) stall.letGo()
             audio?.announcing()
             delivery.sent(fresh, now, again)
@@ -641,6 +663,7 @@ class GeminiLiveSession(
         toolThread = null
         connectionTimeout?.let { main.removeCallbacks(it) }
         connectionTimeout = null
+        announcer.close(); mainTalking = false
         soundReady = false
         audio?.stop()
         audio = null

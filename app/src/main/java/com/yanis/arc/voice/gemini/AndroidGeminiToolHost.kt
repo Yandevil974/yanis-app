@@ -556,6 +556,31 @@ GeminiTools.HANDISPORT_RECORD -> {
         return "[SYSTÈME] Séance : sa série attend toujours. Redemande son accord en trois ou quatre mots, autrement que la première fois, sans relire la série."
     }
     @Volatile private var planSyncAt = 0L
+    @Volatile private var sportSoonAt = 0L
+    @Volatile private var seenDrill = ""
+    @Volatile private var rehearsal: JSONObject? = null
+    @Volatile private var rehearsalUntil = 0L
+    override fun sportSoon(): Boolean = sportLive || System.currentTimeMillis() - sportSoonAt < 60_000L
+    override fun sportAvoid(): String = runCatching { SpeechStyle.avoid(context) }.getOrDefault("")
+
+    /** « Teste le chrono » : trois faux exercices annoncés par la vraie chaîne, et l'état du lien avec Fitness. */
+    private fun rehearse(): GeminiToolHost.Outcome {
+        val b = com.yanis.arc.control.SportBridge
+        val report = b.coach(context, 2_000L)
+        if (report?.optJSONObject("drill") != null) return GeminiToolHost.Outcome(false, "Un vrai chrono tourne déjà dans Fitness : pas de test maintenant.")
+        val state = when {
+            !b.isInstalled(context) -> "Fitness n'est pas installée sur ce téléphone."
+            report == null -> "Fitness ne répond pas : il faut l'ouvrir une fois."
+            report.optString("date") != b.todayKey() -> "Le lien avec Fitness marche, mais ses données datent d'un autre jour : il faut l'ouvrir une fois."
+            !report.has("openedAt") -> "La version de Fitness est trop ancienne pour ses chronos à la voix : il faut installer la 1.49."
+            else -> "Le lien avec Fitness marche."
+        }
+        if (!b.isInstalled(context)) return GeminiToolHost.Outcome(false, state)
+        val now = System.currentTimeMillis()
+        rehearsal = SportVoice.rehearsal(now + 7_000L); rehearsalUntil = now + 75_000L; sportSoonAt = now
+        return GeminiToolHost.Outcome(true, "$state Le test commence dans quelques secondes : trois petits exercices de quinze secondes, annoncés par la voix de la séance, puis la fin. Dis-lui seulement l'état du lien et qu'il écoute, en une phrase. Ensuite tais-toi pendant une minute.")
+    }
+
     private fun cueSport(calm: Boolean): String? {
         val bridge = com.yanis.arc.control.SportBridge
         if (!bridge.isInstalled(context)) return null
@@ -563,14 +588,18 @@ GeminiTools.HANDISPORT_RECORD -> {
         if (System.currentTimeMillis() - presenceAt > 15_000L) { presenceAt = System.currentTimeMillis(); bridge.presence(context) }
         val report = bridge.coach(context, 1_500L)?.takeIf { it.optString("date") == bridge.todayKey() }
         // Fitness n'a pas répondu à temps : on garde ce qu'on sait, les annonces continuent.
-        if (report == null && sportSpeech.running) return null
+        if (report == null && (sportSpeech.running || restUntil + 12_000L > System.currentTimeMillis())) return null
         // Mon 2027 suit Fitness pendant toute la conversation.
         if (report != null && System.currentTimeMillis() - planSyncAt > 60_000L) { planSyncAt = System.currentTimeMillis(); runCatching { com.yanis.arc.data.Plan2027Store.syncSport(context, report) } }
         val live = SportPresence.live(report)
-        val drill = report?.optJSONObject("drill")
-        yanisVoice = report?.optBoolean("yanisVoice") == true
+        val real = report?.optJSONObject("drill")
+        val drill = real ?: rehearsal?.takeIf { System.currentTimeMillis() < rehearsalUntil }
+        yanisVoice = report?.optBoolean("yanisVoice") == true || real == null && drill != null
+        // Prête avant le premier chrono : Fitness vient d'être ouverte, ou la séance tourne.
+        sportSoonAt = if (drill != null || SportPresence.live(report) != null || System.currentTimeMillis() - (report?.optLong("openedAt") ?: 0L) < 10 * 60_000L) System.currentTimeMillis() else sportSoonAt
+        if (real != null && real.optString("id") != seenDrill) { seenDrill = real.optString("id"); com.yanis.arc.data.VoiceJournal.note(com.yanis.arc.data.VoiceJournal.Kind.SPORT, "chrono vu dans Fitness, ${real.optJSONArray("steps")?.length() ?: 0} étapes") }
         restUntil = live?.takeIf { it.clock && !it.finished }?.restUntil ?: 0L
-        if (report != null) sportSpeech.update(restUntil, live?.let { if (it.finished) "" else "${it.exercise}, série ${it.set} sur ${it.sets}." }.orEmpty(), drill, System.currentTimeMillis())
+        if (report != null || drill != null) sportSpeech.update(restUntil, live?.let { if (it.finished) "" else "${it.exercise}, série ${it.set} sur ${it.sets}." }.orEmpty(), drill, System.currentTimeMillis())
         sportLive = live != null || drill != null || sportSpeech.running
         if (live == null) {
             if (!calm || sportLive || System.currentTimeMillis() - flowAt < 15_000L) return null
@@ -1457,6 +1486,7 @@ GeminiTools.HANDISPORT_RECORD -> {
         }
         fun later(op: String, values: Map<String, String>): String = bridgeSport.coachCommand(context, op, values).let { if (it.ok) it.text else "ÉCHEC : ${it.text}" }
         return when (val action = args.optString("action").trim().lowercase()) {
+            "rehearse" -> rehearse()
             "read" -> coach.spoken(bridgeSport.coach(context), args.optString("what").take(80), bridgeSport.todayKey()).let { GeminiToolHost.Outcome(it.ok, it.text) }
             "set" -> {
                 val reps = args.optInt("reps", 0)
