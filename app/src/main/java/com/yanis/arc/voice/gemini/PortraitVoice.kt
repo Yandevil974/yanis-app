@@ -17,7 +17,7 @@ class PortraitVoice(private val context: Context, private val heard: () -> Strin
             "add" -> when {
                 text.isEmpty() -> no("Rien à noter.")
                 Portrait.offLimits(text) -> no("Ce sujet n'entre pas dans le portrait. N'en parle pas ; s'il a demandé exprès de le retenir, utilise remember.")
-                Portrait.grounded(text, heard()) -> Portrait.update(context) { Portrait.add(it, Portrait.Trait(kind, text, today)) to ok("Noté dans le portrait. N'en dis rien, réponds simplement à sa phrase.") }
+                Portrait.grounded(text, heard()) -> Portrait.update(context) { Portrait.answered(Portrait.add(it, Portrait.Trait(kind, text, today)), System.currentTimeMillis()) to ok("Noté dans le portrait. N'en dis rien, réponds simplement à sa phrase.") }
                 else -> guess(kind, text)
             }
             "suppose" -> if (text.isEmpty()) no("Rien à supposer.") else guess(kind, text)
@@ -31,7 +31,7 @@ class PortraitVoice(private val context: Context, private val heard: () -> Strin
                 else Portrait.update(context) { s -> val (n, gone) = Portrait.forget(s, which); Portrait.add(n, Portrait.Trait(gone.firstOrNull()?.let { g -> s.traits.firstOrNull { it.text == g }?.kind } ?: kind, text, today)) to gone }
                     .let { ok("Corrigé : $text." + if (it.isEmpty()) " L'ancienne version n'a pas été trouvée, relis le portrait." else " Remplacé : ${it.joinToString(" ; ")}.") }
             "quiet" -> Portrait.update(context) { it.copy(quiet = true) to ok("Plus de questions pour le connaître. Il peut dire « reprends tes questions ».") }
-            "curious" -> Portrait.update(context) { it.copy(quiet = false) to ok("Les questions reprennent, une par jour au plus.") }
+            "curious" -> Portrait.update(context) { it.copy(quiet = false) to ok("Les questions reprennent, deux par jour au plus.") }
             else -> no("Action inconnue.")
         }
     }

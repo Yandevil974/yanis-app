@@ -46,8 +46,18 @@ class PortraitTest {
         assertNotEquals(q.say, q2.say)
         assertNull(Portrait.question(State(quiet = true), t))
         var s = State(); var n = 0
-        while (n < 50) { s = Portrait.question(s, t + n * 24 * 3_600_000L)?.state ?: break; n++ }
-        assertEquals(Portrait.THEMES.size, n) // puis il se tait
+        while (n < 200) { s = Portrait.question(s, t + n * 24 * 3_600_000L)?.state ?: break; n++ }
+        assertEquals(Portrait.THEMES.size * 3, n) // trois essais par sujet, puis il se tait
+    }
+
+    @Test fun anAnsweredThemeIsNotAskedAgain() {
+        val t = 1_800_000_000_000L
+        val q = Portrait.question(State(), t)!!
+        var s = Portrait.answered(q.state, t + 60_000L)
+        assertEquals(q.state, Portrait.answered(q.state, t + 3_600_000L))
+        var n = 0
+        while (n < 200) { s = Portrait.question(s, t + (n + 1) * 24 * 3_600_000L)?.state ?: break; n++ }
+        assertEquals((Portrait.THEMES.size - 1) * 3, n)
     }
 
     @Test fun forgettingAndCorrecting() {

@@ -562,7 +562,7 @@ GeminiTools.HANDISPORT_RECORD -> {
     @Volatile private var rehearsalUntil = 0L
     override fun sportSoon(): Boolean = sportLive || System.currentTimeMillis() - sportSoonAt < 60_000L
     override fun sportAvoid(): String = runCatching { SpeechStyle.avoid(context) + SpeechStyle.sessionAvoid(context) }.getOrDefault("")
-    override fun sportSpoke(said: String) { Thread { runCatching { SpeechStyle.spoke(context, said); SpeechStyle.sessionSaid(context, said) } }.start() }
+    override fun sportSpoke(said: String) { Thread { runCatching { SpeechStyle.spoke(context, said); SpeechStyle.sessionSaid(context, said); com.yanis.arc.data.ConversationLog.sessionSaid(context, said) } }.start() }
     override fun sportAbout(): String = runCatching {
         (com.yanis.arc.data.Portrait.notes(com.yanis.arc.data.Portrait.load(context)).filterNot { "SUPPOSÉ" in it } + SpeechStyle.notes(context) +
             com.yanis.arc.data.ConversationLog.recap(com.yanis.arc.data.ConversationLog.load(context), System.currentTimeMillis(), java.time.ZoneId.systemDefault(), 4, 0))
@@ -1316,7 +1316,7 @@ GeminiTools.HANDISPORT_RECORD -> {
     private val portrait by lazy { PortraitVoice(context, { synchronized(saidNow) { (saidBefore.takeLast(2) + saidNow.toString()).joinToString(" ") } },
         { memory.all().map { (k, v) -> if (v.startsWith(k, ignoreCase = true)) v else "$k : $v" } }) }
 
-    /** Une question par jour au plus, dans un vrai moment calme : jamais en séance, ni au début d'une conversation. */
+    /** Deux questions par jour au plus, dans un moment calme, jamais en séance. */
     @Volatile private var talkAt = 0L
     @Volatile private var talkTurns = 0
     @Volatile private var watchedAt = 0L
@@ -1325,7 +1325,8 @@ GeminiTools.HANDISPORT_RECORD -> {
         if (talkAt == 0L || sportLive || executing.get() > 0) return null
         if (now - watchedAt > 30 * 60_000L) { watchedAt = now; runCatching { com.yanis.arc.data.Portrait.observe(context) } }
         val resting = workoutAt != 0L && android.os.SystemClock.elapsedRealtime() - workoutAt < 30 * 60_000L
-        if (!calm || resting || talkTurns < 2 || now - talkAt < 60_000L || now - flowAt < 60_000L || flowAsk != null) return null
+        // Il raccroche après une minute de silence : une initiative vient dès sa première phrase, une question dès la deuxième.
+        if (!calm || resting || talkTurns < 1 || now - talkAt < 15_000L || now - flowAt < 60_000L || flowAsk != null) return null
         if (java.time.LocalTime.now().hour !in 8..21 || com.yanis.arc.data.TaskQueue.tasks.value.any { it.state == com.yanis.arc.data.TaskQueue.State.RUNNING }) return null
         // Une initiative utile passe avant une question ; jamais les deux à la suite.
         if (now - ideaAt < 10 * 60_000L) return null
@@ -1333,6 +1334,7 @@ GeminiTools.HANDISPORT_RECORD -> {
             lookedAt = now
             runCatching { com.yanis.arc.data.Initiatives.next(context) }.getOrNull()?.let { ideaAt = now; return com.yanis.arc.data.Initiatives.cue(it) }
         }
+        if (talkTurns < 2) return null
         return runCatching { com.yanis.arc.data.Portrait.next(context) }.getOrNull()?.also { ideaAt = now }
     }
     @Volatile private var ideaAt = 0L
@@ -1410,6 +1412,7 @@ GeminiTools.HANDISPORT_RECORD -> {
     }.getOrDefault(emptyList())
 
     override fun recentTalk(): String = listOf(runCatching { com.yanis.arc.data.ConversationLog.recap(context) }.getOrDefault(""),
+        runCatching { com.yanis.arc.data.ConversationLog.session(context) }.getOrDefault(""),
         runCatching { com.yanis.arc.data.OneYanis.section(context, startPlace()) }.getOrDefault("")).filter { it.isNotBlank() }.joinToString(" ")
 
     // Le vocabulaire d'abord : il ne doit jamais être coupé quand la mémoire est longue.

@@ -56,6 +56,16 @@ class InitiativesTest {
         assertTrue("sans sous-objectif : on ne détaille pas à sa place", find(facts(s = Plan2027.State(goals = listOf(Plan2027.Goal("X"))))).isEmpty())
     }
 
+    @Test fun lifeOutsideSport() {
+        val r = listOf(rdv("2027-01-14", 7 * 60, "Réunion"), rdv("2027-01-15", 12 * 60, "Anniversaire Marie"))
+        assertEquals(listOf(Kind.BIRTHDAY), find(facts(rdv = r)).map { it.kind })
+        val evening = find(facts(rdv = r), now = 18 * 60)
+        assertEquals(listOf(Kind.BIRTHDAY, Kind.EARLY), evening.map { it.kind })
+        assertTrue(Initiatives.urgent(evening[1], today))
+        val busy = find(facts(rdv = (9..12).map { rdv("2027-01-14", it * 60, "Rendez-vous $it", 30) }))
+        assertEquals(Kind.BUSY, busy.single().kind)
+    }
+
     @Test fun twoADaySpacedAndNeverAfterANo() {
         val l = listOf("clash-a", "miss-b", "goal-c").zip(listOf(Kind.CLASH, Kind.MISSED, Kind.GOAL)).map { (k, kind) -> Initiatives.Idea(k, kind, "s", "o", "h", today) }
         val a = Initiatives.pick(State(), l, t0, today)!!; assertEquals("clash-a", a.key)

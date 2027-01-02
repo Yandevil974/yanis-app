@@ -22,13 +22,18 @@ object Portrait {
         val refused: Set<String> = emptySet(), val themes: Map<String, Int> = emptyMap(),
         val askedAt: Long = 0L, val quiet: Boolean = false,
         /** Séances déjà vues, date → état ; et jours d'où une séance a été déplacée. */
-        val seen: Map<String, String> = emptyMap(), val moved: List<String> = emptyList()
+        val seen: Map<String, String> = emptyMap(), val moved: List<String> = emptyList(),
+        /** Sujet de la dernière question, tant qu'elle peut encore recevoir sa réponse. */
+        val open: String = ""
     )
 
-    private const val MAX_TRAITS = 60
+    private const val MAX_TRAITS = 120
     private const val MAX_GUESSES = 12
-    const val PAUSE_MS = 20 * 3_600_000L
+    const val PAUSE_MS = 8 * 3_600_000L
     private const val TRIES = 2
+    private const val THEME_TRIES = 3
+    private const val ANSWERED = 9
+    private const val ANSWER_MS = 10 * 60_000L
 
     fun kind(s: String): Kind = when (Plan2027.plain(s).trim()) {
         "habit", "habitude", "habitudes" -> Kind.HABIT
@@ -65,6 +70,9 @@ object Portrait {
         return s.copy(traits = (s.traits.filterNot { same(it.text, text) } + t.copy(text = text)).takeLast(MAX_TRAITS),
             guesses = s.guesses.filterNot { same(it.text, text) })
     }
+
+    /** Noté juste après une question : ce sujet a sa réponse, il ne sera plus redemandé. */
+    fun answered(s: State, now: Long): State = if (s.open.isEmpty() || now - s.askedAt > ANSWER_MS) s else s.copy(themes = s.themes + (s.open to ANSWERED), open = "")
 
     fun suppose(s: State, g: Guess): State {
         val text = clean(g.text)
@@ -146,7 +154,7 @@ object Portrait {
 
     // ---- une question de temps en temps
 
-    /** Sujets à découvrir, un par jour au plus. Le sens seulement : les mots sont ceux de la voix. */
+    /** Sujets à découvrir, deux par jour au plus. Le sens seulement : les mots sont ceux de la voix. */
     val THEMES = linkedMapOf(
         "moment" to "à quel moment de la journée il préfère qu'on lui propose des choses, et quand il faut le laisser tranquille",
         "important" to "ce qui compte le plus pour lui en ce moment, en dehors du sport",
@@ -155,7 +163,21 @@ object Portrait {
         "proches" to "qui sont les personnes à ne jamais faire attendre",
         "corvee" to "ce qu'il a tendance à remettre à plus tard et sur quoi il aimerait être poussé",
         "plaisir" to "ce qu'il aime faire quand il a une heure devant lui",
-        "decision" to "comment il décide : vite, ou en ayant tout comparé"
+        "decision" to "comment il décide : vite, ou en ayant tout comparé",
+        "travail" to "ce qu'il aime et ce qui lui pèse dans son travail",
+        "projets" to "le projet personnel qui lui tient le plus à cœur en ce moment, et pourquoi",
+        "voyages" to "ses voyages : où il aime aller et ce qui lui complique la vie quand il part",
+        "famille" to "qui compte dans sa famille et les dates qu'il ne veut pas oublier",
+        "amis" to "avec qui il aime passer du temps, et ce qu'ils font",
+        "musique" to "ce qu'il écoute, et selon quels moments",
+        "table" to "ce qu'il aime manger et ce qu'il ne veut pas voir dans son assiette",
+        "ecrans" to "les films, séries ou jeux qui lui plaisent",
+        "apprendre" to "ce qu'il aimerait apprendre un jour",
+        "weekend" to "à quoi ressemble un week-end réussi pour lui",
+        "matins" to "comment il aime démarrer sa journée",
+        "agacement" to "ce qui l'agace le plus au quotidien",
+        "fierte" to "ce dont il est le plus fier récemment",
+        "organisation" to "comment il s'organise : de tête, sur papier ou avec des rappels"
     )
 
     data class Question(val state: State, val say: String)
@@ -167,8 +189,9 @@ object Portrait {
             return Question(s.copy(askedAt = now, guesses = s.guesses.map { if (it == g) it.copy(asked = it.asked + 1) else it }),
                 head + "Tu as remarqué : ${g.text} (${g.proof}). Dis-lui ce que tu as remarqué et demande si c'est bien ça, de façon qu'un oui veuille dire que tu as raison. Il confirme = portrait confirm, il dément = portrait refuse, avec which = ${g.key} ; il nuance = portrait refuse puis add avec ses mots.")
         }
-        val (id, about) = THEMES.entries.firstOrNull { (s.themes[it.key] ?: 0) < 1 } ?: return null
-        return Question(s.copy(askedAt = now, themes = s.themes + (id to 1)), head + "Tu aimerais savoir $about. S'il répond = portrait add, avec ses mots.")
+        // Les sujets jamais abordés d'abord ; un sujet resté sans réponse revient après tous les autres, trois fois au plus.
+        val (id, about) = THEMES.entries.filter { (s.themes[it.key] ?: 0) < THEME_TRIES }.minByOrNull { s.themes[it.key] ?: 0 } ?: return null
+        return Question(s.copy(askedAt = now, themes = s.themes + (id to (s.themes[id] ?: 0) + 1), open = id), head + "Tu aimerais savoir $about. S'il répond = portrait add, avec ses mots.")
     }
 
     // ---- textes
@@ -179,7 +202,7 @@ object Portrait {
     /** Pour la consigne : par morceaux courts, les suppositions à part. */
     fun notes(s: State): List<String> {
         val out = ArrayList<String>()
-        Kind.values().forEach { k -> s.traits.filter { it.kind == k }.takeLast(14).takeIf { it.isNotEmpty() }?.let { l -> out += "Portrait, ${k.word.lowercase()} : " + l.joinToString(" ; ") { it.text }.take(1_200) } }
+        Kind.values().forEach { k -> s.traits.filter { it.kind == k }.takeLast(24).takeIf { it.isNotEmpty() }?.let { l -> out += "Portrait, ${k.word.lowercase()} : " + l.joinToString(" ; ") { it.text }.take(1_800) } }
         s.guesses.takeLast(5).takeIf { it.isNotEmpty() }?.let { g -> out += "Portrait, seulement SUPPOSÉ, à ne jamais affirmer : " + g.joinToString(" ; ") { "${it.text} (which = ${it.key})" } }
         return out
     }
@@ -199,7 +222,7 @@ object Portrait {
         .put("traits", JSONArray(s.traits.map { JSONObject().put("k", it.kind.name).put("t", it.text).put("d", it.date).put("y", it.key) }))
         .put("guesses", JSONArray(s.guesses.map { JSONObject().put("y", it.key).put("k", it.kind.name).put("t", it.text).put("p", it.proof).put("n", it.asked) }))
         .put("refused", JSONArray(s.refused.toList())).put("themes", JSONObject().also { j -> s.themes.forEach { (k, v) -> j.put(k, v) } })
-        .put("askedAt", s.askedAt).put("quiet", s.quiet).put("moved", JSONArray(s.moved))
+        .put("askedAt", s.askedAt).put("open", s.open).put("quiet", s.quiet).put("moved", JSONArray(s.moved))
         .put("seen", JSONObject().also { j -> s.seen.forEach { (k, v) -> j.put(k, v) } }).toString()
 
     private fun rows(a: JSONArray?) = (0 until (a?.length() ?: 0)).mapNotNull { a?.optJSONObject(it) }
@@ -212,7 +235,7 @@ object Portrait {
         State(rows(o.optJSONArray("traits")).map { Trait(kindOf(it.optString("k")), it.optString("t"), it.optString("d"), it.optString("y")) },
             rows(o.optJSONArray("guesses")).map { Guess(it.optString("y"), kindOf(it.optString("k")), it.optString("t"), it.optString("p"), it.optInt("n")) },
             words(o.optJSONArray("refused")).toSet(), themes.keys().asSequence().associateWith { themes.optInt(it) },
-            o.optLong("askedAt"), o.optBoolean("quiet"), seen.keys().asSequence().associateWith { seen.optString(it) }, words(o.optJSONArray("moved")))
+            o.optLong("askedAt"), o.optBoolean("quiet"), seen.keys().asSequence().associateWith { seen.optString(it) }, words(o.optJSONArray("moved")), o.optString("open"))
     }.getOrDefault(State())
 
     // ---- téléphone

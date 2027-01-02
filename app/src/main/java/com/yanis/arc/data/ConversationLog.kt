@@ -70,7 +70,20 @@ object ConversationLog {
         (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { Turn(it.optLong("t"), it.optString("u"), it.optString("a"), it.optBoolean("g", true), it.optString("p")) }
     }.getOrDefault(emptyList())
 
+    /** Ce que la voix de séance a dit : à part, pour ne pas chasser les vrais échanges du fil. */
+    fun sessionSection(list: List<Turn>, now: Long): String = list.filter { now - it.at < 12 * 3_600_000L && it.reply.isNotEmpty() }.takeLast(6)
+        .let { l -> if (l.isEmpty()) "" else "En séance, c'est aussi toi qui lui as dit : " + l.joinToString(" ; ") { "« ${it.reply} »" } + "." }
+
+    fun addSession(list: List<Turn>, said: String, now: Long): List<Turn> {
+        val text = clean(said, 160)
+        return if (text.isEmpty() || GeminiTools.looksSecret(said)) list else (list + Turn(now, "", text)).takeLast(8)
+    }
+
     // ---- téléphone
+    @Synchronized fun sessionSaid(ctx: Context, said: String) {
+        prefs(ctx).edit().putString("seance", toJson(addSession(parse(prefs(ctx).getString("seance", null)), said, System.currentTimeMillis()))).apply()
+    }
+    fun session(ctx: Context): String = sessionSection(parse(prefs(ctx).getString("seance", null)), System.currentTimeMillis())
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("yanis_fil", Context.MODE_PRIVATE)
 
     @Synchronized fun load(ctx: Context): List<Turn> = parse(prefs(ctx).getString("turns", null))
@@ -89,7 +102,7 @@ object ConversationLog {
         recap(load(ctx).filter { it.gemini }, System.currentTimeMillis(), ZoneId.systemDefault(), 5, 4).take(1_500)
 
     @Synchronized fun clear(ctx: Context): String {
-        prefs(ctx).edit().remove("turns").putLong("cleared", System.currentTimeMillis()).apply()
+        prefs(ctx).edit().remove("turns").remove("seance").putLong("cleared", System.currentTimeMillis()).apply()
         OneYanis.clear(ctx)
         com.yanis.arc.voice.gemini.GeminiLiveSession.forgetTalk()
         return "C'est oublié : j'ai effacé le fil de nos conversations. Ce que tu m'as demandé de retenir est toujours là."

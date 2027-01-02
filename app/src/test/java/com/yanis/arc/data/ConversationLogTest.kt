@@ -39,6 +39,15 @@ class ConversationLogTest {
         assertFalse(l.last().user.contains("[") || l.last().user.contains("«"))
     }
 
+    @Test fun theSessionVoiceIsPartOfTheThread() {
+        val now = 1_800_000_000_000L
+        var l = emptyList<ConversationLog.Turn>()
+        repeat(12) { l = ConversationLog.addSession(l, "Allez, série $it", now + it) }
+        val s = ConversationLog.sessionSection(l, now + 100)
+        assertTrue(s.contains("série 11") && !s.contains("série 5 "))
+        assertEquals("", ConversationLog.sessionSection(l, now + 13 * 3_600_000L))
+    }
+
     @Test fun emptyThreadIsSaidEmptyAndInstructionAsksForVariety() {
         val text = GeminiTools.instruction(ZonedDateTime.now())
         assertTrue(text.contains("passées : vide") && text.contains("VARIÉTÉ"))
