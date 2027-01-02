@@ -432,6 +432,7 @@ GeminiTools.HANDISPORT_RECORD -> {
     override fun heardUser(text: String) {
         transcriptsSeen++
         synchronized(saidNow) { if (saidNow.length < 2_000) saidNow.append(' ').append(text) }
+        noticeGym()
         runCatching {
             context.getSharedPreferences("yanis_gemini_ui", Context.MODE_PRIVATE).edit()
                 .putString("last_heard", "${java.text.SimpleDateFormat("HH:mm:ss", Locale.FRANCE).format(java.util.Date())} — ${text.take(80)}").apply()
@@ -517,6 +518,76 @@ GeminiTools.HANDISPORT_RECORD -> {
     private val sinceLock = Any()
     private val fitnessHere by lazy { com.yanis.arc.control.SportBridge.isInstalled(context) }
     override fun sportWatch(): Boolean = fitnessHere
+    override fun sportEvery(): Long = System.currentTimeMillis().let { now -> SportVoice.every(training(), fitnessHere, sportSoon() || now - maxOf(talkAt, saidAt) < 10 * 60_000L) }
+
+    /** « Je suis à la salle » : le téléphone l'entend et agit lui-même, que le modèle appelle l'outil ou non. */
+    private val arriving = java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile private var arrivedAt = 0L
+    private fun noticeGym() {
+        fun words() = synchronized(saidNow) { saidNow.toString().trim().ifEmpty { saidBefore.lastOrNull().orEmpty() } }
+        if (!fitnessHere || System.currentTimeMillis() - arrivedAt < 120_000L || !SportVoice.atGym(words()) || !arriving.compareAndSet(false, true)) return
+        Thread {
+            try {
+                // Court délai : la phrase peut continuer (« à la salle de bain »).
+                Thread.sleep(1_000L)
+                if (!SportVoice.atGym(words())) return@Thread
+                arrivedAt = System.currentTimeMillis()
+                val done = startDay("", !SportVoice.skipsWarm(words()))
+                com.yanis.arc.data.VoiceJournal.note(com.yanis.arc.data.VoiceJournal.Kind.SPORT, "arrivée à la salle entendue, " + if (done.ok) "séance lancée" else "échec")
+                if (!done.ok) arrivedAt = 0L
+                if (!done.silent) { sportSay = "[SYSTÈME] Il est à la salle. ${done.message} Dis-le-lui en une phrase, simplement."; wake() }
+                // Le lieu est retenu : la prochaine fois, le téléphone remarque l'arrivée tout seul.
+                if (com.yanis.arc.data.ProactivePrefs.gym(context) == null) learnGymHere()
+            } catch (_: Exception) {
+            } finally { arriving.set(false) }
+        }.start()
+    }
+
+    /** La même chose demandée par l'outil : un seul lancement à la fois. */
+    private fun startByTool(name: String, warmUp: Boolean): GeminiToolHost.Outcome {
+        if (!arriving.compareAndSet(false, true)) return GeminiToolHost.Outcome(true, "Le téléphone lance déjà la séance et l'échauffement : ne dis rien de plus, la suite t'arrive dans un message [SYSTÈME].", silent = true)
+        try { return startDay(name, warmUp).also { if (it.ok) arrivedAt = System.currentTimeMillis() } } finally { arriving.set(false) }
+    }
+
+    /** Fitness s'ouvre sur la séance du jour, puis l'échauffement part. Résultat muet si tout est lancé : l'annonce du chrono parle. Bloquant. */
+    private fun startDay(name: String, warmUp: Boolean): GeminiToolHost.Outcome {
+        if (flowAsk != null) { confirmation.cancel(); flowAsk = null; sportAsk = false; onPendingChanged?.invoke(null) }
+        val b = com.yanis.arc.control.SportBridge
+        fun report() = b.coach(context, 2_000L)?.takeIf { it.optString("date") == b.todayKey() }
+        val began = GeminiToolHost.Outcome(true, "C'est lancé par le téléphone : n'appelle aucun outil et ne pose aucune question, la suite t'arrive dans un message [SYSTÈME].", silent = true)
+        flowAt = System.currentTimeMillis(); lastFlow = SportFlow.Kind.START
+        try {
+            val first = report()
+            val plan = if (name.isEmpty()) SportFlow.arrival(first) else SportFlow.Arrival(mapOf("name" to name), false)
+            var opened = ""
+            if (plan.start == null) b.show(context)
+            else {
+                val r = b.coachCommand(context, "start", plan.start)
+                if (!r.ok) return GeminiToolHost.Outcome(false, "La séance n'est pas lancée. Fitness répond : ${r.text}")
+                opened = r.text
+                Thread.sleep(900)
+            }
+            val live = if (plan.start == null) first?.optJSONObject("live") else report()?.optJSONObject("live")
+            // Une séance reprise sans une seule série faite s'échauffe aussi ; une séance entamée, jamais.
+            val warm = warmUp && plan.start?.get("name") != "cardio" && (live?.let { if (it.has("warm")) SportFlow.toWarm(it) else plan.warm } ?: plan.warm)
+            if (!warm) return GeminiToolHost.Outcome(true, if (plan.start == null) "Sa séance est déjà ouverte, Fitness est à l'écran." + (live?.optString("exercise")?.takeIf { it.isNotBlank() }?.let { " Exercice en cours : $it." } ?: "") else "Fitness répond : $opened")
+            sportSpeech.clearDrill()
+            val w = b.coachCommand(context, "go", mapOf("to" to "warmup"))
+            lastFlow = SportFlow.Kind.WARMUP
+            return if (w.ok) began else GeminiToolHost.Outcome(false, "La séance est ouverte, mais l'échauffement n'est pas parti. Fitness répond : ${w.text}")
+        } finally { flowAt = System.currentTimeMillis() }
+    }
+
+    /** Retient le lieu actuel comme sa salle, sur le téléphone seulement. Bloquant. Faux : pas de position. */
+    private fun learnGymHere(): Boolean {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) return false
+        val here = runCatching { com.google.android.gms.tasks.Tasks.await(com.google.android.gms.location.LocationServices.getFusedLocationProviderClient(context)
+            .getCurrentLocation(com.google.android.gms.location.Priority.PRIORITY_HIGH_ACCURACY, null), 10, java.util.concurrent.TimeUnit.SECONDS) }.getOrNull() ?: return false
+        com.yanis.arc.data.ProactivePrefs.setGym(context, here.latitude, here.longitude)
+        com.yanis.arc.briefing.ProactiveHome.register(context)
+        return true
+    }
+
     override fun sportResume() {
         presence.resume(System.currentTimeMillis()); sportSpeech.resume()
         // Une série lue mais pas encore validée : elle est reproposée, pas oubliée.
@@ -626,7 +697,7 @@ GeminiTools.HANDISPORT_RECORD -> {
         if (report != null || drill != null) sportSpeech.update(restUntil, live?.let { if (it.finished) "" else "${it.exercise}, série ${it.set} sur ${it.sets}." }.orEmpty(), drill, System.currentTimeMillis())
         sportLive = live != null || drill != null || sportSpeech.running
         if (live == null) {
-            if (!calm || sportLive || System.currentTimeMillis() - flowAt < 15_000L) return null
+            if (!calm || sportLive || arriving.get() || System.currentTimeMillis() - flowAt < 15_000L) return null
             sportFlow.news(report, System.currentTimeMillis(), sportVoiceAt)?.let { return it }
             return sportFlow.ask(report, System.currentTimeMillis())?.let { askFlow(it) }
         }
@@ -636,7 +707,7 @@ GeminiTools.HANDISPORT_RECORD -> {
         if (!calm || SportClock.near(now, restUntil)) return null
         // La présence suit toujours l'état ; la question d'enchaînement passe devant sa phrase.
         val word = presence.step(live, now, sportVoiceAt, com.yanis.arc.control.SportCoach.tone(report))
-        if (drill != null || sportSpeech.running || now - flowAt < 15_000L) return word
+        if (drill != null || sportSpeech.running || arriving.get() || now - flowAt < 15_000L) return word
         return sportFlow.ask(report, now)?.let { askFlow(it) } ?: sportFlow.news(report, now, sportVoiceAt) ?: word
     }
 
@@ -1077,11 +1148,7 @@ GeminiTools.HANDISPORT_RECORD -> {
             "learn_gym" -> {
                 if (!has(android.Manifest.permission.ACCESS_FINE_LOCATION)) return GeminiToolHost.Outcome(true,
                     "Une fenêtre d'Android va demander la position : l'utilisateur appuie sur Autoriser, puis redit sa demande.") { bridge.phone.requestPermission(android.Manifest.permission.ACCESS_FINE_LOCATION); null }
-                val here = runCatching { com.google.android.gms.tasks.Tasks.await(com.google.android.gms.location.LocationServices.getFusedLocationProviderClient(context)
-                    .getCurrentLocation(com.google.android.gms.location.Priority.PRIORITY_HIGH_ACCURACY, null), 10, java.util.concurrent.TimeUnit.SECONDS) }.getOrNull()
-                    ?: return GeminiToolHost.Outcome(false, "Je n'ai pas réussi à avoir votre position. Réessayez près d'une fenêtre ou dehors.")
-                com.yanis.arc.data.ProactivePrefs.setGym(context, here.latitude, here.longitude)
-                com.yanis.arc.briefing.ProactiveHome.register(context)
+                if (!learnGymHere()) return GeminiToolHost.Outcome(false, "Je n'ai pas réussi à avoir votre position. Réessayez près d'une fenêtre ou dehors.")
                 GeminiToolHost.Outcome(true, "salle de sport = ce lieu ; à l'arrivée, la séance prévue lui sera proposée." + if (com.yanis.arc.briefing.ProactiveHome.hasBackgroundLocation(context)) "" else " $always")
             }
             "forget_gym" -> { com.yanis.arc.data.ProactivePrefs.clearGym(context)
@@ -1333,7 +1400,7 @@ GeminiTools.HANDISPORT_RECORD -> {
     @Volatile private var watchedAt = 0L
     private fun portraitCue(calm: Boolean): String? {
         val now = System.currentTimeMillis()
-        if (talkAt == 0L || sportLive || executing.get() > 0) return null
+        if (talkAt == 0L || sportLive || arriving.get() || executing.get() > 0) return null
         if (now - watchedAt > 30 * 60_000L) { watchedAt = now; runCatching { com.yanis.arc.data.Portrait.observe(context) } }
         val resting = workoutAt != 0L && android.os.SystemClock.elapsedRealtime() - workoutAt < 30 * 60_000L
         // La conversation reste ouverte des heures : parler de soi-même n'a de sens que s'il vient de parler, pas dans une pièce vide.
@@ -1564,12 +1631,17 @@ GeminiTools.HANDISPORT_RECORD -> {
                 }
             }
             "start" -> {
+                if (arriving.get()) return GeminiToolHost.Outcome(true, "Le téléphone lance déjà la séance et l'échauffement : ne dis rien de plus, la suite t'arrive dans un message [SYSTÈME].", silent = true)
                 flowTaken()?.let { return it }
                 // « On reprend » : Fitness rouvre la séance pas finie au lieu d'en chercher une nouvelle.
                 val again = if (SportVoice.resumes(exactWords().joinToString(" "))) " reprise" else ""
                 val v = mapOf("date" to args.optString("date").trim().take(20), "name" to (args.optString("name").trim().take(70) + again).trim()).filterValues { it.isNotEmpty() }
                 // Un ordre clair se fait tout de suite ; sinon, on demande.
-                if (Regex("lance|commence|d[ée]marre|on y va|c'est parti|vas-y|go\\b|oui|repren|continu", RegexOption.IGNORE_CASE).containsMatchIn(synchronized(saidNow) { saidNow.toString() })) send("start", v)
+                val now = synchronized(saidNow) { saidNow.toString() }
+                if (SportVoice.atGym(now) || Regex("lance|commence|d[ée]marre|on y va|c'est parti|vas-y|go\\b|oui|repren|continu", RegexOption.IGNORE_CASE).containsMatchIn(now)) {
+                    // La séance du jour commence toujours par l'échauffement, sauf s'il dit le contraire.
+                    if (again.isEmpty() && v["date"].let { it == null || it == bridgeSport.todayKey() }) startByTool(if (SportVoice.atGym(now)) "" else v["name"].orEmpty(), !SportVoice.skipsWarm(now)) else send("start", v)
+                }
                 else pendSport("Lancer la séance${args.optString("name").trim().take(70).let { if (it.isEmpty()) "" else " $it" }}") { later("start", v) }
             }
             "complete" -> {
@@ -1604,7 +1676,10 @@ GeminiTools.HANDISPORT_RECORD -> {
             }
             "go" -> {
                 val to = args.optString("to").ifBlank { "next" }.trim().lowercase()
+                if (to == "warmup" && arriving.get()) return GeminiToolHost.Outcome(true, "Le téléphone lance déjà l'échauffement : ne dis rien de plus.", silent = true)
                 if (to == "warmup" || to == "stretch") flowTaken()?.let { return it }
+                // « On fait l'échauffement » sans séance ouverte : elle s'ouvre d'abord, au lieu d'un refus.
+                if (to == "warmup" && bridgeSport.coach(context, 1_500L)?.optJSONObject("live") == null) return startByTool("", true)
                 val v = mapOf("to" to to, "seconds" to number("seconds"), "name" to args.optString("name").trim().take(80)).filterValues { it.isNotEmpty() }
                 if (to == "more_rest" || to in setOf("pause", "resume", "stop") || sportSpeech.running && to in setOf("next", "skip_rest"))
                     send("go", v).also { if (it.ok && to == "stop") sportSpeech.clearDrill() }

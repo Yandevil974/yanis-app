@@ -82,7 +82,23 @@ class SportFlow {
     private fun refuse(fact: String) = "[SYSTÈME] $fact Dis-lui simplement que tu es là quand il veut, sans insister, sans outil."
     private fun say(fact: String, order: String) = "[SYSTÈME] Séance de sport : $fact $order Une ou deux phrases courtes, avec tes mots et une tournure nouvelle. Puis attends sa réponse, sans outil : le téléphone entend son oui et lance la suite."
 
+    /** Ce qu'il faut faire pour commencer : [start] null si la séance est déjà ouverte, [warm] s'il faut enchaîner sur l'échauffement. */
+    data class Arrival(val start: Map<String, String>?, val warm: Boolean)
+
     companion object {
+        /** « Je suis à la salle » : d'après le compte rendu de Fitness du jour, ou null si elle n'a pas encore été ouverte. */
+        fun arrival(report: JSONObject?): Arrival {
+            val live = report?.optJSONObject("live"); val todo = report?.optJSONObject("todo")
+            return when {
+                live != null && live.optBoolean("suspended") -> Arrival(mapOf("name" to "reprise"), false)
+                live != null -> Arrival(null, toWarm(live))
+                todo?.optBoolean("cardio") == true -> Arrival(mapOf("name" to "cardio"), false)
+                todo?.optBoolean("resume") == true -> Arrival(mapOf("name" to "reprise"), false)
+                else -> Arrival(emptyMap(), true)
+            }
+        }
+        /** Séance ouverte, aucune série faite, échauffement pas encore fait : jamais d'échauffement au milieu d'une séance. */
+        fun toWarm(live: JSONObject): Boolean = live.optBoolean("fresh") && !live.optBoolean("warm") && !live.optBoolean("finished")
         private const val OPEN_MS = 180_000L
         private const val FEEL_MS = 40_000L
         private const val AGAIN_MS = 45 * 60_000L

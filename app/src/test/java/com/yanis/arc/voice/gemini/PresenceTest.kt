@@ -50,15 +50,9 @@ class PresenceTest {
         val msg = "Marc : « C'est noté. J'ouvre demain. »"
         assertEquals(msg, PlainNotes.of(msg))
     }
-    @Test fun unConseilNeRendPasGeminiMuet() {
-        SideNotes.mute = false
+    @Test fun unConseilNePartJamaisSeul() {
         val n = SideNotes(); n.advise("plus court")
-        assertNull("pas pendant qu'il parle", n.whisper(false, 0L))
-        assertTrue(n.whisper(true, 0L)!!.contains("plus court")); n.answered()
-        n.advise("sans question"); assertNull("espacés", n.whisper(true, 1_000L))
-        assertEquals("mais joint à un outil", "sans question", n.takeAdvice())
-        n.advise("x"); assertNotNull(n.whisper(true, 60_000L)); assertTrue(n.silent())
-        n.advise("y"); assertNull("il s'est tu : plus aucun", n.whisper(true, 120_000L))
-        SideNotes.mute = false
+        assertFalse(n.pending); assertNull("aucun message envoyé à Gemini pour un conseil", n.take(true))
+        assertEquals("plus court", n.takeAdvice()); assertNull(n.takeAdvice())
     }
 }
