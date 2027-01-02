@@ -230,7 +230,12 @@ class YanisAssistant(
     suspend fun joinSport() {
         val sport = com.yanis.arc.control.SportBridge
         val journal = com.yanis.arc.data.VoiceJournal
-        if (geminiActive) { sport.show(activity); return }
+        // Conversation déjà ouverte : la séance y reprend. Ouverte mais sourde (reconnexion) : elle repart à neuf au lieu de laisser Fitness sans réponse.
+        if (geminiActive) {
+            val open = gemini
+            if (open?.listening == true) { journal.note(com.yanis.arc.data.VoiceJournal.Kind.SPORT, "appelé par Fitness, conversation ouverte"); open.sportCalled(); sport.show(activity); return }
+            open?.stop()
+        }
         val why = when {
             geminiKey() == null -> "Je n'ai pas de clé Gemini lisible : je ne peux pas suivre la séance."
             !controller.hasMicPermission() -> "Il me faut l'autorisation du micro pour suivre la séance."

@@ -31,6 +31,8 @@ object SportBridge {
     private const val LIMIT_MS = 5_000L
     private val pool by lazy { java.util.concurrent.Executors.newCachedThreadPool { r -> Thread(r, "yanis-sport").apply { isDaemon = true } } }
 
+    /** Une seule question à la fois par sujet : Fitness bloquée ne reçoit pas une question de plus toutes les trois secondes, ce qui finissait par la figer. */
+    private val calls = OneAtATime({ run -> pool.execute(run) })
     /** Dernier résumé reçu, avec l'heure. Sert seulement s'il est du jour. */
     @Volatile private var lastOk: Pair<Fetch.Ok, java.time.LocalDateTime>? = null
 
@@ -39,10 +41,9 @@ object SportBridge {
         ?: Fetch.Failed("L'appli de sport ne répond pas. Ouvrez-la une fois, puis redemandez-moi.", "délai dépassé")
 
     private fun fetchWithin(ctx: Context, ms: Long): Fetch? {
-        val job = pool.submit(java.util.concurrent.Callable { fetchNow(ctx.applicationContext).also {
+        return calls.within("summary", ms) { fetchNow(ctx.applicationContext).also {
             if (it is Fetch.Ok) lastOk = it to java.time.LocalDateTime.now()
-        } })
-        return try { job.get(ms, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: Exception) { null }
+        } }
     }
 
     private fun recent(): Fetch.Ok? = lastOk?.takeIf { it.second.toLocalDate() == LocalDate.now() }?.first
@@ -69,8 +70,11 @@ object SportBridge {
     fun program(ctx: Context): org.json.JSONObject? = json(ctx, "program", LIMIT_MS)?.takeIf { it.has("exercises") }
 
     /** YANIS accompagne la séance : Fitness lui laisse la voix. Sans effet si l'appli n'est pas à l'écran. */
-    fun presence(ctx: Context, clear: Boolean = false) { runCatching { ctx.contentResolver.call(PROVIDER, "command", SportCoach.url("presence", "p" + java.lang.Long.toString(System.currentTimeMillis(), 36),
-        mapOf("on" to "1") + (if (clear) mapOf("clear" to "1") else emptyMap())), null) } }
+    fun presence(ctx: Context, clear: Boolean = false) {
+        val app = ctx.applicationContext
+        calls.within(if (clear) "presence-clear" else "presence", 1_000L) { app.contentResolver.call(PROVIDER, "command", SportCoach.url("presence", "p" + java.lang.Long.toString(System.currentTimeMillis(), 36),
+            mapOf("on" to "1") + (if (clear) mapOf("clear" to "1") else emptyMap())), null) }
+    }
 
     /** La conversation est finie. [quiet] : il l'a coupée lui-même, Fitness ne doit pas le rappeler. Une autre fin : elle le rappelle au prochain chrono. */
     fun away(ctx: Context, quiet: Boolean) {
@@ -85,10 +89,9 @@ object SportBridge {
 
     private fun json(ctx: Context, method: String, ms: Long): org.json.JSONObject? {
         val app = ctx.applicationContext
-        val job = pool.submit(java.util.concurrent.Callable {
+        return calls.within(method, ms) {
             app.contentResolver.call(PROVIDER, method, null, null)?.takeIf { it.getBoolean("ok", false) }?.getString("json")?.let { org.json.JSONObject(it) }
-        })
-        return try { job.get(ms, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: Exception) { null }
+        }
     }
 
     /**
@@ -99,10 +102,14 @@ object SportBridge {
         if (!isInstalled(ctx)) return SportCoach.Reply(false, "Yanis Fitness n'est pas installée sur cet appareil.")
         val id = "y" + java.lang.Long.toString(System.currentTimeMillis(), 36) + (100..999).random()
         val url = SportCoach.url(op, id, values) ?: return SportCoach.Reply(false, "Commande du coach inconnue.")
-        val sent = try { ctx.contentResolver.call(PROVIDER, "command", url, null) } catch (_: Exception) { null }
-        if (sent == null || !sent.getBoolean("ok", false)) return SportCoach.Reply(false, "Fitness n'accepte pas encore les commandes du coach. Il faut sa version 1.36 ou plus récente.")
-        val live = sent.getBoolean("live", false)
-        if (!live) {
+        val late = java.util.concurrent.atomic.AtomicBoolean(true)
+        val app = ctx.applicationContext
+        val sent = calls.within(id, LIMIT_MS) { try { app.contentResolver.call(PROVIDER, "command", url, null) } catch (_: Exception) { null }.also { late.set(false) } }
+        // Fitness n'a pas pris la commande à temps : on la montre, et on attend quand même son résultat.
+        if (sent == null && late.get()) { if (open) show(ctx) }
+        else if (sent == null || !sent.getBoolean("ok", false)) return SportCoach.Reply(false, "Fitness n'accepte pas encore les commandes du coach. Il faut sa version 1.36 ou plus récente.")
+        val live = sent?.getBoolean("live", false) == true
+        if (!live && sent != null) {
             if (!open) return SportCoach.Reply(true, WAITS)
             val launch = ctx.packageManager.getLaunchIntentForPackage(PKG)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             if (launch == null || runCatching { ctx.startActivity(launch) }.isFailure) return SportCoach.Reply(false, "Je n'ai pas pu ouvrir Fitness. Ouvrez-la dans les deux minutes et la commande sera faite.")

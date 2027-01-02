@@ -30,5 +30,8 @@ Ce dépôt est public : aucune clé, aucun secret, aucune donnée personnelle da
 ## Pièges connus
 - Le nombre d'outils est vérifié dans `GeminiLiveProtocolTest` ; tout outil cité dans les consignes doit être déclaré.
 - Réseau, agenda et appli de sport : toujours hors du fil principal, avec une limite de temps.
+- La séance à la salle est ce qui compte le plus : `GymDayTest` la rejoue en entier. Tout changement de la voix, des consignes ou de la connexion doit le laisser vert, et ne change pas `SportFlow`, `SportVoice` ni les résultats de Fitness sans le dire.
+- Jamais de texte envoyé seul à Gemini sans réponse attendue pour un simple conseil : il peut rester en attente et sourd. Le joindre à un résultat d'outil.
+- Fitness est interrogée une question à la fois (`control/OneAtATime.kt`).
 - Une action confirmée est exécutée par le téléphone, pas par le modèle : attendre son résultat avant d'annoncer un échec.
 - Rien n'est prouvé sur le téléphone par la compilation : dire ce qui n'a pas été essayé.

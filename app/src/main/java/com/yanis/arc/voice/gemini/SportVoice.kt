@@ -216,6 +216,18 @@ class SportVoice {
         private val ANSWERS = setOf("oui", "ouais", "ouai", "ouaip", "ouep", "je", "le", "la", "valide", "valides", "confirme", "ok", "d", "accord", "merci", "monsieur", "yanis", "facile", "juste", "dur", "dure", "correct",
             "bien", "c", "est", "etait", "tres", "trop", "assez", "un", "peu", "tout", "a", "fait", "exact", "parfait", "nickel", "euh", "hum", "ah", "et", "non", "pas", "encore", "attends", "deux", "secondes", "minute")
 
+        /** Il dit qu'il est à la salle, maintenant. Une question, un récit ou un projet ne comptent pas. */
+        fun atGym(heard: String): Boolean = GYM.findAll(norm(heard)).any { m ->
+            val s = norm(heard); val before = s.substring(0, m.range.first).trim().split(' ').takeLast(5).joinToString(" "); val after = s.substring(m.range.last + 1).trim()
+            !Regex("\\b(quand|si|lorsque|que|retiens|souviens|note|dis|dit|disait|dire|ecris|envoie)\\b").containsMatchIn(before) &&
+                !Regex("^(a manger|de bain|d attente|de reunion|de classe|d eau|de cinema|de concert|de spectacle|des fetes|de jeux|(dans|vers|a|d ici) (\\d+|un|une|deux|trois|cinq|dix|quinze|vingt|trente)\\b|demain|ce soir|tout a l heure|bientot|hier)").containsMatchIn(after)
+        }
+        private val GYM = Regex("\\b(je suis|on est|nous sommes|me voila|j arrive|on arrive|je viens d arriver|bien arrive)( (bien|deja|enfin|la|arrive|arrivee|arrives|maintenant)){0,3} (a|dans) (la |ma )?(salle|gym)( de (sport|muscu|musculation|gym|fitness))?\\b")
+        /** Il ne veut pas d'échauffement, et le dit lui-même. */
+        fun skipsWarm(heard: String): Boolean = Regex("\\b(sans|pas (d|de|l|besoin d)|saute|passe) ?(echauffement|l echauffement|m echauffer)|deja echauffee?\\b").containsMatchIn(norm(heard))
+        /** Séance en cours ou Fitness ouverte : souvent. Il parle encore : assez souvent. Sinon, on laisse Fitness tranquille. */
+        fun every(training: Boolean, fitness: Boolean, near: Boolean): Long = if (training) 2_000L else if (fitness && near) 3_000L else 15_000L
+
         /** « On reprend », « on continue » : refaire, jamais tout valider. */
         val RESUME = Regex("\\b(repren\\w*|continu\\w*|refai\\w*|recommenc\\w*|rouvr\\w*|la suite)\\b")
         fun resumes(said: String): Boolean = RESUME.containsMatchIn(norm(said))

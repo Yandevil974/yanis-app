@@ -20,13 +20,4 @@ class HangUpTest {
         assertFalse(GeminiTools.END_CONVERSATION in GeminiWatchTurn.allowed)
         assertTrue(GeminiTools.instruction(java.time.ZonedDateTime.now()).contains("end_conversation"))
     }
-
-
-
-    @Test fun anAdviceThatKillsTheLineIsTheLast() {
-        SideNotes.mute = false
-        val n = SideNotes(); assertFalse(n.blame(0L))
-        n.advise("plus court"); n.whisper(true, 1_000L); assertFalse(n.blame(9_000L)); assertTrue(n.blame(2_000L))
-        n.advise("encore"); assertNull(n.whisper(true, 90_000L)); SideNotes.mute = false
-    }
 }

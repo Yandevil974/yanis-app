@@ -27,10 +27,15 @@ object ProactiveHome {
         val p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         if (!allowedAgain(p.getLong("last_gym", 0L), now) || ProactivePrefs.sportQuietDay(app) == com.yanis.arc.control.SportBridge.todayKey()) return
-        val s = (com.yanis.arc.control.SportBridge.fetch(app) as? com.yanis.arc.control.SportBridge.Fetch.Ok)?.summary ?: return
-        val plan = s.takeIf { it.ready && !it.isStale(com.yanis.arc.control.SportBridge.todayKey()) && !it.workoutActive }?.plannedToday?.firstOrNull() ?: return
+        if (!com.yanis.arc.control.SportBridge.isInstalled(app)) return
+        val s = (com.yanis.arc.control.SportBridge.fetch(app) as? com.yanis.arc.control.SportBridge.Fetch.Ok)?.summary
+            ?.takeIf { it.ready && !it.isStale(com.yanis.arc.control.SportBridge.todayKey()) }
+        // Résumé du jour connu : rien à proposer si la séance tourne déjà ou s'il n'y en a pas. Fitness pas encore ouverte aujourd'hui : on propose quand même.
+        if (s != null && (s.workoutActive || s.plannedToday.isEmpty())) return
         p.edit().putLong("last_gym", now).apply()
-        val text = "Vous êtes à la salle. Séance prévue : ${plan.name}. On la lance ?"
+        val text = "Vous êtes à la salle. " + (s?.plannedToday?.firstOrNull()?.let { "Séance prévue : ${it.name}. " } ?: "") + "On commence par l'échauffement ?"
+        // Conversation ouverte : Yanis le dit, sans notification à toucher.
+        if (runCatching { com.yanis.arc.data.Atelier.liveSink?.invoke(MorningBriefing.openingPrompt(MorningBriefing.MARK_SPORT + text)) }.getOrNull() == true) { Pace.posted(app); return }
         MorningBriefing.postVoice(app, "yanis_sport_voice", "Sport et repas (lus à voix haute)", 7462, 7463, "YANIS — vous êtes à la salle", text, MorningBriefing.MARK_SPORT + text, wake = false)
         Pace.posted(app)
     }
