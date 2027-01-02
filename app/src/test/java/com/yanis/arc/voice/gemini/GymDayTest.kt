@@ -106,6 +106,15 @@ class GymDayTest {
         assertTrue("TU GUIDES TOUT" in GeminiTools.instruction(java.time.ZonedDateTime.now()))
     }
 
+    /** Les messages de séance donnent des faits : aucune formule imposée, la même à chaque étape. */
+    @Test fun desFaitsPasDesRecettes() {
+        val dir = listOf("src/main/java/com/yanis/arc/voice/gemini", "app/src/main/java/com/yanis/arc/voice/gemini").map { java.io.File(it) }.first { it.isDirectory }
+        for (f in listOf("SportFlow.kt", "SportPresence.kt", "SportVoice.kt")) {
+            val code = java.io.File(dir, f).readText()
+            for (bad in listOf("Félicite", "Encourage-le", "Fête-le", "Annonce-le", "tournure nouvelle", "c'était comment ? Facile")) assertFalse("$f : $bad", bad in code)
+        }
+    }
+
     /** Une minute d'essai : trois exercices expliqués, chacun à son heure, puis la fin. */
     @Test fun essaiDUneMinute() {
         val v = SportVoice(); val t0 = 50_000L; val said = ArrayList<String>()

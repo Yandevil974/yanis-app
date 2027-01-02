@@ -47,7 +47,7 @@ class SportDelivery {
             val said = words(spoken)
             val name = Regex("\\d+ sur \\d+ : [^:]*: ([^,]+),|chrono reprend sur ([^,]+),").find(text)?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }
             return if (name != null) words(name).let { it.isEmpty() || it.any { w -> w in said } }
-            else listOf("second", "minute", "repo", "parti", "commence", "chauffement", "etirement", "serie", "seance").any { w -> said.any { it.contains(w) } }
+            else listOf("second", "minute", "repo", "parti", "commence", "chauffement", "etirement", "serie", "seance", "alle", "part", "pret", "prep", "fini").any { w -> said.any { it.contains(w) } }
         }
         const val WAIT_MS = 1_200L
         const val SILENT_MS = 5_500L

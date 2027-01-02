@@ -535,7 +535,7 @@ GeminiTools.HANDISPORT_RECORD -> {
                 val done = startDay("", !SportVoice.skipsWarm(words()))
                 com.yanis.arc.data.VoiceJournal.note(com.yanis.arc.data.VoiceJournal.Kind.SPORT, "arrivée à la salle entendue, " + if (done.ok) "séance lancée" else "échec")
                 if (!done.ok) arrivedAt = 0L
-                if (!done.silent) { sportSay = "[SYSTÈME] Il est à la salle. ${done.message} Dis-le-lui en une phrase, simplement."; wake() }
+                if (!done.silent) { sportSay = "[SYSTÈME] Il est à la salle. ${done.message} C'est bref."; wake() }
                 // Le lieu est retenu : la prochaine fois, le téléphone remarque l'arrivée tout seul.
                 if (com.yanis.arc.data.ProactivePrefs.gym(context) == null) learnGymHere()
             } catch (_: Exception) {
@@ -593,7 +593,7 @@ GeminiTools.HANDISPORT_RECORD -> {
         presence.resume(System.currentTimeMillis()); sportSpeech.resume()
         // Une série lue mais pas encore validée : elle est reproposée, pas oubliée.
         confirmation.summary()?.takeIf { sportAsk }?.let {
-            sportSay = "[SYSTÈME] La conversation reprend pendant la séance. Cette demande attend toujours son accord : $it. Dis que tu es de retour, redis-la une fois avec tes mots, chiffres exacts, demande son accord et attends."
+            sportSay = "[SYSTÈME] La conversation reprend pendant la séance. Cette demande attend toujours son accord : $it. Redemande-le une fois, chiffres exacts, puis attends."
         }
     }
     override fun sportMark(): String? = sportSay?.also { sportSay = null } ?: if (yanisVoice) sportSpeech.due(System.currentTimeMillis()) else null
@@ -611,7 +611,7 @@ GeminiTools.HANDISPORT_RECORD -> {
         flowAt = System.currentTimeMillis(); lastFlow = ask.kind
         val b = com.yanis.arc.control.SportBridge
         fun run(op: String, v: Map<String, String>) = b.coachCommand(context, op, v).let { if (it.ok) it.text else "ÉCHEC : ${it.text}" }
-        if (ask.kind == SportFlow.Kind.SAVE) return run("finish", emptyMap()).also { if (!it.startsWith("ÉCHEC")) { sportSay = "[SYSTÈME] Fitness répond : $it Dis-le en une phrase, avec tes mots." ; wake() } }
+        if (ask.kind == SportFlow.Kind.SAVE) return run("finish", emptyMap()).also { if (!it.startsWith("ÉCHEC")) { sportSay = "[SYSTÈME] Fitness répond : $it C'est bref." ; wake() } }
         if (ask.cardio) { sportSpeech.clearDrill(); return run("start", mapOf("name" to "cardio")) }
         if (ask.kind == SportFlow.Kind.START) {
             val opened = run("start", if (ask.resume) mapOf("name" to "reprise") else emptyMap())
@@ -668,7 +668,7 @@ GeminiTools.HANDISPORT_RECORD -> {
         if (!b.isInstalled(context)) return GeminiToolHost.Outcome(false, state)
         val now = System.currentTimeMillis()
         rehearsal = SportVoice.rehearsal(now + 7_000L); rehearsalUntil = now + 75_000L; sportSoonAt = now
-        return GeminiToolHost.Outcome(true, "$state Le test commence dans quelques secondes : trois petits exercices de quinze secondes, annoncés par la voix de la séance, puis la fin. Dis-lui seulement l'état du lien et qu'il écoute, en une phrase. Ensuite tais-toi pendant une minute.")
+        return GeminiToolHost.Outcome(true, "$state Le test commence dans quelques secondes : trois petits exercices de quinze secondes, que tu annonceras toi-même, puis la fin. Dis-lui seulement l'état du lien et qu'il écoute, en une phrase. Ensuite, ne parle que pour ces annonces.")
     }
 
     private fun cueSport(calm: Boolean): String? {

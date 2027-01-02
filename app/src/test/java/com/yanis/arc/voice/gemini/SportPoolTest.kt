@@ -29,7 +29,7 @@ class SportPoolTest {
     @Test fun nageLongue_moitie_puisSuite() {
         val d = drill("Nage statique Z2" to 600, "Retour au calme" to 120); val v = SportVoice(); val said = ArrayList<Pair<Int, String>>()
         for (s in 0..725) { val now = t0 + s * 1000L; v.update(0L, "", d, now); v.due(now)?.let { said += s to it } }
-        assertTrue(said[0].second.contains("explique le geste"))
+        assertTrue(said[0].second.contains("le geste ou l'allure"))
         assertTrue(said.toString(), said[1].first in 300..302 && "moitié" in said[1].second)
         assertTrue(said[2].first in 584..586 && "Ensuite : Retour au calme" in said[2].second)
         assertTrue(said[3].first == 600 && "départ maintenant" in said[3].second)
@@ -37,7 +37,7 @@ class SportPoolTest {
     }
     @Test fun echauffement_expliqueEtChronometre() {
         val d = drill("Vélo" to 60, "Bras" to 30).put("title", "Échauffement guidé"); val v = SportVoice()
-        v.update(0L, "", d, t0); assertTrue(v.due(t0)!!.contains("deux phrases simples")); assertNull(v.due(t0 + 30_000)); assertTrue("le chrono est dit", v.due(t0 + 46_000)!!.let { "14 secondes" in it && "Ensuite : Bras" in it })
+        v.update(0L, "", d, t0); assertTrue(v.due(t0)!!.contains("comment faire le geste")); assertNull(v.due(t0 + 30_000)); assertTrue("le chrono est dit", v.due(t0 + 46_000)!!.let { "14 secondes" in it && "Ensuite : Bras" in it })
         v.update(0L, "", d, t0 + 60_100); assertTrue(v.due(t0 + 60_100)!!.contains("exercice suivant : Bras"))
     }
     @Test fun proposeePuisEnregistree() {

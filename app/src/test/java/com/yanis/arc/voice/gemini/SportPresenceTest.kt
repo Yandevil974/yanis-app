@@ -62,7 +62,7 @@ class SportPresenceTest {
         val p = SportPresence(); p.step(base, t, 0L, "calme")
         val done = base.copy(made = 4, index = 1, exercise = "Curl", ask = "Squat", lastKg = 90.0, lastReps = 6)
         val cue = p.step(done, t + 20_000, 0L, "calme")!!
-        assertTrue(cue.contains("Squat, c'était comment ?") && cue.contains("feel"))
+        assertTrue(cue.contains("son ressenti sur Squat") && !cue.contains("comment ?") && cue.contains("feel"))
         val q = SportPresence(); q.step(base, t, 0L, "calme")
         assertNull("la dernière question passe avant les félicitations", q.step(base.copy(finished = true, ask = "Squat"), t + 4_000, 0L, "calme"))
     }
