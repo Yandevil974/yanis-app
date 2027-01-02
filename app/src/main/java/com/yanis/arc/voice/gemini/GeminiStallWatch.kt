@@ -108,6 +108,6 @@ class GeminiStallWatch(private val nudgeMs: Long = 7_000L, private val giveUpMs:
 
         fun fallbackSpeech(tool: String?, result: String?): String =
             if (tool in readable && !result.isNullOrBlank()) com.yanis.arc.brain.SpokenClean.of(result)
-            else "Gemini ne répond pas. Redemande-moi dans un instant."
+            else "Gemini ne répond pas. Redemandez-moi dans un instant."
     }
 }

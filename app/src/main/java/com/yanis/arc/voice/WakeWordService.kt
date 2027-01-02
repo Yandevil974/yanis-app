@@ -104,7 +104,7 @@ class WakeWordService : Service() {
                 ContextCompat.startForegroundService(context, intent)
             } catch (e: Exception) {
                 Log.w(TAG, "startForegroundService refusé : ${e.message}")
-                status = "Refusé par Android : ouvre YANIS au premier plan"
+                status = "Refusé par Android : ouvrez YANIS au premier plan"
             }
         }
 
@@ -202,7 +202,7 @@ class WakeWordService : Service() {
     // ------------------------------------------------------------------
 
     private fun startInForeground() {
-        val notification = buildNotification("Dis « Yanis » pour me parler.")
+        val notification = buildNotification("Dites « Yanis » pour me parler.")
         try {
             ServiceCompat.startForeground(
                 this,
@@ -487,7 +487,7 @@ class WakeWordService : Service() {
                 startActivity(open)
             } catch (e: Exception) {
                 Log.w(TAG, "startActivity refusé : ${e.message}")
-                status = "Dis « Yanis » : ouvre YANIS pour continuer"
+                status = "Dites « Yanis » : ouvrez YANIS pour continuer"
                 publishStatus()
             }
         }

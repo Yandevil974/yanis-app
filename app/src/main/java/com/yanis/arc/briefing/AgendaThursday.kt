@@ -55,7 +55,8 @@ object AgendaThursday {
         val calling = (app.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.mode.let { it == AudioManager.MODE_IN_CALL || it == AudioManager.MODE_RINGTONE }
         if (calling) { arm(app, System.currentTimeMillis() + 45 * 60_000L, intent(app, REQ_LATER)); return }
         val n = PhoneCalendar.upcoming(app, LocalDate.now(), 7).size
-        val text = "Point agenda du jeudi. $n rendez-vous notés pour les 7 jours. Montre-moi ton cahier."
+        when (val t = Pace.claim(app, Pace.Kind.AGENDA)) { is Pace.Turn.Later -> { arm(app, System.currentTimeMillis() + t.minutes * 60_000L, intent(app, REQ_LATER)); return }; Pace.Turn.Drop -> return; Pace.Turn.Go -> {} }
+        val text = "Point agenda du jeudi. $n rendez-vous notés pour les 7 jours. Montrez-moi votre cahier."
         MorningBriefing.postVoice(app, CHANNEL, "Agenda (jeudi)", NOTIF, REQ_OPEN, "YANIS — Agenda", text,
             MorningBriefing.MARK_AGENDA + text, wake = false)
     }

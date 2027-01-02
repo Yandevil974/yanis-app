@@ -30,16 +30,16 @@ class GeminiLiveConnection(
 
     companion object {
         internal fun failureMessage(httpCode: Int?): String = when (httpCode) {
-            400 -> "Google a refusé la configuration (HTTP 400). Vérifie le modèle et la voix."
-            401, 403 -> "Google a refusé l'accès (HTTP $httpCode). Vérifie ta clé et l'accès à Gemini Live dans ton compte."
-            404 -> "Service ou modèle Gemini introuvable (HTTP 404). Vérifie le modèle choisi."
-            429 -> "Limite d'utilisation Google atteinte (HTTP 429). Vérifie les quotas de ton compte."
+            400 -> "Google a refusé la configuration (HTTP 400). Vérifiez le modèle et la voix."
+            401, 403 -> "Google a refusé l'accès (HTTP $httpCode). Vérifiez votre clé et l'accès à Gemini Live dans votre compte."
+            404 -> "Service ou modèle Gemini introuvable (HTTP 404). Vérifiez le modèle choisi."
+            429 -> "Limite d'utilisation Google atteinte (HTTP 429). Vérifiez les quotas de votre compte."
             500, 502, 503, 504 -> "Service Google momentanément indisponible (HTTP $httpCode)."
-            else -> "Connexion Gemini impossible ou interrompue. Vérifie le réseau et la configuration."
+            else -> "Connexion Gemini impossible ou interrompue. Vérifiez le réseau et la configuration."
         }
         internal fun closeMessage(code: Int): String = when (code) {
             1008 -> "Google a refusé la session (code 1008). Le modèle, la clé, la voix ou le quota peuvent être en cause."
-            1011 -> "Google a interrompu la session (code 1011). Réessaie plus tard."
+            1011 -> "Google a interrompu la session (code 1011). Réessayez plus tard."
             else -> "Session Gemini fermée (code $code)."
         }
         internal fun endpoint(secret: String, direct: Boolean): okhttp3.HttpUrl {

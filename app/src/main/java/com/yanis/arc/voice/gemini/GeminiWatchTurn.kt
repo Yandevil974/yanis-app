@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit
  * tout ce qui envoie, appelle, clique ou lit l'écran est refusé (à demander sur le téléphone).
  */
 class GeminiWatchTurn(private val host: GeminiToolHost) {
-    data class Result(val ok: Boolean, val text: String, val wav: ByteArray?, val error: String? = null)
+    data class Result(val ok: Boolean, val text: String, val wav: ByteArray?, val error: String? = null, val hidden: Boolean = false)
 
     companion object {
         /** Outils permis depuis la montre. Tout le reste est refusé. */
@@ -50,6 +50,7 @@ class GeminiWatchTurn(private val host: GeminiToolHost) {
         var error: String? = null
         var sawAudioOrText = false
         var pendingTools = 0
+        var hidden = false
         val executor = Executors.newSingleThreadExecutor()
         val shaper = if (echo) JarvisEcho() else null
         lateinit var connection: GeminiLiveConnection
@@ -70,6 +71,7 @@ class GeminiWatchTurn(private val host: GeminiToolHost) {
                         val outcome = if (real.name !in allowed && real.error == null) GeminiToolHost.Outcome(false, REFUSAL)
                         else if (real.error != null) GeminiToolHost.Outcome(false, real.error)
                         else try {
+                            if (real.name in com.yanis.arc.data.ConversationLog.privateTools) synchronized(lock) { hidden = true }
                             host.execute(real.name, real.args)
                         } catch (_: Exception) { GeminiToolHost.Outcome(false, "L'action a échoué.") }
                         connection.sendToolResponse(GeminiLiveProtocol.toolResponse(call.id, call.name, outcome.ok, outcome.message))
@@ -100,6 +102,6 @@ class GeminiWatchTurn(private val host: GeminiToolHost) {
         val spoken = synchronized(lock) { said.toString().trim() }
         val failure = synchronized(lock) { error }
         if (audio.isEmpty() && spoken.isEmpty()) return Result(false, "", null, failure ?: "Gemini n'a pas répondu à temps.")
-        return Result(true, spoken, if (audio.size > 64) wav(audio) else null)
+        return Result(true, spoken, if (audio.size > 64) wav(audio) else null, hidden = synchronized(lock) { hidden })
     }
 }

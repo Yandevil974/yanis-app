@@ -85,15 +85,15 @@ object WatchAccess {
     fun setCookie(ctx: Context): String = "$COOKIE=${secret(ctx)}; Path=/; Max-Age=31536000; HttpOnly"
 
     fun approve(ctx: Context): Pair<Boolean, String> = when (val r = gate.approve(System.currentTimeMillis())) {
-        is Gate.Result.Approved -> true to "J'ai autorisé la montre qui affiche le numéro ${r.number}. Si ce n'est pas le tien, dis « retire la montre »."
-        Gate.Result.Nobody -> false to (if (GearLocalServer.isRunning) "Aucune montre n'attend. Ouvre la page YANIS sur la montre, puis redis-le."
+        is Gate.Result.Approved -> true to "J'ai autorisé la montre qui affiche le numéro ${r.number}. Si ce n'est pas le vôtre, dites « retire la montre »."
+        Gate.Result.Nobody -> false to (if (GearLocalServer.isRunning) "Aucune montre n'attend. Ouvrez la page YANIS sur la montre, puis redites-le."
             else "La liaison avec la montre est coupée sur ce téléphone.")
-        Gate.Result.Several -> false to "Plusieurs appareils attendent en même temps, je n'autorise personne. Laisse seulement ta montre ouverte et redis-le."
+        Gate.Result.Several -> false to "Plusieurs appareils attendent en même temps, je n'autorise personne. Laissez seulement votre montre ouverte et redites-le."
     }
 
     fun revoke(ctx: Context): String {
         gate.reset(); newSecret(ctx); GearWatchPrefs.regenerateWatchToken(ctx)
-        return "Plus aucune montre n'est autorisée. Pour remettre la tienne, ouvre sa page YANIS et dis « autorise la montre »."
+        return "Plus aucune montre n'est autorisée. Pour remettre la vôtre, ouvrez sa page YANIS et dites « autorise la montre »."
     }
 
     /** Page de la montre inconnue : un numéro et la phrase à dire, rechargée toute seule. */

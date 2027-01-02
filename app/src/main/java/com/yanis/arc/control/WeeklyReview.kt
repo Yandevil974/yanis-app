@@ -19,7 +19,7 @@ object WeeklyReview {
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences("yanis_bilan", Context.MODE_PRIVATE)
     fun setOn(ctx: Context, on: Boolean): String {
         prefs(ctx).edit().putBoolean("on", on).apply()
-        return if (on) "Le bilan de la semaine par Claude est activé." else "Plus de bilan automatique par Claude. Tu peux toujours me le demander."
+        return if (on) "Le bilan de la semaine par Claude est activé." else "Plus de bilan automatique par Claude. Vous pouvez toujours me le demander."
     }
 
     /** À l'ouverture de YANIS, hors du fil principal. */
@@ -45,7 +45,7 @@ object WeeklyReview {
         val said = TaskQueue.start(c.TITLE, { answer = c.ask(app, question, false, ClaudeTermux.Work.CODE); answer.ok to answer.say }) {
             if (answer.ok) {
                 p.edit().putLong("last", System.currentTimeMillis()).apply()
-                c.notify(app, answer.copy(say = "Bilan de la semaine. " + answer.say + " Veux-tu que je transmette une de ces corrections à l'atelier ?"))
+                c.notify(app, answer.copy(say = "Bilan de la semaine. " + answer.say + " Voulez-vous que je transmette une de ces corrections à l'atelier ?"))
             } else if (quiet) TaskQueue.heard(c.TITLE) // réessai demain, sans déranger
             else c.notify(app, answer)
         }

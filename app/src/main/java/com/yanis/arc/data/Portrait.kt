@@ -207,6 +207,13 @@ object Portrait {
         return out
     }
 
+    /** En court, pour le secours : les derniers traits de chaque genre, sans que l'un prenne la place des autres. */
+    fun brief(s: State, perKind: Int = 220): String = Kind.values().mapNotNull { k ->
+        var left = perKind
+        s.traits.filter { it.kind == k }.asReversed().takeWhile { left -= it.text.length + 3; left >= 0 }.takeIf { it.isNotEmpty() }
+            ?.let { l -> "${k.word} : " + l.joinToString(" ; ") { it.text } }
+    }.joinToString(". ")
+
     /** Ses traits utiles au moment de répondre, selon l'outil qui vient d'être lu : s'adapter ne dépend plus de la seule mémoire du modèle. */
     fun hint(s: State, tool: String): String? {
         val kinds = when (tool) {

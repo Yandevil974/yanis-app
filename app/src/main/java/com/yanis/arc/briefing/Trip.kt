@@ -15,10 +15,10 @@ object Trip {
         val e = events.filter { Instant.ofEpochMilli(it.startMs).atZone(zone).toLocalDate() == day }.sortedBy { it.startMs }.firstOrNull { kind(it.title) != null } ?: return null
         val at = Instant.ofEpochMilli(e.startMs).atZone(zone)
         fun h(t: java.time.ZonedDateTime) = "%d h %02d".format(t.hour, t.minute).removeSuffix(" 00")
-        val head = "Demain tu voyages : ${e.title.trim()}, à ${h(at)}."
-        return if (kind(e.title) == plane) "$head Si c'est l'heure du décollage, vise l'aéroport vers ${h(at.minusHours(3))}, et vérifie auprès de ta compagnie. " +
+        val head = "Demain vous voyagez : ${e.title.trim()}, à ${h(at)}."
+        return if (kind(e.title) == plane) "$head Si c'est l'heure du décollage, visez l'aéroport vers ${h(at.minusHours(3))}, et vérifiez auprès de votre compagnie. " +
             "Pense au passeport ou à la carte d'identité, au chargeur, aux médicaments et à la valise."
-        else "$head Prévois d'arriver une demi-heure avant, avec ton billet, ta pièce d'identité et ton chargeur."
+        else "$head Prévoyez d'arriver une demi-heure avant, avec votre billet, votre pièce d'identité et votre chargeur."
     }
 
     private fun kind(title: String): Regex? {

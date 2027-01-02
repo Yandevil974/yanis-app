@@ -73,7 +73,7 @@ class GeminiForegroundService : Service() {
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("YANIS écoute")
-            .setContentText("Conversation en cours. Touche Arrêter pour couper le micro.")
+            .setContentText("Conversation en cours. Touchez Arrêter pour couper le micro.")
             .setContentIntent(open)
             .setOngoing(true)
             .setSilent(true)

@@ -43,9 +43,9 @@ object DeepThink {
     }.getOrDefault("")
 
     fun failure(code: Int): String = when (code) {
-        429 -> "La limite d'utilisation de Google est atteinte pour la réflexion. Réessaie plus tard."
+        429 -> "La limite d'utilisation de Google est atteinte pour la réflexion. Réessayez plus tard."
         400, 404 -> "Google n'a pas accepté la demande de réflexion (code $code)."
-        401, 403 -> "Ta clé Gemini n'a pas accès au modèle de réflexion (code $code)."
+        401, 403 -> "Votre clé Gemini n'a pas accès au modèle de réflexion (code $code)."
         else -> "Le modèle de réflexion est indisponible pour l'instant (code $code)."
     }
 

@@ -50,7 +50,7 @@ object TaskQueue {
         synchronized(lock) {
             val list = tasks.value
             if (list.count { it.state == State.RUNNING } >= MAX_RUNNING)
-                return "Il y a déjà $MAX_RUNNING tâches en cours. Dis « efface tout » ou attends qu'une finisse."
+                return "Il y a déjà $MAX_RUNNING tâches en cours. Dites « efface tout » ou attendez qu'une finisse."
             if (list.size >= MAX_TOTAL) tasks.value = list.filter { it.state == State.RUNNING || it.state == State.READY }.takeLast(MAX_TOTAL - 1)
             id = nextId++
             tasks.value = tasks.value + Task(id, name, State.RUNNING)
@@ -66,7 +66,7 @@ object TaskQueue {
             }
             done?.let(onFinished)
         }.start()
-        return "C'est lancé : $name. Je continue en arrière-plan, tu peux me demander où j'en suis."
+        return "C'est lancé : $name. Je continue en arrière-plan, vous pouvez me demander où j'en suis."
     }
 
     private fun label(t: Task) = when (t.state) {

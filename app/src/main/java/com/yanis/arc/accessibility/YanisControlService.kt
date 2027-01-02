@@ -215,7 +215,7 @@ class YanisControlService : AccessibilityService() {
         return when {
             count == -1 -> Result(false, "Cette application est protégée : je n'y touche pas.")
             count == 0 -> Result(false, "Je ne vois pas de bouton « $wanted » à l'écran.")
-            count > 1 -> Result(false, "$count éléments correspondent à « $wanted » : précise lequel.")
+            count > 1 -> Result(false, "$count éléments correspondent à « $wanted » : précisez lequel.")
             node!!.performAction(AccessibilityNodeInfo.ACTION_CLICK) -> Result(true, "J'ai appuyé sur « $wanted ».")
             else -> Result(false, "L'appui sur « $wanted » a été refusé par l'application.")
         }
@@ -234,7 +234,7 @@ class YanisControlService : AccessibilityService() {
             }
             walk(root)
             field = editable.singleOrNull() ?: return Result(false,
-                if (editable.isEmpty()) "Je ne vois aucun champ de texte. Touche le champ puis redemande." else "Plusieurs champs : touche celui que tu veux puis redemande.")
+                if (editable.isEmpty()) "Je ne vois aucun champ de texte. Touchez le champ puis redemandez." else "Plusieurs champs : touchez celui que vous voulez puis redemandez.")
         }
         if (field.isPassword) return Result(false, "C'est un champ de mot de passe : je n'y écris jamais.")
         val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }

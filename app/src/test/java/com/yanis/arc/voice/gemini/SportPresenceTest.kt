@@ -55,7 +55,7 @@ class SportPresenceTest {
     }
     @Test fun motDuMatin() {
         val r = JSONObject("""{"active":true,"date":"2026-12-27","weekPoint":"Semaine : 3 séances.","insights":[{"key":"record","text":"Un record est à portée, sa meilleure marque est 100.","ask":""}],"shopping":[]}""")
-        assertTrue(SportCoach.morning(r, "2026-12-27", true).let { "ta meilleure" in it && "3 séances" in it && it.endsWith("?") })
+        assertTrue(SportCoach.morning(r, "2026-12-27", true).let { "votre meilleure" in it && "3 séances" in it && it.endsWith("?") })
         assertEquals("", SportCoach.morning(r, "2026-12-28", true))
     }
     @Test fun ressentiDemande_seulementQuandFitnessLAttend() {

@@ -85,7 +85,7 @@ object MessageAlert {
         // Lecture directe seulement si le mode voiture a été demandé à la voix : activé par le Bluetooth, il peut y avoir des passagers.
         val spoken = "$app|$who" + if (mode == "car" && !isAuto(ctx)) "|car" else ""
         MorningBriefing.postVoice(ctx, CHANNEL, CHANNEL_NAME, NOTIF_ID, REQ_OPEN,
-            "YANIS — message de $who", "$who sur $app : touche pour l'écouter", MorningBriefing.MARK_MSG + spoken, wake = mode == "car")
+            "YANIS — message de $who", "$who sur $app : touchez pour l'écouter", MorningBriefing.MARK_MSG + spoken, wake = mode == "car")
     }
 
     /** La conversation a été ouverte : voir [Ledger.State.markOpened]. */
@@ -153,12 +153,12 @@ object MessageAlert {
         val now = java.time.ZonedDateTime.now()
         val (m, until, say) = when (mode) {
             "work" -> Triple("work", now.toLocalDate().plusDays(1).atStartOfDay(now.zone).toInstant().toEpochMilli(),
-                "Mode travail jusqu'à ce soir : seuls tes contacts prioritaires te préviennent, le reste attend et je te le dirai au bilan.")
+                "Mode travail jusqu'à ce soir : seuls vos contacts prioritaires vous préviennent, le reste attend et je vous le dirai au bilan.")
             "car" -> Triple("car", now.plusHours(4).toInstant().toEpochMilli(),
                 "Mode voiture pour quatre heures : je lis les messages importants directement et on répond à la voix.")
             // Sans fin prévue : seul « mode normal » le lève, pour ne jamais reparler devant du monde par surprise.
             "quiet" -> Triple("quiet", now.plusYears(1).toInstant().toEpochMilli(),
-                "Mode discret : je ne dis plus rien de moi-même, tout arrive en notification silencieuse. Dis « mode normal » pour revenir.")
+                "Mode discret : je ne dis plus rien de moi-même, tout arrive en notification silencieuse. Dites « mode normal » pour revenir.")
             else -> Triple("", 0L, "Mode normal rétabli.")
         }
         p(ctx).edit().putString("mode", m).putLong("mode_until", if (auto) until + 8 * 3_600_000L else until).putBoolean("mode_auto", auto).apply()

@@ -132,7 +132,7 @@ class MainActivity : ComponentActivity() {
         voiceSelectionStatus = if (result == TextToSpeech.SUCCESS) {
             "Voix choisie : $saved"
         } else {
-            "Voix choisie indisponible dans le moteur actuel : voix du téléphone utilisée. Choisis à nouveau si nécessaire."
+            "Voix choisie indisponible dans le moteur actuel : voix du téléphone utilisée. Choisissez à nouveau si nécessaire."
         }
     }
 
@@ -144,13 +144,13 @@ class MainActivity : ComponentActivity() {
         val engineName = engine.defaultEngine
         if (engineName.isNullOrBlank()) return "Impossible d'identifier le moteur vocal : choix non enregistré."
         if (runCatching { engine.setVoice(choice) }.getOrNull() != TextToSpeech.SUCCESS) {
-            return "Le moteur n'a pas accepté cette voix. Essaie-en une autre."
+            return "Le moteur n'a pas accepté cette voix. Essayez-en une autre."
         }
         voicePreferences().edit().putString("voice", choice.name).putString("engine", engineName).apply()
         replySpeechTracker.clear()
         com.yanis.arc.voice.AudioGuard.capture(applicationContext)
         val result = runCatching {
-            engine.speak("Bonjour Yanis. Je suis prêt à t'accompagner. Comment puis-je t'aider ?",
+            engine.speak("Bonjour Yanis. Je suis prêt à vous accompagner. Comment puis-je vous aider ?",
                 TextToSpeech.QUEUE_FLUSH, null, "voice-preview-${java.util.UUID.randomUUID()}")
         }.getOrNull()
         if (result != TextToSpeech.SUCCESS) {
@@ -161,7 +161,7 @@ class MainActivity : ComponentActivity() {
             }, 12_000L)
         }
         voiceSelectionStatus = if (result == TextToSpeech.SUCCESS) {
-            "Voix choisie : ${choice.name}. Écoute l'extrait pour savoir si elle te convient."
+            "Voix choisie : ${choice.name}. Écoutez l'extrait pour savoir si elle vous convient."
         } else {
             "Voix choisie : ${choice.name}, mais l'extrait n'a pas pu être lancé."
         }

@@ -59,7 +59,7 @@ object SportCoach {
     private fun day(iso: String): String = runCatching { LocalDate.parse(iso).format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRANCE)) }.getOrDefault(iso)
     private fun num(v: Double): String = if (v == Math.rint(v)) v.toLong().toString() else String.format(Locale.FRANCE, "%.1f", v)
 
-    const val NOT_READY = "Le coach de Fitness n'a encore rien partagé. Ouvre l'appli une fois, dans sa version 1.36 ou plus récente."
+    const val NOT_READY = "Le coach de Fitness n'a encore rien partagé. Ouvrez l'appli une fois, dans sa version 1.36 ou plus récente."
     const val NOT_ACTIVE = "Le coach n'est pas encore activé pour ce profil dans Fitness. Il s'active sur l'accueil de l'appli."
 
     /** Ce que YANIS peut dire, selon [what] : un muscle, bilan, plan, séance, mesures ou vide pour l'essentiel. */
@@ -153,9 +153,9 @@ object SportCoach {
     fun morning(r: JSONObject?, today: String, sunday: Boolean): String {
         if (r == null || !r.optBoolean("active") || r.txt("date") != today) return ""
         val one = r.optJSONArray("insights").objects().firstOrNull { it.txt("key") in setOf("record", "missed", "plateau", "loss", "review") }?.txt("text").orEmpty()
-            .replace("sa meilleure", "ta meilleure").replace("Il perd", "Tu perds").replace("son poids", "ton poids").replace("ses données", "tes données").replace("il mange", "tu manges")
-        val week = if (sunday) r.txt("weekPoint") + if (r.optJSONArray("shopping").objects().isNotEmpty()) " Je peux aussi te lire ta liste de courses." else "" else ""
-        return listOf(one, week, "Comment te sens-tu ce matin ?").filter { it.isNotBlank() }.joinToString(" ")
+            .replace("sa meilleure", "votre meilleure").replace("Il perd", "Vous perdez").replace("son poids", "votre poids").replace("ses données", "vos données").replace("il mange", "vous mangez")
+        val week = if (sunday) r.txt("weekPoint") + if (r.optJSONArray("shopping").objects().isNotEmpty()) " Je peux aussi vous lire votre liste de courses." else "" else ""
+        return listOf(one, week, "Comment vous sentez-vous ce matin ?").filter { it.isNotBlank() }.joinToString(" ")
     }
     /** Actions données par Gemini : texte JSON, avec ou sans enrobage. null si ce n'est pas une liste utilisable. */
     fun edits(raw: Any?): JSONArray? {
@@ -176,10 +176,10 @@ object SportCoach {
     fun tone(r: JSONObject?): String = r?.txt("tone").orEmpty().ifEmpty { "motivant" }
     fun missing(r: JSONObject): String = r.optJSONArray("missing").objects().joinToString(" ") { it.txt("text") }
     private fun strength(r: JSONObject): String = r.optJSONArray("strength").objects().ifEmpty { return "Aucun 1RM récent noté dans Fitness." }
-        .joinToString(", ", "Tes 1RM : ", ".") { "${it.txt("lift").lowercase(Locale.FRANCE)}, ${num(it.optDouble("kg"))} kilos" }
+        .joinToString(", ", "Vos 1RM : ", ".") { "${it.txt("lift").lowercase(Locale.FRANCE)}, ${num(it.optDouble("kg"))} kilos" }
     private fun kept(r: JSONObject): String {
         val k = r.optJSONArray("keptPlans").objects()
-        return "En cours : ${r.txt("planName").ifEmpty { "ton programme" }}. " + if (k.isEmpty()) "Aucun autre programme gardé." else "Gardé : " + k.joinToString(" ; ") { "${it.txt("name")}, arrêté à la semaine ${it.optInt("week")} sur ${it.optInt("weeks")}" } + ". Il peut le reprendre ou le recommencer."
+        return "En cours : ${r.txt("planName").ifEmpty { "votre programme" }}. " + if (k.isEmpty()) "Aucun autre programme gardé." else "Gardé : " + k.joinToString(" ; ") { "${it.txt("name")}, arrêté à la semaine ${it.optInt("week")} sur ${it.optInt("weeks")}" } + ". Il peut le reprendre ou le recommencer."
     }
     private fun draft(r: JSONObject): String {
         val d = r.getJSONObject("draft")
@@ -215,14 +215,14 @@ object SportCoach {
         val g = r.txt("goal").ifEmpty { return "Fitness ne m'a pas transmis d'objectif." }
         val p = r.optJSONObject("program")
         val left = p?.optInt("weeksLeft") ?: 0
-        return listOf("Ton objectif : ${g.replaceFirstChar { it.lowercase(Locale.FRANCE) }}", if (left > 0) "Il reste ${count(left)}, jusqu'au ${short(p!!.txt("goalDate"))}." else "", phase(r)).filter { it.isNotEmpty() }.joinToString(" ")
+        return listOf("Votre objectif : ${g.replaceFirstChar { it.lowercase(Locale.FRANCE) }}", if (left > 0) "Il reste ${count(left)}, jusqu'au ${short(p!!.txt("goalDate"))}." else "", phase(r)).filter { it.isNotEmpty() }.joinToString(" ")
     }
     private fun deadlines(r: JSONObject): String {
         val p = r.optJSONObject("program") ?: return waiting(r) ?: "Aucune échéance transmise."
         val d = p.optJSONArray("reviews").texts()
         val yes = p.optJSONArray("steps").objects().filter { it.optBoolean("needsYes") }
-        return listOfNotNull(if (d.isEmpty()) "Aucun bilan prévu pour l'instant." else "Tes bilans : ${listed(d.map { "le " + short(it) })}.",
-            yes.takeIf { it.isNotEmpty() }?.let { s -> "Je te demanderai ton accord avant : ${listed(s.map { "${it.txt("name").lowercase(Locale.FRANCE)}, le ${short(it.txt("from"))}" })}." },
+        return listOfNotNull(if (d.isEmpty()) "Aucun bilan prévu pour l'instant." else "Vos bilans : ${listed(d.map { "le " + short(it) })}.",
+            yes.takeIf { it.isNotEmpty() }?.let { s -> "Je vous demanderai votre accord avant : ${listed(s.map { "${it.txt("name").lowercase(Locale.FRANCE)}, le ${short(it.txt("from"))}" })}." },
             p.txt("goalDate").takeIf { it.isNotEmpty() }?.let { "Arrivée le ${short(it)}." }).joinToString(" ")
     }
     private fun adds(r: JSONObject): String? {
@@ -230,7 +230,7 @@ object SportCoach {
         val m = a.optJSONArray("muscles").objects().ifEmpty { return null }
         val ex = a.optJSONArray("exercises").texts()
         return "Semaine du ${short(a.txt("from"))}, séries par muscle : ${listed(m.map { "${it.txt("name").lowercase(Locale.FRANCE)}, ${it.optInt("after")} au lieu de ${it.optInt("before")}" })}." +
-            (if (ex.isEmpty()) "" else " Exercice${if (ex.size > 1) "s ajoutés" else " ajouté"} : ${listed(ex.map { it.lowercase(Locale.FRANCE) })}.") + " Le reste de ton programme ne bouge pas."
+            (if (ex.isEmpty()) "" else " Exercice${if (ex.size > 1) "s ajoutés" else " ajouté"} : ${listed(ex.map { it.lowercase(Locale.FRANCE) })}.") + " Le reste de votre programme ne bouge pas."
     }
     private fun weeks(r: JSONObject): String {
         val w = r.optJSONObject("program")?.optJSONArray("weeks").objects()
@@ -244,10 +244,10 @@ object SportCoach {
         val path = steps.mapIndexed { i, s ->
             val lead = when { i == 0 -> "D'abord"; i == steps.lastIndex -> "Pour finir"; else -> "Puis" }
             "$lead, ${s.txt("name").replaceFirstChar { it.lowercase(Locale.FRANCE) }}, du ${short(s.txt("from"))} au ${short(s.txt("to"))}${if (s.optInt("weeks") > 1) ", ${count(s.optInt("weeks"))}" else ""} : ${s.txt("what").replaceFirstChar { it.lowercase(Locale.FRANCE) }}" +
-                (if (s.optBoolean("refused")) " Ici, tu gardes ton programme d'origine." else if (s.optBoolean("needsYes")) " Seulement si tu dis oui, sinon on continue la construction." else "")
+                (if (s.optBoolean("refused")) " Ici, vous gardez votre programme d'origine." else if (s.optBoolean("needsYes")) " Seulement si vous dites oui, sinon on continue la construction." else "")
         }
-        return listOf("Voici ce que je te propose. Objectif : ${r.txt("goal").replaceFirstChar { it.lowercase(Locale.FRANCE) }}", if (left > 0) "Il reste ${count(left)}." else "",
-            path.joinToString(" "), deadlines(r).substringBefore(" Je te demanderai"), waitingNow(r).orEmpty(), "Tu peux me demander ta semaine, ce que j'ajoute, ou l'avis de Claude.").filter { it.isNotEmpty() }.joinToString(" ")
+        return listOf("Voici ce que je vous propose. Objectif : ${r.txt("goal").replaceFirstChar { it.lowercase(Locale.FRANCE) }}", if (left > 0) "Il reste ${count(left)}." else "",
+            path.joinToString(" "), deadlines(r).substringBefore(" Je vous demanderai"), waitingNow(r).orEmpty(), "Vous pouvez me demander votre semaine, ce que j'ajoute, ou l'avis de Claude.").filter { it.isNotEmpty() }.joinToString(" ")
     }
     private fun waitingNow(r: JSONObject): String? = if (r.optJSONObject("claude") != null || r.txt("due").isNotEmpty()) waiting(r) else null
     private fun session(r: JSONObject): String {
@@ -310,7 +310,7 @@ object SportCoach {
         "Repas : sept journées (lundi à dimanche), chacune avec petit-déjeuner, déjeuner, collation, dîner. Uniquement des aliments de la liste foods, recopiés exactement, jamais un aliment à éviter. Chaque repas a une source de protéines ; déjeuner et dîner ont aussi un féculent, un légume et une matière grasse ; mets un féculent à la collation si l'objectif est de construire. Varie les journées, avec des plats simples à préparer. L'appli calcule les grammes selon la phase, son poids et les jours de musculation : ne les donne pas. " +
         "Ne donne ni avis médical, ni médicament, ni complément. " +
         "Si le dossier contient draft, c'est ta proposition précédente : applique la correction demandée et renvoie le programme entier. Si current existe, tiens compte de ses résultats réels. " +
-        "Commence par une ligne « À DIRE : » suivie de ton avis en français parlé, tutoiement, 80 mots au plus, sans liste ni symbole : ta stratégie et pourquoi. " +
+        "Commence par une ligne « À DIRE : » suivie de ton avis en français parlé, en le vouvoyant, 80 mots au plus, sans liste ni symbole : ta stratégie et pourquoi. " +
         "Puis une ligne « DÉTAIL : » suivie uniquement de cet objet JSON valide et compact, sans autre texte : " +
         "{\"title\":\"…\",\"why\":\"raison en deux phrases\",\"phases\":[{\"name\":\"Construction\",\"what\":\"but en une phrase courte\",\"kind\":\"build\",\"weeks\":6,\"kcal\":8,\"protein\":2,\"fat\":0.9,\"days\":[{\"day\":1,\"name\":\"Jambes\",\"ex\":[[\"identifiant\",4,\"6-8\",150,\"\"]],\"cardio\":[\"aquahiit\",1]}]}],\"menus\":[[[\"aliment\",\"aliment\"],[\"…\"],[\"…\"],[\"…\"]]]}. " +
         "kind : build, focus, strength, cut, light, maintain ou final. La dernière phase est final, une semaine, avec des séances. La somme des weeks vaut weeks du dossier. kcal : pourcentage au-dessus ou au-dessous des besoins, de -20 à 12. protein et fat : grammes par kilo de poids, 1.6 à 2.4 et 0.7 à 1.3. " +
@@ -365,7 +365,7 @@ object SportCoach {
         "Appuie-toi seulement sur ces données : n'invente ni chiffre, ni progrès, ni ressenti. S'il y a trop peu de mesures, dis-le et propose de continuer pareil. Mieux vaut un seul changement utile que plusieurs. " +
         "Règles de Yanis, à respecter sans exception : les zones marquées own sont gérées par la personne, n'y touche pas et n'en parle pas. Le sommeil et la fatigue ne justifient jamais un changement. Une charge en enchaînement ne se compare pas à une charge en séries classiques. " +
         "Pas de sèche pour Émilie. En sèche, 1 % du poids par semaine au plus, et on arrête si la force baisse. Ne donne ni avis médical, ni médicament, ni complément. " +
-        "Commence par une ligne « À DIRE : » suivie de ton avis en français parlé, tutoiement, 90 mots au plus, sans liste ni symbole : ce que tu vois, ce que tu proposes et pourquoi. " +
+        "Commence par une ligne « À DIRE : » suivie de ton avis en français parlé, en le vouvoyant, 90 mots au plus, sans liste ni symbole : ce que tu vois, ce que tu proposes et pourquoi. " +
         "Puis une ligne « DÉTAIL : ». Si tu proposes un bilan ou un changement, elle contient uniquement cet objet JSON, sans autre texte : " +
         "{\"title\":\"titre court\",\"why\":\"raison en deux phrases\",\"changes\":[{\"type\":\"muscle\",\"key\":\"clé du compte rendu\",\"sets\":2},{\"type\":\"phase\",\"kind\":\"focus\",\"weeks\":4}]}. " +
         "sets : séries en plus ou en moins par semaine, entre -2 et 2, trois muscles au plus. Une seule phase au plus, qui commencera lundi prochain : build (construction, 3 à 10 semaines), focus (bras, épaules et abdos ; fessiers et ventre pour Émilie ; 2 à 6), cut (sèche douce, 4 à 8), maintain (maintien, 1 à 4), light (semaine légère, 1). " +

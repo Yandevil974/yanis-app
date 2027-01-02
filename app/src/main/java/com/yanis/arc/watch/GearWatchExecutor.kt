@@ -93,7 +93,7 @@ object GearWatchExecutor {
                 return@withContext WatchReply(true, gemini.text, "GEMINI LIVE", gemini.wav != null)
             }
 
-            val brain = YanisBrain(appCtx, bridge, controller)
+            val brain = YanisBrain(appCtx, bridge, controller, watch = true)
             val settings = AiConfigStore.load(appCtx)
 
             val result = runCatching {
@@ -151,6 +151,9 @@ object GearWatchExecutor {
             .run(key, model, "Charon", text, ui.getBoolean("echo", true))
         if (!r.ok) return null
         val spoken = r.text.ifBlank { "C'est fait." }
+        // Même fil et même portrait que sur le téléphone : la suite peut se faire ici ou là.
+        runCatching { com.yanis.arc.data.ConversationLog.record(appCtx, text, spoken, r.hidden, gemini = true, place = com.yanis.arc.data.ConversationLog.WATCH) }
+        if (!r.hidden) runCatching { host.told(text); host.toldLast() }
         return WatchReply2(spoken, r.wav)
     }
 

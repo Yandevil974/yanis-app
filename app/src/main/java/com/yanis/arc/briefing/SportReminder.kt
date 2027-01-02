@@ -37,6 +37,9 @@ object SportReminder {
 
     private const val REQ_FOLLOWUP = 7414 // et 7415 : un par passage
 
+    private const val REQ_FOLLOWUP_MOVED = 7416
+    private const val REQ_RELANCE_MOVED = 7419
+
     private const val REQ_MOVE_SOON = 7417
     private const val REQ_MOVE_NOW = 7418
 
@@ -49,6 +52,7 @@ object SportReminder {
     const val KIND_QUIET = "quiet"
     const val KIND_EVENING = "evening"
     const val KIND_FOLLOWUP = "followup"
+    const val KIND_FOLLOWUP_MOVED = "followup_moved"
 
     /** Heure fixe de la fiche de repas de la veille : 20 h 30. */
     const val MEALS_MINUTES = 20 * 60 + 30
@@ -150,12 +154,24 @@ object SportReminder {
         arm(am, System.currentTimeMillis() + RELANCE_DELAY_MS, alarmIntent(ctx, REQ_RELANCE, KIND_RELANCE))
     }
 
+    /** Décalé pour ne pas s'empiler. Codes à part : [schedule], appelé par chaque rappel, n'y touche pas. */
+    private fun postpone(ctx: Context, req: Int, kind: String, minutes: Int) {
+        val am = ctx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        arm(am, System.currentTimeMillis() + minutes * 60_000L, alarmIntent(ctx, req, kind))
+    }
+    fun postponeFollowup(ctx: Context, minutes: Int) = postpone(ctx.applicationContext, REQ_FOLLOWUP_MOVED, KIND_FOLLOWUP_MOVED, minutes)
+
     /** Relance unique : seulement s'il reste quelque chose à faire dans le résumé actuel et si l'utilisateur n'a pas dit stop. */
     fun runRelance(ctx: Context): String? {
         val app = ctx.applicationContext
         if (!ProactivePrefs.sportNudges(app) || quietToday(app)) return null
         val ok = SportBridge.fetch(app) as? SportBridge.Fetch.Ok ?: return null
         val nudge = ok.summary.nudge(SportBridge.todayKey()) ?: return null
+        when (val t = Pace.claim(app, Pace.Kind.SPORT_AGAIN)) {
+            is Pace.Turn.Later -> { postpone(app, REQ_RELANCE_MOVED, KIND_RELANCE, t.minutes); return null }
+            Pace.Turn.Drop -> return null
+            Pace.Turn.Go -> {}
+        }
         postSport(app, nudge, "Petit rappel. ")
         return nudge.text
     }
@@ -171,6 +187,7 @@ object SportReminder {
             app, CHANNEL, CHANNEL_NAME, NOTIF_MEALS, REQ_OPEN_MEALS,
             "YANIS — repas de demain", text, MorningBriefing.MARK_MEALS + text
         )
+        Pace.posted(app)
         return text
     }
 
@@ -224,6 +241,7 @@ object SportReminder {
             app, CHANNEL, CHANNEL_NAME, NOTIF_EVENING, REQ_OPEN_EVENING,
             "YANIS — bilan du soir", text, MorningBriefing.MARK_EVENING + text
         )
+        Pace.posted(app)
         return text
     }
 
@@ -241,6 +259,7 @@ object SportReminder {
     private fun postSport(ctx: Context, n: SportSummary.Nudge, prefix: String) {
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         val shown = prefix + n.text
+        Pace.posted(ctx)
         MorningBriefing.postVoice(ctx, CHANNEL, CHANNEL_NAME, NOTIF_ID, REQ_OPEN, n.title, shown, MorningBriefing.MARK_SPORT + shown) { b ->
             if (n.canStart) {
                 val start = PendingIntent.getActivity(ctx, REQ_START, SportBridge.intentFor(SportBridge.commandUri("start")!!), flags)
@@ -265,6 +284,7 @@ class SportReminderReceiver : BroadcastReceiver() {
                     SportReminder.KIND_RELANCE -> SportReminder.runRelance(app)
                     SportReminder.KIND_EVENING -> { SportReminder.schedule(app); SportReminder.runEvening(app) }
                     SportReminder.KIND_FOLLOWUP -> { SportReminder.schedule(app); Relance.run(app) }
+                    SportReminder.KIND_FOLLOWUP_MOVED -> Relance.run(app)
                     SportReminder.KIND_MEALS -> { SportReminder.schedule(app); SportReminder.runMeals(app) }
                     else -> { SportReminder.schedule(app); SportReminder.run(app) } // réarme le lendemain d'abord
                 }
