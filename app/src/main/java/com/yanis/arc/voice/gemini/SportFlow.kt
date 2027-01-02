@@ -28,18 +28,18 @@ class SportFlow {
             report.optJSONObject("cardioDone")?.let { c ->
                 if (!first("save:" + c.optString("id"), now)) return null
                 return Ask(Kind.SAVE, "Enregistrer ${c.optString("name")}, ${c.optInt("minutes")} minutes",
-                    say("« ${c.optString("name")} » est terminé, ${c.optInt("minutes")} minutes chronométrées.", "Félicite-le en quelques mots, puis demande si tu l'enregistres."),
+                    say("« ${c.optString("name")} » est terminé, ${c.optInt("minutes")} minutes chronométrées.", "son accord pour l'enregistrer"),
                     refuse("Il n'enregistre pas pour l'instant ; le chrono reste ouvert dans Fitness."))
             }
             val todo = report.optJSONObject("todo") ?: return null
             if (now - report.optLong("openedAt", 0L) !in 0L..OPEN_MS || !first("open:" + todo.optString("id"), now)) return null
             val name = todo.optString("name")
             if (todo.optBoolean("cardio")) return Ask(Kind.START, "Lancer $name",
-                say("Fitness vient de s'ouvrir, sa séance du jour est « $name ».", "Demande-lui si vous la lancez."), refuse("Il ne commence pas tout de suite."), cardio = true)
+                say("Fitness vient de s'ouvrir, sa séance du jour est « $name ».", "son accord pour la lancer"), refuse("Il ne commence pas tout de suite."), cardio = true)
             return if (todo.optBoolean("resume")) Ask(Kind.START, "Reprendre la séance $name",
-                say("Fitness vient de s'ouvrir, sa séance « $name » commencée n'est pas finie.", "Demande-lui s'il la reprend maintenant."), refuse("Il ne reprend pas tout de suite."), true)
+                say("Fitness vient de s'ouvrir, sa séance « $name » commencée n'est pas finie.", "s'il la reprend maintenant"), refuse("Il ne reprend pas tout de suite."), true)
             else Ask(Kind.START, "Commencer la séance $name par l'échauffement",
-                say("Fitness vient de s'ouvrir, sa séance du jour est « $name ».", "Demande-lui si vous commencez l'échauffement."), refuse("Il ne commence pas tout de suite."))
+                say("Fitness vient de s'ouvrir, sa séance du jour est « $name ».", "son accord pour commencer l'échauffement"), refuse("Il ne commence pas tout de suite."))
         }
         if (!live.has("warm") || live.optBoolean("suspended")) return null
         val id = live.optString("id"); last = id
@@ -50,12 +50,12 @@ class SportFlow {
             val feel = !live.isNull("ask") && live.optString("ask").isNotEmpty()
             if (feel && now - finishedAt < FEEL_MS || live.optBoolean("stretched") || !first("stretch:$id", now)) return null
             return Ask(Kind.STRETCH, "Passer aux étirements",
-                say("toutes les séries sont faites.", "Félicite-le en quelques mots, puis demande si vous passez aux étirements."),
-                "[SYSTÈME] Il ne veut pas d'étirements. Demande-lui en une phrase si tu termines et enregistres la séance ; à son oui, sport_coach finish.")
+                say("toutes les séries sont faites.", "son accord pour passer aux étirements"),
+                "[SYSTÈME] Il ne veut pas d'étirements. À savoir de lui : si tu termines et enregistres la séance ; à son oui, sport_coach finish.")
         }
         if (live.optBoolean("warm") || !live.optBoolean("fresh") || !first("warm:$id", now)) return null
-        return Ask(Kind.WARMUP, "Commencer l'échauffement", say("la séance « ${live.optString("name")} » est ouverte.", "Demande-lui si vous commencez l'échauffement."),
-            "[SYSTÈME] Il ne fait pas l'échauffement maintenant. Dis-lui en une phrase le premier exercice : ${line(live)} N'appelle aucun outil.")
+        return Ask(Kind.WARMUP, "Commencer l'échauffement", say("la séance « ${live.optString("name")} » est ouverte.", "son accord pour commencer l'échauffement"),
+            "[SYSTÈME] Il ne fait pas l'échauffement maintenant. La suite, à lui dire : premier exercice, ${line(live)} N'appelle aucun outil.")
     }
 
     /** Séance enregistrée par Fitness à la fin des étirements, ou étirements finis avec des séries en attente. */
@@ -65,7 +65,7 @@ class SportFlow {
         if (live != null) {
             val left = live.optInt("all") - live.optInt("made")
             return if (live.optBoolean("stretched") && !live.optBoolean("finished") && left > 0 && first("left:" + live.optString("id"), now))
-                say("les étirements sont finis, mais $left série${if (left > 1) "s ne sont pas notées" else " n'est pas notée"}.", "Demande-lui s'il les a faites, ou si tu termines la séance ainsi. Rien n'est encore enregistré.")
+                say("les étirements sont finis, mais $left série${if (left > 1) "s ne sont pas notées" else " n'est pas notée"}.", "s'il les a faites, ou si tu termines la séance ainsi ; rien n'est encore enregistré")
             else null
         }
         val done = report.optJSONArray("history")?.optJSONObject(0) ?: return null
@@ -73,14 +73,15 @@ class SportFlow {
         last = ""
         // Terminée à sa demande : le résultat de Fitness est déjà dit.
         if (done.optString("status") != "completed" || now - voiceAt < 30_000L) return null
-        return say("la séance « ${done.optString("name")} » est terminée et enregistrée.", "Annonce-le et félicite-le, sans donner de chiffre.")
+        return "[SYSTÈME] Séance de sport : la séance « ${done.optString("name")} » est terminée et enregistrée. Aucun chiffre à donner, rien à demander, aucun outil."
     }
 
     private fun line(l: JSONObject) = "${l.optString("exercise")}, série ${l.optInt("set")} sur ${l.optInt("sets")}" +
         (l.optDouble("kg").takeIf { !it.isNaN() && it > 0 }?.let { ", ${if (it == Math.rint(it)) it.toLong().toString() else it.toString().replace('.', ',')} kilos" } ?: "") +
         (if (l.isNull("seconds")) ", ${l.optString("reps")} répétitions." else ", ${l.optInt("seconds")} secondes.")
-    private fun refuse(fact: String) = "[SYSTÈME] $fact Dis-lui simplement que tu es là quand il veut, sans insister, sans outil."
-    private fun say(fact: String, order: String) = "[SYSTÈME] Séance de sport : $fact $order Une ou deux phrases courtes, avec tes mots et une tournure nouvelle. Puis attends sa réponse, sans outil : le téléphone entend son oui et lance la suite."
+    private fun refuse(fact: String) = "[SYSTÈME] $fact Rien ne presse : n'insiste pas, aucun outil."
+    /** Un fait et ce qu'il faut savoir de lui ; la façon de le dire appartient à YANIS. */
+    private fun say(fact: String, need: String) = "[SYSTÈME] Séance de sport : $fact À savoir de lui : $need. C'est bref. Puis attends sa réponse, sans outil : le téléphone entend son oui et lance la suite."
 
     /** Ce qu'il faut faire pour commencer : [start] null si la séance est déjà ouverte, [warm] s'il faut enchaîner sur l'échauffement. */
     data class Arrival(val start: Map<String, String>?, val warm: Boolean)

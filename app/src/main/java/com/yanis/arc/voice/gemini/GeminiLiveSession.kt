@@ -96,6 +96,9 @@ class GeminiLiveSession(
             presence.turn(user, if (cut >= 0L) "" else reply, now)?.let { side.advise(it) }
             if (user.isNotEmpty()) about(generation, user)
         }
+        // En séance aussi, une tournure qui revient s'entend : soufflé avec la prochaine annonce, jamais seul.
+        if (reply.isNotEmpty() && privateTurns <= 0 && cut < 0L && tools?.training() == true && tools?.waitingForYes() != true)
+            habit = presence.turn(user, reply, android.os.SystemClock.elapsedRealtime()).orEmpty()
         // Un temps de chrono, un exercice annoncé : gardé avec la séance, pas dans le fil des conversations.
         if (user.isEmpty() && reply.isNotEmpty() && privateTurns <= 0 && tools?.training() == true) tools?.sportSpoke(reply)
         else if (user.isNotEmpty() || reply.isNotEmpty()) {
@@ -650,6 +653,8 @@ class GeminiLiveSession(
     @Volatile private var mainTalking = false
     /** Conseils pour la prochaine réponse, joints au résultat d'un outil. */
     private val side = SideNotes()
+    /** Ce qui revient trop dans ses dernières phrases de séance. */
+    private var habit = ""
     /** Annonce de séance : dite avec le temps exact, protégée du bruit, et redite si elle n'a pas été entendue. */
     private fun announce(id: Long, text: String, again: Boolean = false) = deliverWhenQuiet(id, text, 0, again) {}
 
@@ -665,7 +670,8 @@ class GeminiLiveSession(
             audio?.announcing()
             delivery.sent(fresh, now, again)
             VoiceJournal.note(VoiceJournal.Kind.SPORT, if (text.startsWith("[SYSTÈME] Moment calme. Une init")) "initiative" else if (text.startsWith("[SYSTÈME] Moment calme")) "question pour le portrait" else if (again) "annonce redite" else "annonce de séance")
-            done(sendNow(fresh + if (again) SportDelivery.AGAIN else "")); return
+            val vary = habit.takeIf { it.isNotEmpty() && !again && SportVoice.announces(fresh) }?.let { habit = ""; " (Pour toi, à ne pas dire : $it.)" }.orEmpty()
+            done(sendNow(fresh + if (again) SportDelivery.AGAIN else vary)); return
         }
         if (text.startsWith(PRIVATE)) privateTurns = 2
         done(sendNow(text.removePrefix(PRIVATE)))
@@ -698,7 +704,7 @@ class GeminiLiveSession(
         runCatching { tools?.sessionClosed() }
         flushTurn()
         runCatching { tools?.toldLast() }
-        side.reset(); presence.reset(); cutMs = -1L; lastReply = ""; mainWasTalking = false
+        side.reset(); presence.reset(); habit = ""; cutMs = -1L; lastReply = ""; mainWasTalking = false
         generation++ // ignore les callbacks d'une session arrêtée
         cancelLaunch()
         guard.turnEnded()

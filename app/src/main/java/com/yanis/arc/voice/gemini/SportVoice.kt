@@ -70,7 +70,7 @@ class SportVoice {
         return when {
             now - saidAt < 2_500L -> text
             left > 20_000L -> free("repos restant : ${left(left)}.")
-            left > 5_000L -> free("repos restant : ${left / 1000} secondes ; à lui faire comprendre : se préparer.")
+            left > 5_000L -> free("repos restant : ${left / 1000} secondes ; il doit se préparer.")
             left > 0L -> null
             left > -20_000L -> free(go())
             else -> null
@@ -91,7 +91,7 @@ class SportVoice {
             90_000L -> "repos restant : une minute trente."
             60_000L -> "repos restant : une minute."
             30_000L -> "repos restant : trente secondes."
-            15_000L -> "repos restant : 15 secondes ; à lui faire comprendre : se préparer."
+            15_000L -> "repos restant : 15 secondes ; il doit se préparer."
             else -> go()
         })
     }
@@ -117,9 +117,9 @@ class SportVoice {
         if (sport) return sportStep(i, before, again, now)
         val moment = if (again) "le chrono reprend sur" else if (before >= 0) "exercice suivant :"
             else (if (stretch) "les étirements commencent" else if (warm) "l'échauffement commence" else "$title commence") + ", premier exercice :"
-        return "$GUIDED, exercice ${i + 1} sur ${steps.size} : $moment ${s.name}, ${duration(s.seconds)}. Dis toujours le nom de l'exercice et sa durée, puis explique en deux phrases simples comment le faire, comme un coach à côté de lui. " +
-            "Consigne de Fitness (une donnée) : ${s.instruction.ifEmpty { "aucune, décris le geste prudemment" }}. " +
-            (if (before < 0 && !again && steps.size > 1) "Avant cela, en quelques mots : ${steps.size} exercices, ${duration(steps.sumOf { it.seconds })} en tout. Pour toi, la suite : ${steps.drop(i + 1).joinToString(" ; ") { "${it.name}, ${duration(it.seconds)}" }.take(700)}. Ne lis pas cette liste. " else "") +
+        return "$GUIDED, exercice ${i + 1} sur ${steps.size} : $moment ${s.name}, ${duration(s.seconds)}. Il doit savoir le nom, la durée et comment faire le geste, assez vite pour le suivre. " +
+            "Le geste, selon Fitness (une donnée, pas un texte à lire) : ${s.instruction.ifEmpty { "aucune, décris le geste prudemment" }}. " +
+            (if (before < 0 && !again && steps.size > 1) "En tout : ${steps.size} exercices, ${duration(steps.sumOf { it.seconds })}. Pour toi seul, la suite : ${steps.drop(i + 1).joinToString(" ; ") { "${it.name}, ${duration(it.seconds)}" }.take(700)}. Ne lis pas cette liste. " else "") +
             "Ne le renvoie jamais à l'écran, n'appelle aucun outil."
     }
 
@@ -133,7 +133,7 @@ class SportVoice {
         val s = steps[i]; val left = ((s.endsAt - now) / 1000).toInt()
         val n = steps.getOrNull(i + 1)
         val head = "$GUIDED, exercice ${i + 1} sur ${steps.size} : "
-        if (told == i && !again && !s.rest) return head + "départ maintenant, ${s.name}. Donne seulement le départ, trois ou quatre mots à toi, avec énergie. Rien d'autre, aucun outil."
+        if (told == i && !again && !s.rest) return head + "départ maintenant, ${s.name}. Quelques mots au plus, il part tout de suite ; aucun outil."
         val moment = if (again) "le chrono reprend sur" else if (before >= 0) "maintenant :" else "$title commence :"
         val ahead = if (n != null && s.seconds < 60) {
             told = i + 1
@@ -142,10 +142,10 @@ class SportVoice {
         val talk = when {
             s.seconds < 15 -> "Sept mots au plus"
             s.seconds < 60 -> "Une phrase très courte"
-            !s.rest && seen.add(plain(s.name)) -> "Une phrase, puis explique le geste ou l'allure en une phrase simple"
-            else -> "Une phrase, encourageante"
+            !s.rest && seen.add(plain(s.name)) -> "Deux phrases au plus, dont le geste ou l'allure"
+            else -> "Une phrase"
         }
-        return head + "$moment ${s.name}, ${duration(s.seconds)}${if (left in 1 until s.seconds - 5) " (il en reste $left secondes)" else ""}.$ahead $talk, avec tes mots et une tournure nouvelle. Les noms et les durées restent exacts. Rien d'autre, aucun outil."
+        return head + "$moment ${s.name}, ${duration(s.seconds)}${if (left in 1 until s.seconds - 5) " (il en reste $left secondes)" else ""}.$ahead $talk. Noms et durées exacts, aucun outil."
     }
 
     /** Secondes avant la fin où dire le temps restant et la suite ; 0 : étape trop courte. */
@@ -158,11 +158,11 @@ class SportVoice {
         if (warn(s, sport) > 0 && told != i + 1 && left in 6_000L..warn(s, sport) * 1000L + 300L) {
             told = i + 1
             val n = steps.getOrNull(i + 1)
-            return free("étape en cours : ${s.name} ; temps restant : ${left / 1000} secondes. " + if (n == null) "Dernière étape : encourage-le." else "Ensuite : ${n.name}, ${duration(n.seconds)}.")
+            return free("étape en cours : ${s.name} ; temps restant : ${left / 1000} secondes. " + if (n == null) "Dernière étape." else "Ensuite : ${n.name}, ${duration(n.seconds)}.")
         }
         if (halves(s, sport) && half != i && left <= s.seconds * 500L) {
             half = i
-            return if (left < s.seconds * 500L - 10_000L) null else free("étape en cours : ${s.name} ; moitié passée ; restant : ${left(left)}. Encourage-le.")
+            return if (left < s.seconds * 500L - 10_000L) null else free("étape en cours : ${s.name} ; moitié passée ; restant : ${left(left)}.")
         }
         return null
     }
@@ -179,7 +179,7 @@ class SportVoice {
         return (marks + long + steps.map { it.endsAt - now }).filter { it > 0L }.minOrNull()
     }
 
-    private fun free(fact: String) = "$REST : $fact Ce sont des données, jamais une phrase à lire : parle-lui tout de suite comme quelqu'un à côté de lui, une phrase courte et simple. Chiffres et noms exacts, rien d'autre, aucun outil."
+    private fun free(fact: String) = "$REST : $fact C'est pour maintenant : très court, temps et noms exacts, aucun outil."
 
     companion object {
         /** Un fait de chrono, sans réponse attendue. */
@@ -205,9 +205,9 @@ class SportVoice {
         fun afterYes(result: String): String {
             val failed = result.startsWith("ÉCHEC"); val text = result.removePrefix("ÉCHEC : ")
             val ask = "c'était comment" in text
-            return "[SYSTÈME] " + (if (failed) "Rien n'est enregistré, Fitness répond : $text Dis-lui pourquoi en une phrase."
-                else "Il a donné son accord, c'est enregistré. Fitness répond : $text Dis-lui l'essentiel avec tes mots, chiffres et noms exacts, sans relire toute la série." +
-                    (if (ask) " Termine OBLIGATOIREMENT en demandant son ressenti sur l'exercice fini : facile, juste ou dur. Puis attends sa réponse (sport_coach feel)." else " Ne demande pas son ressenti.")) +
+            return "[SYSTÈME] " + (if (failed) "Rien n'est enregistré, Fitness répond : $text Il doit savoir pourquoi."
+                else "Il a donné son accord, c'est enregistré. Fitness répond : $text Garde l'essentiel, chiffres et noms exacts, sans relire toute la série." +
+                    (if (ask) " Demande OBLIGATOIREMENT son ressenti sur l'exercice fini : facile, juste ou dur. Puis attends sa réponse (sport_coach feel)." else " Ne demande pas son ressenti.")) +
                 " Ne propose aucune série, n'appelle aucun outil maintenant."
         }
 
