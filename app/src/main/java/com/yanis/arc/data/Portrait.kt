@@ -207,6 +207,17 @@ object Portrait {
         return out
     }
 
+    /** Ses traits utiles au moment de répondre, selon l'outil qui vient d'être lu : s'adapter ne dépend plus de la seule mémoire du modèle. */
+    fun hint(s: State, tool: String): String? {
+        val kinds = when (tool) {
+            GeminiTools.MEAL_PLAN -> setOf(Kind.TASTE)
+            GeminiTools.SITUATION, GeminiTools.AGENDA_FREE, GeminiTools.INITIATIVE, GeminiTools.MORNING_BRIEF -> setOf(Kind.HABIT, Kind.WAY, Kind.MATTERS)
+            GeminiTools.THINK_HARD -> setOf(Kind.WAY, Kind.MATTERS, Kind.TASTE)
+            else -> return null
+        }
+        return s.traits.filter { it.kind in kinds }.takeLast(6).takeIf { it.isNotEmpty() }?.joinToString(" ; ") { it.text }?.take(700)
+    }
+
     fun read(s: State, remembered: List<String>): String {
         val sure = lines(s)
         return listOfNotNull(

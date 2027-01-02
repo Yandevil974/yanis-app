@@ -496,6 +496,12 @@ interface GeminiToolHost {
 
     /** Fin d'une réponse : ses tournures sont comptées, pour en changer. */
     fun spoke(reply: String) {}
+    /** Un échange terminé, sans contenu privé : le téléphone y cherche ce qu'il a dit de lui. */
+    fun told(user: String) {}
+    /** La conversation se ferme : ce qui attendait d'être noté l'est. */
+    fun toldLast() {}
+    /** Ce que le portrait dit d'utile pour répondre après cet outil ; null s'il n'y a rien. Jamais sur le fil principal. */
+    fun hint(tool: String): String? = null
     /** Une phrase dite par la voix de séance. */
     fun sportSpoke(said: String) {}
     /** Ce que la voix de séance doit savoir de lui. */

@@ -12,7 +12,7 @@ class SportAnnouncerTest {
     private class World {
         var now = 1_000_000L
         private val todo = ArrayList<Triple<Long, Int, () -> Unit>>(); private var n = 0
-        val played = ArrayList<String>(); var completes = 0; val notes = ArrayList<String>()
+        val played = ArrayList<String>(); var completes = 0; val notes = ArrayList<String>(); val told = ArrayList<String>()
         val sent = ArrayList<Pair<Long, String>>(); var dials = 0; var listener: GeminiLiveConnection.Listener? = null
         var answers = true; var refuses = false
         fun later(ms: Long, f: () -> Unit) { todo.add(Triple(now + ms, n++, f)) }
@@ -23,6 +23,7 @@ class SportAnnouncerTest {
         val voice = SportAnnouncer({ l -> dials++; listener = l; later(400L) { if (refuses) l.onClosed("quota") else l.onReady() }
             object : SportAnnouncer.Link {
                 override fun say(text: String): Boolean { sent.add(now to text); if (answers) { later(600L) { l.onEvent(audio("A${sent.size}")) }; later(3_000L) { l.onEvent(done) } }; return true }
+                override fun note(text: String): Boolean = told.add(text)
                 override fun stop() {}
             } }, { ms, f -> later(ms, f) }, { now }, lane, { t, _ -> notes.add(t) })
     }
@@ -92,6 +93,18 @@ class SportAnnouncerTest {
         w.listener!!.onEvent(GeminiLiveProtocol.parse("""{"serverContent":{"outputTranscription":{"text":"Allez, c'est reparti."},"modelTurn":{"parts":[{"inlineData":{"mimeType":"audio/pcm;rate=24000","data":"QUI="}}]}}}"""))
         w.listener!!.onEvent(GeminiLiveProtocol.parse("""{"serverContent":{"turnComplete":true}}""")); w.run(w.now + 100L)
         assertEquals(listOf("Allez, c'est reparti."), heard)
+    }
+
+    @Test fun lesDeuxVoixSeTiennentAuCourant() {
+        val n = SideNotes(); n.add("Trente secondes [x], Monsieur."); assertNull("pas pendant qu'il parle", n.take(false))
+        val t = n.take(true)!!; assertTrue(t.contains("Trente secondes") && t.contains("ne réponds pas") && !t.contains("[x]")); assertNull(n.take(true))
+        n.answered(); assertFalse(n.silent()); n.add("A"); n.take(true); assertTrue("muet après une note", n.silent()); n.add("B"); assertNull(n.take(true))
+        assertFalse(JSONObject(GeminiLiveProtocol.clientText("x", false)).getJSONObject("clientContent").getBoolean("turnComplete"))
+        assertTrue(JSONObject(GeminiLiveProtocol.clientText("x")).getJSONObject("clientContent").getBoolean("turnComplete"))
+
+        val w = World(); w.voice.know("avant", "ouverture"); w.voice.keep(); w.run(w.now + 500L)
+        w.voice.say("x") {}; w.voice.know("j'ai mal dormi", "On y va doucement"); assertTrue("rien pendant l'annonce", w.told.isEmpty())
+        w.run(w.now + 4_000L); assertEquals(1, w.told.size); assertTrue("On y va doucement" in w.told[0] && "avant" !in w.told[0])
     }
 
     @Test fun essaiDUneMinute() {

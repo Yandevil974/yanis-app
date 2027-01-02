@@ -32,6 +32,20 @@ class AndroidGeminiToolHost(private val context: Context, private val bridge: To
     }
 
     override fun spoke(reply: String) { Thread { runCatching { SpeechStyle.spoke(context, reply) } }.start() }
+    /** Dit par lui, pas encore noté : Gemini a jusqu'à l'échange suivant pour le faire, sinon le téléphone s'en charge. */
+    private var toldNow: com.yanis.arc.data.SelfTold.Found? = null
+    @Volatile private var noted = false
+    override fun told(user: String) {
+        toldLast()
+        toldNow = if (noted) null else runCatching { com.yanis.arc.data.SelfTold.find(user) }.getOrNull()
+        noted = false
+    }
+    override fun toldLast() {
+        val f = toldNow.also { toldNow = null } ?: return
+        if (noted) return
+        Thread { runCatching { com.yanis.arc.data.Portrait.update(context) { com.yanis.arc.data.SelfTold.keep(it, f, java.time.LocalDate.now().toString(), System.currentTimeMillis()) to Unit } } }.start()
+    }
+    override fun hint(tool: String): String? = runCatching { com.yanis.arc.data.Portrait.hint(com.yanis.arc.data.Portrait.load(context), tool) }.getOrNull()
     private var wake: () -> Unit = {}
     override fun attachWake(wake: () -> Unit) { this.wake = wake }
 
@@ -40,6 +54,7 @@ class AndroidGeminiToolHost(private val context: Context, private val bridge: To
         if (name == GeminiTools.SPORT_COACH) learning = meaning(args).takeIf { it.isNotEmpty() }?.let { m -> exactWords().lastOrNull()?.let { it to m } }
         else if (name != GeminiTools.CONFIRM_PENDING) learning = null
         val outcome = dispatch(name, args)
+        if (outcome.ok && (name == GeminiTools.REMEMBER || name == GeminiTools.FORGET || name == GeminiTools.PORTRAIT && args.optString("action").trim().lowercase() !in setOf("", "read", "quiet", "curious"))) noted = true
         if (name == GeminiTools.SPORT_COACH) { if (outcome.silent) learning = before else if (!outcome.ok) learning = null else if (confirmation.summary() == null) learnNow() }
         if (outcome.ok) actLabel(name, args)?.let { runCatching { com.yanis.arc.data.OneYanis.act(context, it, false) } }
         if (outcome.ok) habitLabel(name, args)?.let { runCatching { com.yanis.arc.data.HabitRoutines.record(context, it) } }

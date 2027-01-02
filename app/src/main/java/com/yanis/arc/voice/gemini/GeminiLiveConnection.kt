@@ -133,9 +133,9 @@ class GeminiLiveConnection(
         if (active && ready && current != null) current.send(GeminiLiveProtocol.image(jpeg)) else false
     }
 
-    fun sendText(text: String): Boolean = synchronized(lock) {
+    fun sendText(text: String, answer: Boolean = true): Boolean = synchronized(lock) {
         val current = socket
-        if (active && ready && current != null) current.send(GeminiLiveProtocol.clientText(text)) else false
+        if (active && ready && current != null) current.send(GeminiLiveProtocol.clientText(text, answer)) else false
     }
 
     fun sendToolResponse(message: String): Boolean = synchronized(lock) {

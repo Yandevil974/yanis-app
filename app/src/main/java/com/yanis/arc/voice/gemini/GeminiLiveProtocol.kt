@@ -66,11 +66,11 @@ object GeminiLiveProtocol {
         .put("mimeType", "image/jpeg")
         .put("data", Base64.getEncoder().encodeToString(jpeg)))).toString()
 
-    /** Un tour de texte envoyé par le téléphone (jamais par l'écran) : Gemini y répond à voix haute. */
-    fun clientText(text: String): String = JSONObject().put("clientContent", JSONObject()
+    /** Un tour de texte envoyé par le téléphone (jamais par l'écran) : Gemini y répond à voix haute, sauf si [answer] est faux (ajout au fil). */
+    fun clientText(text: String, answer: Boolean = true): String = JSONObject().put("clientContent", JSONObject()
         .put("turns", JSONArray().put(JSONObject().put("role", "user")
             .put("parts", JSONArray().put(JSONObject().put("text", text)))))
-        .put("turnComplete", true)).toString()
+        .put("turnComplete", answer)).toString()
 
     fun audioStreamEnd(): String = JSONObject().put("realtimeInput", JSONObject().put("audioStreamEnd", true)).toString()
 
