@@ -35,13 +35,13 @@ class GymDayTest {
         val said = ArrayList<String>()
         fun hear(ms: Long) { val end = fit.now + ms; while (fit.now < end) { voice.update(0L, "Tirage, série 1 sur 2.", fit.drill, fit.now); voice.due(fit.now)?.let { said += it }; fit.now += 500L } }
         hear(63_000L); fit.drill = null
-        assertTrue(said.toString(), "warmup un" in said[0] && "warmup deux" in said[1] && "terminé" in said[2] && "Tirage" in said[2])
+        assertTrue(said.toString(), said.size == 5 && "warmup un" in said[0] && "2 exercices, 1 minute" in said[0] && "10 secondes" in said[1] && "Ensuite : warmup deux" in said[1] && "warmup deux" in said[2] && "Dernière" in said[3] && "terminé" in said[4] && "Tirage" in said[4])
         assertNull("aucune question sur un échauffement déjà fait", flow.ask(fit.report(), fit.now))
         // Musculation, puis étirements après un oui.
         fit.set(); assertNull(flow.ask(fit.report(), fit.now)); fit.set()
         assertEquals(SportFlow.Kind.STRETCH, flow.ask(fit.report(), fit.now)!!.kind)
         said.clear(); fit.go("stretch"); hear(63_000L); fit.drill = null
-        assertTrue(said.toString(), said.size == 3 && "stretch un" in said[0] && "terminés" in said[2])
+        assertTrue(said.toString(), said.size == 5 && "stretch un" in said[0] && "terminés" in said[4])
         // Enregistrée : c'est annoncé une fois.
         fit.live = null; fit.saved = true
         assertTrue(flow.news(fit.report(), fit.now, 0L)!!.contains("enregistrée")); assertNull(flow.news(fit.report(), fit.now, 0L))
@@ -84,5 +84,33 @@ class GymDayTest {
 
     @Test fun fitnessLaisseeTranquilleQuandRienNeSePasse() {
         assertEquals(2_000L, SportVoice.every(true, true, false)); assertEquals(3_000L, SportVoice.every(false, true, true)); assertEquals(15_000L, SportVoice.every(false, true, false))
+    }
+
+    /** Il demande l'exercice au milieu de l'échauffement : la réponse est complète, jamais « regardez l'écran ». */
+    @Test fun lEchauffementSeLitEnEntier() {
+        val fit = Fitness(t); fit.start(emptyMap()); fit.go("warmup")
+        val r = fit.report().put("ready", true).put("active", true).put("date", "2027-01-02")
+        for (q in listOf("échauffement", "en cours", "c'est quoi le geste", "combien il reste", "")) {
+            val a = com.yanis.arc.control.SportCoach.spoken(r, q, "2027-01-02", t + 10_000L).text
+            assertTrue(q + a, "exercice 1 sur 2" in a && "reste 20 secondes" in a && "warmup un (30 s) : x" in a && "warmup deux" in a)
+        }
+        r.remove("drill"); assertTrue(com.yanis.arc.control.SportCoach.spoken(r, "étirements", "2027-01-02", t).text.contains("to = stretch"))
+    }
+
+    /** Une seule voix : aucune deuxième connexion pour la séance, et les annonces passent par la conversation. */
+    @Test fun uneSeuleVoix() {
+        val dir = listOf("src/main/java/com/yanis/arc/voice/gemini", "app/src/main/java/com/yanis/arc/voice/gemini").map { java.io.File(it) }.first { it.isDirectory }
+        val session = java.io.File(dir, "GeminiLiveSession.kt").readText()
+        assertEquals(1, Regex("GeminiLiveConnection\\(").findAll(session).count())
+        assertFalse(java.io.File(dir, "SportAnnouncer.kt").exists())
+        assertTrue("TU GUIDES TOUT" in GeminiTools.instruction(java.time.ZonedDateTime.now()))
+    }
+
+    /** Une minute d'essai : trois exercices expliqués, chacun à son heure, puis la fin. */
+    @Test fun essaiDUneMinute() {
+        val v = SportVoice(); val t0 = 50_000L; val said = ArrayList<String>()
+        for (s in 0..60) { val now = t0 + s * 1000L; v.update(0L, "", SportVoice.rehearsal(t0), now); v.due(now)?.let { said += it } }
+        assertEquals(4, said.size); assertTrue("Marche sur place" in said[0] && "Rotations" in said[2] && "terminé" in said[3])
+        assertTrue(said.all { SportVoice.announces(it) }); assertFalse(SportVoice.announces("[SYSTÈME] Moment calme."))
     }
 }

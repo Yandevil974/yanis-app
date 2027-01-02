@@ -35,9 +35,9 @@ class SportPoolTest {
         assertTrue(said[3].first == 600 && "départ maintenant" in said[3].second)
         assertTrue(v.nextIn(t0 + 800_000) == null)
     }
-    @Test fun echauffement_inchange() {
+    @Test fun echauffement_expliqueEtChronometre() {
         val d = drill("Vélo" to 60, "Bras" to 30).put("title", "Échauffement guidé"); val v = SportVoice()
-        v.update(0L, "", d, t0); assertTrue(v.due(t0)!!.contains("deux phrases simples")); assertNull(v.due(t0 + 46_000))
+        v.update(0L, "", d, t0); assertTrue(v.due(t0)!!.contains("deux phrases simples")); assertNull(v.due(t0 + 30_000)); assertTrue("le chrono est dit", v.due(t0 + 46_000)!!.let { "14 secondes" in it && "Ensuite : Bras" in it })
         v.update(0L, "", d, t0 + 60_100); assertTrue(v.due(t0 + 60_100)!!.contains("exercice suivant : Bras"))
     }
     @Test fun proposeePuisEnregistree() {
