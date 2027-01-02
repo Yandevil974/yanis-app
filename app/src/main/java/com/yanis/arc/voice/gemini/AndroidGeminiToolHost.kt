@@ -574,7 +574,8 @@ GeminiTools.HANDISPORT_RECORD -> {
             sportSpeech.clearDrill()
             val w = b.coachCommand(context, "go", mapOf("to" to "warmup"))
             lastFlow = SportFlow.Kind.WARMUP
-            return if (w.ok) began else GeminiToolHost.Outcome(false, "La séance est ouverte, mais l'échauffement n'est pas parti. Fitness répond : ${w.text}")
+            // Déjà lancé d'un doigt dans Fitness : même résultat, Yanis guide.
+            return if (w.ok || report()?.optJSONObject("drill") != null) began else GeminiToolHost.Outcome(false, "La séance est ouverte, mais l'échauffement n'est pas parti. Fitness répond : ${w.text}")
         } finally { flowAt = System.currentTimeMillis() }
     }
 
@@ -649,14 +650,8 @@ GeminiTools.HANDISPORT_RECORD -> {
     @Volatile private var seenDrill = ""
     @Volatile private var rehearsal: JSONObject? = null
     @Volatile private var rehearsalUntil = 0L
-    override fun sportSoon(): Boolean = sportLive || System.currentTimeMillis() - sportSoonAt < 60_000L
-    override fun sportAvoid(): String = runCatching { SpeechStyle.avoid(context) + SpeechStyle.sessionAvoid(context) }.getOrDefault("")
-    override fun sportSpoke(said: String) { Thread { runCatching { SpeechStyle.spoke(context, said); SpeechStyle.sessionSaid(context, said); com.yanis.arc.data.ConversationLog.sessionSaid(context, said) } }.start() }
-    override fun sportAbout(): String = runCatching {
-        (com.yanis.arc.data.Portrait.notes(com.yanis.arc.data.Portrait.load(context)).filterNot { "SUPPOSÉ" in it } + SpeechStyle.notes(context) +
-            com.yanis.arc.data.ConversationLog.recap(com.yanis.arc.data.ConversationLog.load(context), System.currentTimeMillis(), java.time.ZoneId.systemDefault(), 4, 0))
-            .filter { it.isNotBlank() }.joinToString(" ")
-    }.getOrDefault("")
+    private fun sportSoon(): Boolean = sportLive || System.currentTimeMillis() - sportSoonAt < 60_000L
+    override fun sportSpoke(said: String) { Thread { runCatching { SpeechStyle.spoke(context, said); com.yanis.arc.data.ConversationLog.sessionSaid(context, said) } }.start() }
 
     /** « Teste le chrono » : trois faux exercices annoncés par la vraie chaîne, et l'état du lien avec Fitness. */
     private fun rehearse(): GeminiToolHost.Outcome {
@@ -1683,7 +1678,13 @@ GeminiTools.HANDISPORT_RECORD -> {
                 val v = mapOf("to" to to, "seconds" to number("seconds"), "name" to args.optString("name").trim().take(80)).filterValues { it.isNotEmpty() }
                 if (to == "more_rest" || to in setOf("pause", "resume", "stop") || sportSpeech.running && to in setOf("next", "skip_rest"))
                     send("go", v).also { if (it.ok && to == "stop") sportSpeech.clearDrill() }
-                else if (to == "warmup" || to == "stretch") send("go", v).also { if (it.ok) sportSpeech.clearDrill() }
+                else if (to == "warmup" || to == "stretch") {
+                    sportSpeech.clearDrill()
+                    val r = send("go", v)
+                    if (r.ok || bridgeSport.coach(context, 1_500L)?.optJSONObject("drill") != null) { flowAt = System.currentTimeMillis()
+                        GeminiToolHost.Outcome(true, "Le chrono tourne. C'est toi qui guides : ne dis rien maintenant, le premier exercice t'arrive dans un message [SYSTÈME].", silent = true) }
+                    else r
+                }
                 else pendSport(when (to) { "skip_rest" -> "Finir le repos maintenant"; "previous" -> "Revenir à l'exercice d'avant"; "exercise" -> "Passer à l'exercice ${v["name"].orEmpty()}"; else -> "Passer à l'exercice suivant" }) { later("go", v) }
             }
             "fix" -> {

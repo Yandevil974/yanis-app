@@ -63,7 +63,7 @@ object SportCoach {
     const val NOT_ACTIVE = "Le coach n'est pas encore activé pour ce profil dans Fitness. Il s'active sur l'accueil de l'appli."
 
     /** Ce que YANIS peut dire, selon [what] : un muscle, bilan, plan, séance, mesures ou vide pour l'essentiel. */
-    fun spoken(report: JSONObject?, what: String, today: String): Reply {
+    fun spoken(report: JSONObject?, what: String, today: String, now: Long = System.currentTimeMillis()): Reply {
         if (report == null || !report.optBoolean("ready")) return Reply(false, NOT_READY)
         if (!report.optBoolean("active")) return Reply(false, NOT_ACTIVE)
         val w = java.text.Normalizer.normalize(what.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
@@ -71,6 +71,8 @@ object SportCoach {
         val muscles = report.optJSONArray("muscles").objects()
         val picked = muscles.firstOrNull { m -> val n = norm(m.txt("name")); n.isNotEmpty() && (n in w || n.trimEnd('s') in w) } ?: muscles.firstOrNull { alias(w) == it.txt("key") }
         val text = when {
+            report.optJSONObject("drill") != null && Regex("echauff|etire|chrono|en cours|maintenant|la suite|suivant|exercice|geste|mouvement|reste|^$").containsMatchIn(w) -> drill(report.optJSONObject("drill")!!, now)
+            Regex("echauff|etire").containsMatchIn(w) && !asksPast(w) -> "Aucun échauffement ni étirement ne tourne en ce moment. Lance-le avec sport_coach go, to = ${if ("etire" in w) "stretch" else "warmup"} : chaque exercice t'arrivera avec son geste et son temps, et tu le guides à voix haute."
             asksPast(w) && report.optJSONArray("history").objects().isNotEmpty() -> history(report, w, today)
             "debrief" in w -> report.txt("debrief").ifEmpty { "Pas de débriefing : aucune séance terminée aujourd'hui, ou Fitness est plus ancienne que la version 1.41." }
             Regex("projection|a ce rythme").containsMatchIn(w) -> report.txt("projection").ifEmpty { "Fitness ne m'a pas transmis de projection. Il faut sa version 1.41." }
@@ -97,6 +99,17 @@ object SportCoach {
             else -> overview(report)
         }
         return Reply(true, old + text)
+    }
+    /** L'échauffement ou les étirements en cours, en entier : de quoi guider sans regarder l'écran. */
+    private fun drill(d: JSONObject, now: Long): String {
+        val steps = d.optJSONArray("steps").objects(); val i = steps.indexOfFirst { now < it.optLong("endsAt") }
+        if (i < 0) return "${d.txt("title")} : terminé."
+        fun time(s: Int) = if (s >= 60 && s % 60 == 0) "${s / 60} min" else "$s s"
+        fun line(s: JSONObject) = "${s.txt("name")} (${time(s.optInt("seconds"))})" + s.txt("instruction").let { if (it.isEmpty()) "" else " : $it" }
+        val left = ((steps[i].optLong("endsAt") - now) / 1000).coerceAtMost(steps[i].optLong("seconds"))
+        return "${d.txt("title")} en cours, exercice ${i + 1} sur ${steps.size}, reste $left secondes : ${line(steps[i])} " +
+            (if (i == steps.lastIndex) "C'est le dernier." else "Ensuite : " + steps.drop(i + 1).take(10).joinToString(" ; ") { line(it) }) +
+            " Réponds seulement à ce qu'il demande et guide-le à voix haute, sans le renvoyer à l'écran."
     }
     private fun norm(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
     private fun alias(w: String): String = when {

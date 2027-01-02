@@ -80,14 +80,6 @@ object SpeechStyle {
     @Synchronized fun learned(ctx: android.content.Context, said: String, means: String) = save(ctx, "mine", learn(load(ctx, "mine"), said, means, System.currentTimeMillis()))
     @Synchronized fun knows(ctx: android.content.Context, said: String, means: String) = known(load(ctx, "mine"), said, means)
     @Synchronized fun notes(ctx: android.content.Context): List<String> = notes(load(ctx, "mine"), worn(load(ctx, "said")))
-    /** Les dernières phrases de séance, gardées d'une séance à l'autre. */
-    @Synchronized fun sessionSaid(ctx: android.content.Context, said: String) {
-        val line = said.replace(Regex("[\\[\\]«»\\s]+"), " ").trim().take(110)
-        if (line.isNotEmpty()) prefs(ctx).edit().putString("seance", (prefs(ctx).getString("seance", "").orEmpty().split("\n") + line).filter { it.isNotBlank() }.takeLast(8).joinToString("\n")).apply()
-    }
-    @Synchronized fun sessionAvoid(ctx: android.content.Context): String = prefs(ctx).getString("seance", "").orEmpty().split("\n").filter { it.isNotBlank() }
-        .let { l -> if (l.isEmpty()) "" else " Tes dernières phrases de séance, à ne pas reprendre, ni elles ni leur début : " + l.joinToString(" ; ") { "« $it »" } + "." }
-
     /** Rappel court, joint aux consignes pendant la conversation. */
     @Synchronized fun avoid(ctx: android.content.Context): String = worn(load(ctx, "said"), 5).let { if (it.isEmpty()) "" else " Évite ces tournures trop entendues : " + it.joinToString(", ") { t -> "« $t »" } + "." }
     @Synchronized fun forgetAbout(ctx: android.content.Context, topic: String): Int {

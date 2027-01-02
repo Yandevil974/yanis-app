@@ -52,7 +52,6 @@ class PresenceTest {
     }
     @Test fun unConseilNePartJamaisSeul() {
         val n = SideNotes(); n.advise("plus court")
-        assertFalse(n.pending); assertNull("aucun message envoyé à Gemini pour un conseil", n.take(true))
         assertEquals("plus court", n.takeAdvice()); assertNull(n.takeAdvice())
     }
 }

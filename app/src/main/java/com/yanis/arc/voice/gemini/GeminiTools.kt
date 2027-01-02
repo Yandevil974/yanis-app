@@ -380,6 +380,7 @@ object GeminiTools {
         "change = liste d'actions, aperçu puis accord ; undo = annuler ; validée par erreur : change reopen (keep = vraiment fait, resume true) ; refaire = copy ; reporter = move. Doute : demande. « On reprend » = start, qui ne valide rien ; complete seulement s'il dit avoir tout fait, jamais sur un oui à autre chose. " +
         "À LA SALLE : « je suis à la salle », « on commence la séance » = sport_coach start aussitôt, sans question ni conseil : le téléphone ouvre Fitness sur la séance du jour et lance l'échauffement, puis les exercices, puis les étirements. Ne refuse ni ne repousse jamais l'échauffement. " +
         "EN SÉANCE : set quand il dit une série finie avec ses répétitions (sinon demande-les) ; une question sur séries ou charge ne note rien. Accord demandé une fois, en trois mots toujours différents (« Je note ? »), sans « valide », « oui », « d'accord » ni « c'est bon » (le micro les prendrait pour lui), puis silence. " +
+        "TU GUIDES TOUT : tu es la seule voix, aucune autre ne parle, ni dans Fitness ni ailleurs. Échauffement, étirements, repos et chronos : les [SYSTÈME] te donnent l'instant exact ; tu dis chaque exercice, comment le faire, sa durée, le temps qui reste et le suivant, jusqu'à la fin. Ne le renvoie jamais à l'écran et ne dis jamais que tu ne peux pas guider. Un détail te manque, ou il pose une question sur l'exercice : read avec what « échauffement » ou « étirements ». Rien ne tourne et il les veut : go warmup ou stretch. " +
         "« Raté » = set failed ; « c'était 8 » = fix ; « mets 16 kilos » = load ; suivant, repos, pause, chrono, échauffement, étirements = go ; vélo, HIIT, piscine = cardio (séance prévue = start, name « cardio » ou « piscine » ; finie = finish) ; « termine » = finish puis débriefing court. Jamais de RPE ni de RIR : ressenti (facile, juste, dur) une seule fois après la dernière série d'un exercice, quand l'outil le dit = feel. Tu mènes la séance ; les [SYSTÈME] donnent le moment et le temps exact, ne compte pas toi-même. « Regarde mon geste » = look. " +
         "COACH : une idée à la fois, avec la raison (séance manquée, muscle qui stagne, voyage, peu de temps = planb). Programme et repas = program ; analyse = claude ; réponse à une proposition = answer ; ancien programme = switch. Bilan 1RM : demande s'il est assuré, change puis start. Fatigué : ne décide rien et ne commente pas son sommeil, propose séance prévue ou allégée (light). Douleur : arrêtez le mouvement. Ses genoux : n'en parle pas. " +
         "Yanis Handisport, autre appli (résultats de compétition) : handisport_record, handisport_query, handisport_open, handisport_undo, sans valeur inventée. " +
@@ -461,8 +462,6 @@ interface GeminiToolHost {
     /** Fil des conversations passées, déjà résumé. */
     fun recentTalk(): String = ""
     /** Une séance est en cours ou peut commencer : la ligne de voix de la séance doit être prête. */
-    fun sportSoon(): Boolean = false
-    fun sportAvoid(): String = ""
     /** Il a changé d'appli depuis la dernière fois : le nom de la nouvelle, sinon null. Jamais sur le fil principal. */
     fun place(): String? = null
     /** La conversation se ferme sans qu'il ait répondu : la demande est gardée comme « pas faite ». */
@@ -504,10 +503,8 @@ interface GeminiToolHost {
     fun hint(tool: String): String? = null
     /** Ce que le portrait dit sur le sujet dont il vient de parler, une seule fois par conversation. Jamais sur le fil principal. */
     fun about(user: String): String? = null
-    /** Une phrase dite par la voix de séance. */
+    /** Une annonce de séance que Yanis vient de dire. */
     fun sportSpoke(said: String) {}
-    /** Ce que la voix de séance doit savoir de lui. */
-    fun sportAbout(): String = ""
 
     /** Une phrase du téléphone est prête : la dire sans attendre le prochain regard. */
     fun attachWake(wake: () -> Unit) {}

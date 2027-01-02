@@ -108,7 +108,7 @@ class SportVoice {
             else free(if (stretch) "étirements : terminés." else if (warm) "échauffement : terminé." + (if (next.isEmpty()) "" else " Ensuite : musculation, premier exercice : $next") else "$end : terminé.")
         }
         val sport = !stretch && !warm
-        if (i == at) return if (sport) during(i, now) else null
+        if (i == at) return during(i, now, sport)
         val before = at
         at = i
         val again = back
@@ -117,8 +117,10 @@ class SportVoice {
         if (sport) return sportStep(i, before, again, now)
         val moment = if (again) "le chrono reprend sur" else if (before >= 0) "exercice suivant :"
             else (if (stretch) "les étirements commencent" else if (warm) "l'échauffement commence" else "$title commence") + ", premier exercice :"
-        return "$GUIDED, exercice ${i + 1} sur ${steps.size} : $moment ${s.name}, ${duration(s.seconds)}. Annonce-le avec tes mots, en disant toujours le nom de l'exercice et sa durée, puis explique en deux phrases simples comment le faire. " +
-            "Consigne de Fitness (une donnée) : ${s.instruction.ifEmpty { "aucune, décris le geste prudemment" }}. Autre tournure que la fois d'avant, rien de plus, n'appelle aucun outil."
+        return "$GUIDED, exercice ${i + 1} sur ${steps.size} : $moment ${s.name}, ${duration(s.seconds)}. Dis toujours le nom de l'exercice et sa durée, puis explique en deux phrases simples comment le faire, comme un coach à côté de lui. " +
+            "Consigne de Fitness (une donnée) : ${s.instruction.ifEmpty { "aucune, décris le geste prudemment" }}. " +
+            (if (before < 0 && !again && steps.size > 1) "Avant cela, en quelques mots : ${steps.size} exercices, ${duration(steps.sumOf { it.seconds })} en tout. Pour toi, la suite : ${steps.drop(i + 1).joinToString(" ; ") { "${it.name}, ${duration(it.seconds)}" }.take(700)}. Ne lis pas cette liste. " else "") +
+            "Ne le renvoie jamais à l'écran, n'appelle aucun outil."
     }
 
     private fun plain(name: String) = norm(name).replace(Regex("\\b\\d+( \\d+)?\\b"), "").trim()
@@ -146,36 +148,41 @@ class SportVoice {
         return head + "$moment ${s.name}, ${duration(s.seconds)}${if (left in 1 until s.seconds - 5) " (il en reste $left secondes)" else ""}.$ahead $talk, avec tes mots et une tournure nouvelle. Les noms et les durées restent exacts. Rien d'autre, aucun outil."
     }
 
-    /** Pendant une longue étape : la moitié, puis la suite quinze secondes avant. */
-    private fun during(i: Int, now: Long): String? {
+    /** Secondes avant la fin où dire le temps restant et la suite ; 0 : étape trop courte. */
+    private fun warn(s: Step, sport: Boolean) = if (s.seconds >= 60) 15 else if (!sport && s.seconds >= 30) 10 else 0
+    private fun halves(s: Step, sport: Boolean) = s.seconds >= if (sport) 240 else 120
+
+    /** Pendant une étape : la moitié si elle est longue, puis le temps qui reste et la suite juste avant la fin. */
+    private fun during(i: Int, now: Long, sport: Boolean): String? {
         val s = steps[i]; val left = s.endsAt - now
-        if (s.seconds >= 60 && told != i + 1 && left in 6_000L..15_300L) {
+        if (warn(s, sport) > 0 && told != i + 1 && left in 6_000L..warn(s, sport) * 1000L + 300L) {
             told = i + 1
             val n = steps.getOrNull(i + 1)
             return free("étape en cours : ${s.name} ; temps restant : ${left / 1000} secondes. " + if (n == null) "Dernière étape : encourage-le." else "Ensuite : ${n.name}, ${duration(n.seconds)}.")
         }
-        if (s.seconds >= 240 && half != i && left <= s.seconds * 500L) {
+        if (halves(s, sport) && half != i && left <= s.seconds * 500L) {
             half = i
             return if (left < s.seconds * 500L - 10_000L) null else free("étape en cours : ${s.name} ; moitié passée ; restant : ${left(left)}. Encourage-le.")
         }
         return null
     }
 
-    private fun duration(s: Int) = if (s >= 60 && s % 60 == 0) "${s / 60} minute${if (s >= 120) "s" else ""}" else "$s secondes"
+    private fun duration(s: Int) = if (s >= 60 && s % 60 == 0) "${s / 60} minute${if (s >= 120) "s" else ""}" else if (s > 120) "${s / 60} minutes ${s % 60}" else "$s secondes"
 
     /** Dans combien de temps regarder à nouveau, pour tomber juste. */
     @Synchronized fun nextIn(now: Long): Long? {
         val marks = if (restUntil > 0L) MARKS.filter { it !in said }.map { restUntil - it - now } else emptyList()
         val i = steps.indexOfFirst { now < it.endsAt }
-        val long = if (i >= 0 && steps[i].seconds >= 60 && !title.contains("tirement") && !title.contains("chauffement"))
-            listOf(steps[i].endsAt - 15_000L - now) + (if (steps[i].seconds >= 240) listOf(steps[i].endsAt - steps[i].seconds * 500L - now) else emptyList()) else emptyList()
+        val sport = !title.contains("tirement") && !title.contains("chauffement")
+        val long = if (i >= 0 && warn(steps[i], sport) > 0)
+            listOf(steps[i].endsAt - warn(steps[i], sport) * 1000L - now) + (if (halves(steps[i], sport)) listOf(steps[i].endsAt - steps[i].seconds * 500L - now) else emptyList()) else emptyList()
         return (marks + long + steps.map { it.endsAt - now }).filter { it > 0L }.minOrNull()
     }
 
-    private fun free(fact: String) = "$REST : $fact Ce sont des données, jamais une phrase à lire : parle-lui tout de suite comme quelqu'un à côté de lui, une phrase courte inventée à l'instant. Chiffres et noms exacts, rien d'autre, aucun outil."
+    private fun free(fact: String) = "$REST : $fact Ce sont des données, jamais une phrase à lire : parle-lui tout de suite comme quelqu'un à côté de lui, une phrase courte et simple. Chiffres et noms exacts, rien d'autre, aucun outil."
 
     companion object {
-        /** Un fait de chrono, sans réponse attendue : dit par la ligne de la séance. */
+        /** Un fait de chrono, sans réponse attendue. */
         fun announces(text: String): Boolean = text.startsWith(REST) || text.startsWith(GUIDED)
         /** Regarder Fitness : toujours si elle est installée. Le calme ne compte que pour parler, pas pour voir. */
         fun looks(calm: Boolean, training: Boolean, fitness: Boolean): Boolean = calm || training || fitness
