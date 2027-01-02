@@ -415,7 +415,7 @@ class GeminiLiveSession(
         }
         if (real.name == GeminiTools.END_CONVERSATION) {
             // Gemini ne raccroche pas de lui-même : il faut que le téléphone ait entendu la demande. La transcription peut arriver un peu après.
-            fun wanted(): Boolean = !extras || HangUp.asksEnd(if (heard.isNotBlank()) heard.toString()
+            fun wanted(): Boolean = !extras || HangUp.matches(if (heard.isNotBlank()) heard.toString()
                 else asked.lastOrNull().orEmpty().takeIf { android.os.SystemClock.elapsedRealtime() - userAt < 15_000L }.orEmpty())
             if (wanted()) { stall.toolAnswered(real.name, "", 0L, false); hangUp(); return }
             main.postDelayed({ if (generation == id) {

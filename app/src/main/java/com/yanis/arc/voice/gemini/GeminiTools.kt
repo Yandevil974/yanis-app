@@ -344,7 +344,7 @@ object GeminiTools {
             listOf(Param("action", "STRING", "new, old ou which", true))))
         .put(tool(WATCH_ACCESS, "Accès de la montre à YANIS par le Wi-Fi. action = allow (« autorise la montre »), remove (« retire la montre »). Seulement à la demande de l'utilisateur.",
             listOf(Param("action", "STRING", "allow ou remove", true))))
-        .put(tool(END_CONVERSATION, "Coupe la conversation vocale et remet YANIS en veille, micro fermé. Seulement quand l'utilisateur demande de couper, raccrocher, arrêter d'écouter ou dit au revoir. « Stop » seul arrête seulement ce que tu lis.", emptyList()))
+        .put(tool(END_CONVERSATION, "Coupe la conversation vocale et remet YANIS en veille, micro fermé. Seulement s'il dit « tu peux couper la communication ». « Stop » seul arrête seulement ce que tu lis.", emptyList()))
         .put(tool(CONFIRM_PENDING, "Exécute l'action en attente, seulement après que l'utilisateur a dit oui à voix haute. Le téléphone vérifie ce oui ; sans oui entendu, rien ne part.", emptyList()))
         .put(tool(CANCEL_PENDING, "Annule l'action en attente quand l'utilisateur dit non ou change d'avis.", emptyList()))
         .put(tool(PREPARE_EMAIL, "Ouvre un brouillon d'e-mail. N'envoie jamais : l'utilisateur relit et envoie lui-même.",
@@ -373,7 +373,7 @@ object GeminiTools {
         "MÉTHODES apprises plus bas : applique-les sans l'annoncer ; il en explique une = improve learn ; « tu t'es trompé, note-le » = improve note. " +
         "INITIATIVES : le téléphone dit quand et quoi ; une à la fois, avec la raison ; refus = n'insiste pas ; « pourquoi tu me dis ça ? » = initiative why, puis la vraie raison, simplement ; « quelque chose à me proposer ? » = initiative list. " +
         "UN SEUL YANIS : partout le même, le fil continue : ni bonjour ni présentation. « Ici », « ça » = current_app puis screen_read. Demande restée sans réponse : pas faite, relance-la et redemande son accord. " +
-        "RACCROCHER : jamais de toi-même, même après un long silence ; tu restes là, sans relancer. « coupe », « raccroche », « au revoir » = end_conversation, sans parler. « Reste avec moi » : deux mots. " +
+        "RACCROCHER : seulement quand il dit « tu peux couper la communication » = end_conversation, sans parler. « Au revoir », « coupe », « bonne nuit » ou un long silence ne ferment rien : réponds naturellement ou tais-toi, et reste là. " +
         "SITUATION : Fitness, agenda et Mon 2027 sont une seule vie. Avant de parler semaine, objectifs ou proposition : situation_read, et rien d'autre que ce qui y est écrit. Chevauchement : dis-le, propose, n'agis qu'avec son accord. Donnée absente : dis-le, n'invente rien. Jamais de limite inventée : essaie l'outil. " +
         PLAN_RULES +
         "FITNESS (sport_coach) : tu contrôles l'appli, seule voix, rien n'y est verrouillé, même validé. Rien ne s'écrit sans son accord. sport_status pour la journée, sport_do pour ouvrir ou reporter un rappel. Avant d'affirmer : read avec what = ses mots (agenda, en cours, objectif, programme, muscle, 1RM, projection, débriefing, carnet, « séance de mardi », « charges prescrites hier »). " +
