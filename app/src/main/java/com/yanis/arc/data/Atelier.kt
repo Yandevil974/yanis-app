@@ -126,7 +126,7 @@ object Atelier {
         Step.SENT -> "Demande envoyée"
         Step.CODING -> if (p.keeping) "Enregistrement" else "Claude code"
         Step.BUILDING -> "Fabrication en cours"
-        Step.QUESTION -> "Question pour toi"
+        Step.QUESTION -> "Question pour vous"
         Step.MOCKUP -> "Maquette à valider"
         Step.READY -> "Prêt"
         Step.DONE -> if (p.keeping) "Version gardée" else "Terminé"
@@ -170,7 +170,7 @@ object Atelier {
 
     fun failure(code: Int): String = when (code) {
         401 -> "La clé GitHub est refusée : elle est fausse ou périmée. Il faut en refaire une et la saisir dans les réglages, page des clés."
-        403, 404 -> "La clé GitHub n'a pas accès à l'atelier : vérifie qu'elle vise yanis-atelier, avec Issues en lecture et écriture et Contents en lecture."
+        403, 404 -> "La clé GitHub n'a pas accès à l'atelier : vérifiez qu'elle vise yanis-atelier, avec Issues en lecture et écriture et Contents en lecture."
         410 -> "Les demandes sont désactivées dans le dépôt de l'atelier."
         else -> "GitHub ne répond pas correctement (code $code)."
     }
@@ -234,11 +234,11 @@ object Atelier {
             trouble = ""
             store(ctx, Project(n, if (root > 0) root else n, app, request, Step.SENT, System.currentTimeMillis(), keeping = keeping, repo = repo))
             watch(ctx)
-            "C'est transmis à l'atelier. Je te préviens dès qu'il y a du nouveau."
+            "C'est transmis à l'atelier. Je vous préviens dès qu'il y a du nouveau."
         } catch (e: ApiError) {
             "ÉCHEC : rien n'est parti. ${failure(e.code)}"
         } catch (_: Exception) {
-            "ÉCHEC : la connexion a coupé. Je ne sais pas si la demande est partie : vérifie dans l'atelier avant de la refaire."
+            "ÉCHEC : la connexion a coupé. Je ne sais pas si la demande est partie : vérifiez dans l'atelier avant de la refaire."
         }
     }
 

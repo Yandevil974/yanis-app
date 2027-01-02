@@ -17,6 +17,7 @@ object InitiativeAlarm {
     private const val REQ_ALARM = 7611
     private const val REQ_OPEN = 7612
     private const val NOTIF = 7613
+    private const val REQ_MOVED = 7614
     val TIMES = listOf(10 * 60, 19 * 60)
 
     fun nextTimes(now: ZonedDateTime): ZonedDateTime = TIMES.map { SportReminder.nextTrigger(now, it) }.minByOrNull { it.toInstant() }!!
@@ -41,6 +42,13 @@ object InitiativeAlarm {
         if ((app.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.mode.let { it == AudioManager.MODE_IN_CALL || it == AudioManager.MODE_RINGTONE }) return
         if ((com.yanis.arc.control.SportBridge.fetch(app) as? com.yanis.arc.control.SportBridge.Fetch.Ok)?.summary?.workoutActive == true) return
         val idea = Initiatives.pick(s, Initiatives.look(app, true).filter { Initiatives.urgent(it, today) }, now, today) ?: return
+        when (val t = Pace.claim(app, Pace.Kind.INITIATIVE)) {
+            is Pace.Turn.Later -> { (app.getSystemService(Context.ALARM_SERVICE) as? AlarmManager)?.let { am -> runCatching {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + t.minutes * 60_000L,
+                    PendingIntent.getBroadcast(app, REQ_MOVED, Intent(app, InitiativeReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)) } }; return }
+            Pace.Turn.Drop -> return
+            Pace.Turn.Go -> {}
+        }
         Initiatives.update(app) { Initiatives.told(it, idea, now, today).copy(notified = today.toString()) }
         MorningBriefing.postVoice(app, "yanis_initiatives", "Propositions de YANIS", NOTIF, REQ_OPEN, "YANIS a remarqué quelque chose", Initiatives.short(idea),
             MorningBriefing.MARK_INITIATIVE + idea.key + "|" + Initiatives.note(idea), wake = false)

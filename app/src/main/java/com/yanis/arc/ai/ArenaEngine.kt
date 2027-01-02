@@ -305,7 +305,7 @@ class ArenaEngine(private val executeTool: suspend (ToolCall) -> ActionResult) {
                     !requestedApp.equals(failedOpenAppQuery, ignoreCase = true)
                 ) {
                     ActionResult.failed(
-                        spoken = "Je n'ouvre pas « $requestedApp » à la place de « $failedOpenAppQuery » sans ta confirmation.",
+                        spoken = "Je n'ouvre pas « $requestedApp » à la place de « $failedOpenAppQuery » sans votre confirmation.",
                         technical = "ArenaEngine guard: substitute open_app('$requestedApp') blocked after failed '$failedOpenAppQuery'"
                     )
                 } else {

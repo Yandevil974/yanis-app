@@ -169,7 +169,7 @@ object Plan2027 {
         val own = g.steps.filterNot { it.fit }
         val real = phases.map {
             Step("${it.name.take(34).trim()}, du ${shortDate(it.from)} au ${shortDate(it.to)}", it.to < today.toString(),
-                listOfNotNull(it.what.trim().take(90).ifEmpty { null }, "Seulement avec ton accord".takeIf { _ -> it.needsYes }), fit = true, from = it.from, to = it.to)
+                listOfNotNull(it.what.trim().take(90).ifEmpty { null }, "Seulement avec votre accord".takeIf { _ -> it.needsYes }), fit = true, from = it.from, to = it.to)
         }
         val past = g.steps.filter { it.fit && it.to < today.toString() && real.none { r -> r.from <= it.to && r.to >= it.from } }.takeLast(2).map { it.copy(done = true) }
         val steps = (past + real).take((MAX_STEPS - own.size).coerceAtLeast(1)) + own
@@ -377,7 +377,7 @@ object Plan2027 {
         val missing = missing(s.log(today))
         val why = whyOf(s, today)
         val planB = if (missedWeek(s, today)) s.goals.firstOrNull { it.planB.isNotEmpty() } else null
-        return "Check Mon 2027 : viens compléter ta journée." +
+        return "Check Mon 2027 : venez compléter votre journée." +
             (if (missing.isEmpty()) "" else " Il manque : ${missing.joinToString(", ")}.") +
             (why?.let { " Rappel, ${it.title} : ${it.why}." } ?: "") +
             (planB?.let { " Semaine dernière difficile, plan B : ${it.planB}." } ?: "")

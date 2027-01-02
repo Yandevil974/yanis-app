@@ -175,8 +175,8 @@ class AndroidController private constructor(
         if (!hasUsageAccess()) {
             return ActionResult(
                 ok = false,
-                spoken = "Pour savoir quelles applications tu as utilisées récemment, " +
-                        "j'ai besoin de l'autorisation « Accès à l'usage ». Je peux te l'ouvrir.",
+                spoken = "Pour savoir quelles applications vous avez utilisées récemment, " +
+                        "j'ai besoin de l'autorisation « Accès à l'usage ». Je peux vous l'ouvrir.",
                 technical = "AppOps OPSTR_GET_USAGE_STATS -> refusé",
                 needsUserAction = true,
                 permissionLabel = "Accès à l'usage"
@@ -210,7 +210,7 @@ class AndroidController private constructor(
         val names = ordered.mapNotNull { launched[it.key]?.label }
         prefs.edit().putString("last_open_apps", names.joinToString("\n")).apply()
         return ActionResult.done(
-            spoken = "Récemment, tu as utilisé : ${names.joinToString(", ")}.",
+            spoken = "Récemment, vous avez utilisé : ${names.joinToString(", ")}.",
             technical = "UsageStats 3 h -> ${ordered.size} paquets",
             verified = true
         )
@@ -274,7 +274,7 @@ class AndroidController private constructor(
     /** Applications récentes : pas d'API publique. */
     fun showRecents(): ActionResult = ActionResult.failed(
         spoken = "Android n'autorise pas une application à ouvrir le sélecteur " +
-                "d'applications récentes. Utilise le geste du bas de l'écran.",
+                "d'applications récentes. Utilisez le geste du bas de l'écran.",
         technical = "Aucune API publique RECENTS"
     )
 
@@ -338,7 +338,7 @@ class AndroidController private constructor(
                 startSafe(panel.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 ActionResult.done(
                     spoken = "Voici le panneau Wi-Fi. Android ne me laisse pas basculer le Wi-Fi moi-même, " +
-                            "mais tu peux le faire ici en un geste.",
+                            "mais vous pouvez le faire ici en un geste.",
                     technical = "Settings.Panel.ACTION_INTERNET_CONNECTIVITY",
                     verified = true
                 )
@@ -365,7 +365,7 @@ class AndroidController private constructor(
             state == null -> ""
             enable == true && state -> " Le Bluetooth est déjà activé."
             enable == false && !state -> " Le Bluetooth est déjà désactivé."
-            else -> " Android ne m'autorise pas à le basculer : utilise l'interrupteur du panneau."
+            else -> " Android ne m'autorise pas à le basculer : utilisez l'interrupteur du panneau."
         }
         return try {
             startSafe(
@@ -536,7 +536,7 @@ class AndroidController private constructor(
             return ActionResult(
                 ok = false,
                 spoken = "Pour activer le mode Ne pas déranger, Android exige une autorisation " +
-                        "spéciale. Je te l'ouvre : active « Accès aux notifications » pour YANIS.",
+                        "spéciale. Je vous l'ouvre : activez « Accès aux notifications » pour YANIS.",
                 technical = "isNotificationPolicyAccessGranted=false",
                 needsUserAction = true,
                 permissionLabel = "Accès au mode Ne pas déranger"
@@ -578,7 +578,7 @@ class AndroidController private constructor(
                 .putExtra(
                     DevicePolicyManager.EXTRA_ADD_EXPLANATION,
                     "YANIS a besoin de cette autorisation uniquement pour verrouiller " +
-                            "l'écran quand tu le lui demandes à la voix."
+                            "l'écran quand vous le lui demandez à la voix."
                 )
             startSafe(intent)
         } catch (_: Exception) {
@@ -591,7 +591,7 @@ class AndroidController private constructor(
             return ActionResult(
                 ok = false,
                 spoken = "Pour verrouiller l'écran, Android exige que YANIS soit administrateur " +
-                        "de l'appareil. Je peux ouvrir la demande — tu pourras l'annuler à tout moment.",
+                        "de l'appareil. Je peux ouvrir la demande — vous pourrez l'annuler à tout moment.",
                 technical = "isAdminActive=false",
                 needsUserAction = true,
                 permissionLabel = "Administrateur de l'appareil"
@@ -890,7 +890,7 @@ class AndroidController private constructor(
         if (!ok) return ActionResult.failed("Je n'ai pas pu programmer le réveil.", "AlarmManager a échoué")
         return ActionResult.done(
             "Réveil parlé programmé à ${"%02d:%02d".format(hour, minute)}. " +
-                    "Je te parlerai à ce moment-là, au lieu de sonner." +
+                    "Je vous parlerai à ce moment-là, au lieu de sonner." +
                     exactAlarmHint(),
             "réveil parlé dans ${delay / 60000} min (exact=${hasExactAlarmAccess()})",
             verified = true
@@ -938,7 +938,7 @@ class AndroidController private constructor(
             startSafe(Intent.createChooser(intent, "Enregistrer la sauvegarde YANIS")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             ActionResult.done(
-                "Sauvegarde prête : choisis où l'enregistrer. Les clés d'API ne sont " +
+                "Sauvegarde prête : choisissez où l'enregistrer. Les clés d'API ne sont " +
                         "jamais incluses, seulement leur présence.",
                 "ACTION_SEND ${json.toString().length} caractères",
                 verified = true
@@ -1090,7 +1090,7 @@ class AndroidController private constructor(
         val ok = ReminderStore.schedule(ctx, minutes * 60_000L, body)
         if (!ok) return ActionResult.failed("Je n'ai pas pu poser le rappel.", "AlarmManager a échoué")
         return ActionResult.done(
-            "Je te rappelle dans $minutes minute${if (minutes > 1) "s" else ""} : $body." +
+            "Je vous rappelle dans $minutes minute${if (minutes > 1) "s" else ""} : $body." +
                     exactAlarmHint(),
             "rappel dans ${minutes}min (exact=${hasExactAlarmAccess()})",
             verified = true
@@ -1162,7 +1162,7 @@ class AndroidController private constructor(
         }
         return ActionResult.done(
             "Routine enregistrée : ${routine.describe()}. Elle se déclenchera sans que " +
-                    "je te demande confirmation, puisque tu viens de la créer.",
+                    "je vous demande confirmation, puisque vous venez de la créer.",
             "routine=${routine.id}",
             verified = true
         )
@@ -1172,7 +1172,7 @@ class AndroidController private constructor(
         val list = RoutineStore.all(ctx)
         if (list.isEmpty()) {
             return ActionResult.done(
-                "Aucune routine pour l'instant. Dis par exemple : « quand je branche le " +
+                "Aucune routine pour l'instant. Dites par exemple : « quand je branche le " +
                         "chargeur, mode concentration ».",
                 "0 routine", verified = true
             )
@@ -1225,7 +1225,7 @@ class AndroidController private constructor(
     fun readNotifications(limit: Int = 4, onlyApp: String? = null): ActionResult {
         if (!NotificationAccess.isGranted(ctx)) {
             return ActionResult.rejected(
-                "Je ne vois pas tes notifications : il manque l'autorisation « Accès aux notifications ».",
+                "Je ne vois pas vos notifications : il manque l'autorisation « Accès aux notifications ».",
                 "NotificationListener non accordé"
             )
         }
@@ -1255,7 +1255,7 @@ class AndroidController private constructor(
         val done = YanisNotificationService.clearAll(ctx, onlyApp?.takeIf { it.isNotBlank() })
         return when {
             done < 0 -> ActionResult.rejected(
-                "Le service de notifications n'est pas actif : ouvre YANIS une fois, puis redemande.",
+                "Le service de notifications n'est pas actif : ouvrez YANIS une fois, puis redemandez.",
                 "instance nulle"
             )
             done == 0 -> ActionResult.done("Il n'y avait rien à effacer.", "0 effacée", verified = true)
@@ -1271,7 +1271,7 @@ class AndroidController private constructor(
     fun replyNotification(who: String, text: String): ActionResult {
         if (!NotificationAccess.isGranted(ctx)) {
             return ActionResult.rejected(
-                "Sans l'accès aux notifications, je ne peux pas répondre à ta place.",
+                "Sans l'accès aux notifications, je ne peux pas répondre à votre place.",
                 "NotificationListener non accordé"
             )
         }
@@ -1302,7 +1302,7 @@ class AndroidController private constructor(
             }
         if (matches.isEmpty()) {
             return ActionResult.failed(
-                "Je ne vois aucune application « $app » dans tes notifications actuelles.",
+                "Je ne vois aucune application « $app » dans vos notifications actuelles.",
                 "aucun paquet correspondant"
             )
         }
@@ -1447,8 +1447,8 @@ class AndroidController private constructor(
                 if (t.any { it.isDigit() }) {
                     "Je n'ai pas pu composer ce numéro."
                 } else {
-                    "Je ne peux pas lire tes contacts sans l'autorisation « Contacts ». " +
-                            "Accorde-la dans les réglages de YANIS, ou donne-moi le numéro."
+                    "Je ne peux pas lire vos contacts sans l'autorisation « Contacts ». " +
+                            "Accordez-la dans les réglages de YANIS, ou donnez-moi le numéro."
                 },
                 "Contacts : READ_CONTACTS non accordée"
             )
@@ -1457,7 +1457,7 @@ class AndroidController private constructor(
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return runCatching {
             ctx.startActivity(intent)
-            ActionResult.done("Composeur ouvert sur $number. Il te reste à appuyer sur Appeler.",
+            ActionResult.done("Composeur ouvert sur $number. Il vous reste à appuyer sur Appeler.",
                 "ACTION_DIAL tel:$number", verified = true)
         }.getOrElse {
             ActionResult.failed("Je n'ai pas pu ouvrir le composeur.", "${it.javaClass.simpleName}")
@@ -1474,8 +1474,8 @@ class AndroidController private constructor(
         val number = if (t.any { it.isDigit() }) t.replace(Regex("[^0-9+]"), "") else resolveContactNumber(t)
         if (number == null) {
             return ActionResult.rejected(
-                "Je ne peux pas lire tes contacts sans l'autorisation « Contacts ». " +
-                        "Donne-moi le numéro, ou accorde l'autorisation dans les réglages.",
+                "Je ne peux pas lire vos contacts sans l'autorisation « Contacts ». " +
+                        "Donnez-moi le numéro, ou accordez l'autorisation dans les réglages.",
                 "READ_CONTACTS non accordée"
             )
         }
@@ -1485,7 +1485,7 @@ class AndroidController private constructor(
         }
         return runCatching {
             ctx.startActivity(intent)
-            ActionResult.done("Message prêt pour $number. Tu appuies sur Envoyer.",
+            ActionResult.done("Message prêt pour $number. Vous appuyez sur Envoyer.",
                 "ACTION_SENDTO smsto:$number", verified = true)
         }.getOrElse {
             ActionResult.failed("Je n'ai pas pu ouvrir l'application de messages.", "${it.javaClass.simpleName}")
@@ -1525,7 +1525,7 @@ class AndroidController private constructor(
         if (number.isBlank() || body.isBlank()) return ActionResult.failed("Il me faut un numéro et un texte.", "arguments vides")
         if (!hasSmsSendAccess()) {
             return ActionResult.rejected(
-                "L'autorisation d'envoyer des SMS n'est pas accordée. Active « SMS (envoi direct) » dans les réglages de YANIS.",
+                "L'autorisation d'envoyer des SMS n'est pas accordée. Activez « SMS (envoi direct) » dans les réglages de YANIS.",
                 "SEND_SMS non accordée"
             )
         }
@@ -1544,7 +1544,7 @@ class AndroidController private constructor(
         if (number.isBlank()) return ActionResult.failed("Je n'ai pas le numéro.", "vide")
         if (!hasCallAccess()) {
             return ActionResult.rejected(
-                "L'autorisation d'appeler n'est pas accordée. Active « Téléphone (appel direct) » dans les réglages de YANIS.",
+                "L'autorisation d'appeler n'est pas accordée. Activez « Téléphone (appel direct) » dans les réglages de YANIS.",
                 "CALL_PHONE non accordée"
             )
         }
@@ -1600,19 +1600,19 @@ class AndroidController private constructor(
                 }
                 if (q.isEmpty()) go(url, "$name est ouvert.", name)
                 else if (!com.yanis.arc.accessibility.ArenaAccessibilityService.isConnected())
-                    go(url, "$name est ouvert, mais je ne peux pas saisir ta demande : le service d'accessibilité YANIS est désactivé (réglages de YANIS, « Saisie Arena »).", name)
+                    go(url, "$name est ouvert, mais je ne peux pas saisir votre demande : le service d'accessibilité YANIS est désactivé (réglages de YANIS, « Saisie Arena »).", name)
                 else if (!com.yanis.arc.accessibility.ArenaAccessibilityService.arm(q))
                     ActionResult.failed("Le service d'accessibilité n'est plus actif, rien n'a été saisi.", "arm refusé")
-                else go(url, "$name est ouvert. J'essaie de saisir et d'envoyer ta demande : vérifie le résultat à l'écran.", name).also {
+                else go(url, "$name est ouvert. J'essaie de saisir et d'envoyer votre demande : vérifiez le résultat à l'écran.", name).also {
                     if (!it.ok) com.yanis.arc.accessibility.ArenaAccessibilityService.cancel()
                 }
             }
             key.contains("suno") -> if (AppCatalog.find(ctx, "Suno") != null) openApp("Suno") else go("https://suno.com/", "Suno est ouvert dans le navigateur.", "Suno")
-            key.contains("wyylde") -> go("https://www.wyylde.com/", "Page Wyylde ouverte. La connexion et les recherches restent à toi.", "Wyylde")
+            key.contains("wyylde") -> go("https://www.wyylde.com/", "Page Wyylde ouverte. La connexion et les recherches restent à vous.", "Wyylde")
             else -> {
                 val host = site.trim().removePrefix("https://").removePrefix("http://").substringBefore('/')
                 if (host.contains('.') && host.all { it.isLetterOrDigit() || it == '.' || it == '-' }) go("https://$host/", "Page $host ouverte.", host)
-                else ActionResult.failed("Je ne connais pas ce site. Donne-moi son adresse, par exemple exemple.fr.", "site inconnu : $site")
+                else ActionResult.failed("Je ne connais pas ce site. Donnez-moi son adresse, par exemple exemple.fr.", "site inconnu : $site")
             }
         }
     }
@@ -1631,16 +1631,16 @@ class AndroidController private constructor(
                     else -> lookupContacts(t).firstOrNull()?.number?.replace(Regex("[^0-9]"), "")
                 }
                 if (t.isNotEmpty() && number == null) ActionResult.rejected(
-                    "Je ne trouve pas « $t » dans les contacts (ou l'autorisation Contacts manque). Donne-moi le numéro.", "contact introuvable")
+                    "Je ne trouve pas « $t » dans les contacts (ou l'autorisation Contacts manque). Donnez-moi le numéro.", "contact introuvable")
                 else viewLink("https://wa.me/${number.orEmpty()}?text=$enc", "com.whatsapp", "WhatsApp",
-                    "WhatsApp est ouvert avec le message prêt. Tu appuies sur Envoyer.")
+                    "WhatsApp est ouvert avec le message prêt. Vous appuyez sur Envoyer.")
             }
             key.contains("telegram") -> {
                 val user = t.removePrefix("@")
                 if (user.isNotEmpty() && user.all { it.isLetterOrDigit() || it == '_' } && user.length >= 5)
                     viewLink("https://t.me/$user", "org.telegram.messenger", "Telegram", "Conversation Telegram ouverte. Le texte est à écrire ou coller.")
                 else viewLink("tg://msg?text=$enc", "org.telegram.messenger", "Telegram",
-                    "Telegram est ouvert : choisis le contact, le message est prêt. Tu appuies sur Envoyer.")
+                    "Telegram est ouvert : choisissez le contact, le message est prêt. Vous appuyez sur Envoyer.")
             }
             key.contains("messenger") -> {
                 val user = t.removePrefix("@")
@@ -1670,7 +1670,7 @@ class AndroidController private constructor(
                 "com.alibaba.aliexpresshd", "AliExpress", "Recherche « $q » ouverte dans AliExpress. Aucun achat n'est fait.")
             key.contains("uber") -> need() ?: viewLink(
                 "https://m.uber.com/ul/?action=setPickup&pickup=my_location&dropoff[formatted_address]=$enc",
-                "com.ubercab", "Uber", "Course vers « $q » préparée dans Uber. Rien n'est commandé : tu valides toi-même.")
+                "com.ubercab", "Uber", "Course vers « $q » préparée dans Uber. Rien n'est commandé : vous validez vous-même.")
             key.contains("chatgpt") -> viewLink(if (q.isEmpty()) "https://chatgpt.com/" else "https://chatgpt.com/?q=$enc", "com.openai.chatgpt", "ChatGPT",
                 "ChatGPT est ouvert" + if (q.isEmpty()) "." else " avec la question prête.")
             key.contains("claude") -> viewLink(if (q.isEmpty()) "https://claude.ai/new" else "https://claude.ai/new?q=$enc", "com.anthropic.claude", "Claude",
@@ -1729,8 +1729,8 @@ class AndroidController private constructor(
             != PackageManager.PERMISSION_GRANTED
         ) {
             return ActionResult.rejected(
-                "Je ne lis pas ton agenda sans l'autorisation « Calendrier ». " +
-                        "Accorde-la dans les réglages de YANIS, puis redemande-moi.",
+                "Je ne lis pas votre agenda sans l'autorisation « Calendrier ». " +
+                        "Accordez-la dans les réglages de YANIS, puis redemandez-moi.",
                 "READ_CALENDAR non accordée"
             )
         }
@@ -1759,7 +1759,7 @@ class AndroidController private constructor(
 
         if (events.isEmpty()) {
             return ActionResult.done(
-                "Rien dans ton agenda sur les $days prochains jours.",
+                "Rien dans votre agenda sur les $days prochains jours.",
                 "0 événement", verified = true
             )
         }
@@ -1790,7 +1790,7 @@ class AndroidController private constructor(
                 return runCatching {
                     ctx.startActivity(intent)
                     ActionResult.done(
-                        "Recherche de « $q » ouverte dans $label. Touche le titre pour l'écouter.",
+                        "Recherche de « $q » ouverte dans $label. Touchez le titre pour l'écouter.",
                         url, verified = true
                     )
                 }.getOrElse {
@@ -1840,7 +1840,7 @@ class AndroidController private constructor(
 
     private fun exactAlarmHint(): String =
         if (hasExactAlarmAccess()) ""
-        else " Pour que ça sonne à la seconde près écran éteint, autorise « Alarmes et rappels précis » dans les réglages de YANIS."
+        else " Pour que ça sonne à la seconde près écran éteint, autorisez « Alarmes et rappels précis » dans les réglages de YANIS."
 
     fun openAccessibilitySettings() {
         runCatching {

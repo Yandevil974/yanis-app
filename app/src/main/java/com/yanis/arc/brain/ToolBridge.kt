@@ -34,7 +34,7 @@ class ToolBridge(
         "wifi" to "Android interdit depuis la version 10 à une application ordinaire d'activer " +
                 "ou de couper le Wi-Fi. Je peux ouvrir le panneau officiel, où un seul geste suffit.",
         "bluetooth" to "La bascule du Bluetooth est réservée au système depuis Android 13. " +
-                "Je peux ouvrir les réglages Bluetooth ; l'interrupteur reste à toi.",
+                "Je peux ouvrir les réglages Bluetooth ; l'interrupteur reste à vous.",
         "fermer_app" to "Android n'autorise pas une application à fermer une autre application. " +
                 "Je peux revenir à l'accueil, ou ouvrir les réglages de l'application concernée.",
         "arret_telephone" to "Éteindre ou redémarrer complètement le téléphone exige un accès " +
@@ -52,7 +52,7 @@ class ToolBridge(
                 "devenir l'écran d'accueil, ce qui va très loin sans être intrusif.",
         "capture_ecran" to "La capture d'écran n'est pas accessible à une application ordinaire.",
         "defaut" to "Cette action n'est pas disponible pour une application Android ordinaire, " +
-                "et je ne veux pas te faire croire le contraire."
+                "et je ne veux pas vous faire croire le contraire."
     )
 
     /**
@@ -94,15 +94,15 @@ class ToolBridge(
             // Cette réponse passe par le moteur de secours : le dire, avec la raison, au lieu de laisser croire que c'est Gemini.
             val store = com.yanis.arc.voice.gemini.GeminiRelayStore
             val why = when {
-                store.loadApiKey(context) != null -> "Ta clé Gemini est bien là : touche YANIS et parle-moi pour avoir Gemini."
-                store.hasStoredKey(context) -> "Ta clé Gemini est illisible sur ce téléphone : ressaisis-la dans les réglages."
-                else -> "Aucune clé Gemini n'est enregistrée : ajoute-la dans les réglages."
+                store.loadApiKey(context) != null -> "Votre clé Gemini est bien là : touchez YANIS et parlez-moi pour avoir Gemini."
+                store.hasStoredKey(context) -> "Votre clé Gemini est illisible sur ce téléphone : ressaisissez-la dans les réglages."
+                else -> "Aucune clé Gemini n'est enregistrée : ajoutez-la dans les réglages."
             }
-            ActionResult.done("Là, c'est le moteur de secours qui te répond, pas Gemini. $why", "moteur de secours", verified = true)
+            ActionResult.done("Là, c'est le moteur de secours qui vous répond, pas Gemini. $why", "moteur de secours", verified = true)
         }
         "forget_chat" -> ActionResult.done(com.yanis.arc.data.ConversationLog.clear(context), "fil effacé", verified = true)
         "project_do" -> if (args.optString("action") in setOf("status", "show", "hide")) sharedTool(name, args)
-            else ActionResult.failed("Avec le moteur de secours, je peux seulement dire où en est ton projet. Pour envoyer une demande, parle-moi avec Gemini.", "project_do")
+            else ActionResult.failed("Avec le moteur de secours, je peux seulement dire où en est votre projet. Pour envoyer une demande, parlez-moi avec Gemini.", "project_do")
         "ask_claude", "page_do", "life_do", "place_do", "gesture_do", "agenda_free", "meal_plan", "leave_by", "mode_do", "alert_do", "task_do", "morning_brief", "what_happened", "watch_access" -> sharedTool(name, args)
 
         "open_app" -> controller.openApp(args.optString("app", ""))
@@ -242,7 +242,7 @@ class ToolBridge(
         "handisport_undo" -> com.yanis.arc.control.HandisportBridge.undoLast(context)
         "sport_status" -> com.yanis.arc.control.SportBridge.status(context)
         "sport_coach" -> if (args.optString("action") in setOf("read", "set", "keep", "light", "undo", "build")) sharedTool(name, args)
-            else ActionResult.failed("Pour ça, parle-moi avec Gemini, ou réponds dans Fitness, page Mon coach.", "sport_coach")
+            else ActionResult.failed("Pour ça, parlez-moi avec Gemini, ou répondez dans Fitness, page Mon coach.", "sport_coach")
         "sport_do" -> if (args.optString("action").trim().equals("postpone", true)) sharedTool(name, args) else com.yanis.arc.control.SportBridge.run(
             ctx = context,
             action = args.optString("action", "").trim().lowercase().take(10),

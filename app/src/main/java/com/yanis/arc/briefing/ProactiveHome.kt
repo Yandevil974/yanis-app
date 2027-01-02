@@ -30,8 +30,9 @@ object ProactiveHome {
         val s = (com.yanis.arc.control.SportBridge.fetch(app) as? com.yanis.arc.control.SportBridge.Fetch.Ok)?.summary ?: return
         val plan = s.takeIf { it.ready && !it.isStale(com.yanis.arc.control.SportBridge.todayKey()) && !it.workoutActive }?.plannedToday?.firstOrNull() ?: return
         p.edit().putLong("last_gym", now).apply()
-        val text = "Tu es à la salle. Séance prévue : ${plan.name}. On la lance ?"
-        MorningBriefing.postVoice(app, "yanis_sport_voice", "Sport et repas (lus à voix haute)", 7462, 7463, "YANIS — tu es à la salle", text, MorningBriefing.MARK_SPORT + text, wake = false)
+        val text = "Vous êtes à la salle. Séance prévue : ${plan.name}. On la lance ?"
+        MorningBriefing.postVoice(app, "yanis_sport_voice", "Sport et repas (lus à voix haute)", 7462, 7463, "YANIS — vous êtes à la salle", text, MorningBriefing.MARK_SPORT + text, wake = false)
+        Pace.posted(app)
     }
 
     fun hasBackgroundLocation(ctx: Context): Boolean =
@@ -49,7 +50,7 @@ object ProactiveHome {
         val app = ctx.applicationContext
         val home = if (ProactivePrefs.enabled(app)) ProactivePrefs.home(app) else null
         val gym = ProactivePrefs.gym(app)
-        if (home == null && gym == null) return if (!ProactivePrefs.enabled(app)) "L'IA proactive est coupée." else "Définis d'abord la maison."
+        if (home == null && gym == null) return if (!ProactivePrefs.enabled(app)) "L'IA proactive est coupée." else "Définissez d'abord la maison."
         if (ContextCompat.checkSelfPermission(app, android.Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)
             return "Il manque l'autorisation de position."
         if (!hasBackgroundLocation(app)) return "Il manque l'autorisation « Toujours » pour la position : Android ne préviendra pas YANIS sinon."
@@ -104,7 +105,7 @@ class HomeArrivalReceiver : BroadcastReceiver() {
         Thread {
             try {
                 val cfg = MorningBriefing.load(app)
-                MorningBriefing.notifyBriefing(app, MorningBriefing.buildText(app, cfg, arrival = true), "YANIS — tu arrives à la maison")
+                MorningBriefing.notifyBriefing(app, MorningBriefing.buildText(app, cfg, arrival = true), "YANIS — vous arrivez à la maison")
                 ProactiveHome.markNotified(app, now)
             } catch (_: Exception) {
             } finally {

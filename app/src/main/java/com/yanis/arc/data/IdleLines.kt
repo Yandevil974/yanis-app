@@ -27,7 +27,7 @@ object IdleLines {
             },
             workout(sport, hide, today, zone, move) ?: when {
                 !sportApp -> null
-                sport == null || !sport.ready || sport.isStale(today.toString()) -> Line(Kind.SPORT, "Séance du jour", "Ouvre l'appli de sport pour l'actualiser")
+                sport == null || !sport.ready || sport.isStale(today.toString()) -> Line(Kind.SPORT, "Séance du jour", "Ouvrez l'appli de sport pour l'actualiser")
                 else -> Line(Kind.SPORT, "Séance du jour", "Pas de séance aujourd'hui")
             },
             workshop(project))

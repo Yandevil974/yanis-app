@@ -104,7 +104,7 @@ class VoiceEngine(private val context: Context) {
         SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "La reconnaissance a expiré."
         SpeechRecognizer.ERROR_NO_MATCH -> "Je n'ai pas compris."
         SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
-            "Le service de reconnaissance est occupé, réessaie dans un instant."
+            "Le service de reconnaissance est occupé, réessayez dans un instant."
         SpeechRecognizer.ERROR_SERVER -> "Le service de reconnaissance a refusé la demande."
         SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Je n'ai rien entendu."
         else -> "Erreur de reconnaissance vocale."
@@ -114,7 +114,7 @@ class VoiceEngine(private val context: Context) {
         if (!isAvailable()) {
             onError?.invoke(
                 "Aucun service de reconnaissance vocale n'est installé. " +
-                        "Installe « Google » ou « Reconnaissance vocale Google », ou utilise le clavier."
+                        "Installez « Google » ou « Reconnaissance vocale Google », ou utilisez le clavier."
             )
             return
         }

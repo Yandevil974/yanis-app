@@ -847,13 +847,13 @@ object FrenchNlu {
         val s = normalize(raw)
         return when {
             Regex("^(bonjour|salut|hey|coucou|bonsoir)( yanis)?$").containsMatchIn(s) ->
-                "Bonjour. Je t'écoute."
+                "Bonjour. Je vous écoute."
             Regex("^(ca va|comment vas[- ]tu|comment ca va)( yanis)?$").containsMatchIn(s) ->
-                "Tous mes systèmes sont en ligne. Et toi ?"
+                "Tous mes systèmes sont en ligne. Et vous ?"
             Regex("^(merci|merci beaucoup|thanks)( yanis)?$").containsMatchIn(s) ->
                 "Avec plaisir."
             Regex("^(qui es[- ]tu|tu es qui|ton nom)").containsMatchIn(s) ->
-                "Je suis YANIS, ton assistant sur ce téléphone."
+                "Je suis YANIS, votre assistant sur ce téléphone."
             Regex("^(au revoir|a plus|bonne journee|bye)( yanis)?$").containsMatchIn(s) ->
                 "À bientôt."
             // « Oui », « oui, fais-le », « vas-y », « d'accord »… : accepté si la

@@ -30,7 +30,7 @@ object SportMove {
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences("yanis_sport_report", Context.MODE_PRIVATE)
     fun get(ctx: Context, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): Move? = prefs(ctx).let { p ->
-        if (!p.contains("at")) null else current(Move(p.getLong("at", 0L), p.getString("name", null).orEmpty().ifBlank { "Ta séance de sport" }), now, zone)
+        if (!p.contains("at")) null else current(Move(p.getLong("at", 0L), p.getString("name", null).orEmpty().ifBlank { "Votre séance de sport" }), now, zone)
     }
     /** commit : le rappel et l'écran relisent aussitôt. */
     fun set(ctx: Context, m: Move): Boolean = prefs(ctx).edit().putLong("at", m.at).putString("name", m.name.trim().take(80)).commit()

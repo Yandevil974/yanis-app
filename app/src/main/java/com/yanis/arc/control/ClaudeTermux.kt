@@ -154,13 +154,13 @@ object ClaudeTermux {
         fun give(a: Answer): SportCoach.Reply = SportCoach.programJson(a.detail, profile)?.let { SportBridge.coachCommand(ctx, "program", mapOf("json" to it), open = open) }
             ?: SportCoach.Reply(false, "Le programme de Claude est incomplet.")
         val r = give(first)
-        if (r.ok) return first.copy(say = first.say + " " + if (r.text == SportBridge.WAITS) "Ouvre Fitness pour le vérifier et le voir en entier." else r.text)
+        if (r.ok) return first.copy(say = first.say + " " + if (r.text == SportBridge.WAITS) "Ouvrez Fitness pour le vérifier et le voir en entier." else r.text)
         // Un refus de l'appli se corrige ; un problème de liaison, non.
         if (listOf("Fitness n'", "Je n'ai pas pu", "Yanis Fitness", "Ce programme est pour").none { r.text.startsWith(it) }) {
             val again = request?.let { run(ctx, programArguments(), SportCoach.programBrief(it, "", r.text), "YANIS demande à Claude", CODE_MS) }?.let(::parse)
             if (again?.ok == true) {
                 val r2 = give(again)
-                if (r2.ok) return again.copy(say = again.say + " " + if (r2.text == SportBridge.WAITS) "Ouvre Fitness pour le vérifier et le voir en entier." else r2.text)
+                if (r2.ok) return again.copy(say = again.say + " " + if (r2.text == SportBridge.WAITS) "Ouvrez Fitness pour le vérifier et le voir en entier." else r2.text)
                 return Answer(false, "Claude a fait un programme, mais Fitness l'a refusé deux fois. ${r2.text}")
             }
         }
@@ -197,12 +197,12 @@ object ClaudeTermux {
     }
 
     fun failure(raw: Raw): String {
-        if (raw.exit == NO_CODE) return "Le code de YANIS n'a pas pu être téléchargé. Vérifie la connexion Internet, puis réessaie."
+        if (raw.exit == NO_CODE) return "Le code de YANIS n'a pas pu être téléchargé. Vérifiez la connexion Internet, puis réessayez."
         val all = (raw.problem + " " + raw.err + " " + raw.out).lowercase()
         return when {
             "allow-external-apps" in all -> "Termux n'autorise pas encore YANIS : il manque le réglage à coller une fois dans Termux."
-            "log in" in all || "login" in all || "authenticat" in all || "oauth" in all || "401" in all -> "Claude n'est plus connecté dans Termux : ouvre Termux, tape claude, puis /login."
-            "limit" in all -> "La limite de ton abonnement Claude est atteinte pour l'instant. Réessaie plus tard."
+            "log in" in all || "login" in all || "authenticat" in all || "oauth" in all || "401" in all -> "Claude n'est plus connecté dans Termux : ouvrez Termux, tapez claude, puis /login."
+            "limit" in all -> "La limite de votre abonnement Claude est atteinte pour l'instant. Réessayez plus tard."
             "no such file" in all || "not found" in all || raw.exit == 127 -> "Claude n'est pas installé dans Termux."
             "network" in all || "connect" in all || "enotfound" in all || "timed out" in all -> "Claude n'a pas de connexion Internet."
             else -> "Claude n'a pas pu répondre."
@@ -252,12 +252,12 @@ object ClaudeTermux {
     /** Vérifie chaque maillon, avec une phrase claire pour celui qui manque. null : tout va bien. */
     fun obstacle(ctx: Context): String? {
         if (!installed(ctx)) return "Termux n'est pas installé."
-        if (!granted(ctx)) return "Android demande d'abord ton accord pour que YANIS utilise Termux."
+        if (!granted(ctx)) return "Android demande d'abord votre accord pour que YANIS utilise Termux."
         if (reached) return null
         val r = run(ctx, arrayOf("-c", "echo pret"), "", "YANIS essai", 8_000L)
         if (r != null && "pret" in r.out) { reached = true; return null }
         return if (r != null && r.problem.startsWith("Android")) r.problem + " Ouvre Termux une fois, puis réessaie."
-            else "Termux ne répond pas à YANIS. Soit le réglage à coller une fois dans Termux manque, soit Android l'a endormi : ouvre Termux une fois, puis réessaie."
+            else "Termux ne répond pas à YANIS. Soit le réglage à coller une fois dans Termux manque, soit Android l'a endormi : ouvrez Termux une fois, puis réessayez."
     }
 
     fun version(ctx: Context): String = run(ctx, arrayOf("-c", "exec $BIN/claude --version"), "", "YANIS essai", 12_000L)?.out?.trim()?.lines()?.lastOrNull().orEmpty()
@@ -286,13 +286,13 @@ object ClaudeTermux {
         if (work == Work.COACH) return coachAnswer(ctx, a).also { keep(ctx, "", it) }
         if (work == Work.CREATE) {
             val made = fetchPage(ctx)?.let { com.yanis.arc.data.Creations.save(ctx, it) }
-            return a.copy(say = a.say + if (made != null) " La page « ${made.title} » est enregistrée sur ton téléphone. Je l'ouvre ?" else " En revanche, je n'ai pas pu récupérer la page.").also { keep(ctx, question, it) }
+            return a.copy(say = a.say + if (made != null) " La page « ${made.title} » est enregistrée sur votre téléphone. Je l'ouvre ?" else " En revanche, je n'ai pas pu récupérer la page.").also { keep(ctx, question, it) }
         }
         val page = work == Work.PAGE
         val made = if (page) com.yanis.arc.data.Pages.parse(a.detail, System.currentTimeMillis()) else null
         val out = when {
             !page -> a
-            made != null && com.yanis.arc.data.Pages.save(ctx, made) -> Answer(true, a.say + " La page « ${made.title} » est enregistrée sur ton téléphone. Je l'ouvre ?",
+            made != null && com.yanis.arc.data.Pages.save(ctx, made) -> Answer(true, a.say + " La page « ${made.title} » est enregistrée sur votre téléphone. Je l'ouvre ?",
                 com.yanis.arc.data.Pages.plain(made, java.time.ZoneId.systemDefault()))
             else -> a.copy(say = a.say + " En revanche, la page n'a pas pu être créée.")
         }
@@ -315,7 +315,7 @@ object ClaudeTermux {
         }
         val uri = ctx.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v)!!
         ctx.contentResolver.openOutputStream(uri)!!.use { it.write(text.toByteArray()) }
-        true to "La réponse complète est dans tes Téléchargements, fichier « $name »."
+        true to "La réponse complète est dans vos Téléchargements, fichier « $name »."
     }.getOrElse { false to "Je n'ai pas pu enregistrer le fichier." }
 
     fun last(ctx: Context): String = runCatching { file(ctx).readText().take(3_000) }.getOrDefault("")

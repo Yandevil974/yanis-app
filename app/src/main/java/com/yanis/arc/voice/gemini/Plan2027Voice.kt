@@ -367,10 +367,10 @@ class Plan2027Voice(
                 }
                 val step = old.copy(time = time, perWeek = text("per_week").toDoubleOrNull()?.toInt()?.coerceIn(1, 7) ?: old.perWeek)
                 val days = Plan2027.spread(step.perWeek).joinToString(", ") { Plan2027.DAYS[it - 1] }
-                ask("mettre « ${step.text} » dans ta semaine, $days à $time") {
+                ask("mettre « ${step.text} » dans votre semaine, $days à $time") {
                     save { p -> Plan2027.schedule(p, step).let { q -> q.copy(goals = q.goals.mapIndexed { a, g -> if (a != at.first) g else g.copy(steps = g.steps.mapIndexed { b, st -> if (b == at.second) step else st }) }) } }
                     desk.view = "week:0"
-                    "C'est dans ta semaine."
+                    "C'est dans votre semaine."
                 }
             }
             "check" -> {

@@ -13,11 +13,11 @@ object MemorySpeech {
             val value = raw.trim().trimEnd('.', '!', '?')
             val match = simpleLike.matchEntire(value)
             if (match != null && !perspectiveWords.containsMatchIn(match.groupValues[1])) {
-                return "Je me souviens que tu aimes ${match.groupValues[1]}."
+                return "Je me souviens que vous aimez ${match.groupValues[1]}."
             }
-            return "Tu m'as demandé de retenir : ${describe(key, raw)}."
+            return "Vous m'avez demandé de retenir : ${describe(key, raw)}."
         }
-        return "Voici ce que tu m'as demandé de retenir : " +
+        return "Voici ce que vous m'avez demandé de retenir : " +
             memories.entries.joinToString(" ; ") { describe(it.key, it.value) } + "."
     }
 

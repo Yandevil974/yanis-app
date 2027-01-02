@@ -21,7 +21,10 @@ object Plan2027Reminder {
     private const val REQ_LATER = 7502
     private const val REQ_OPEN = 7503
     private const val NOTIF = 7504
+    private const val REQ_MOVED = 7505
     private const val EXTRA_LATER = "later"
+    /** Décalé par YANIS pour ne pas s'empiler, pas demandé par lui. */
+    const val EXTRA_MOVED = "moved"
 
     private fun intent(ctx: Context, req: Int, later: Boolean): PendingIntent = PendingIntent.getBroadcast(
         ctx, req, Intent(ctx, Plan2027Receiver::class.java).putExtra(EXTRA_LATER, later),
@@ -58,8 +61,14 @@ object Plan2027Reminder {
         val calling = (app.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.mode.let { it == AudioManager.MODE_IN_CALL || it == AudioManager.MODE_RINGTONE }
         val training = (com.yanis.arc.control.SportBridge.fetch(app) as? com.yanis.arc.control.SportBridge.Fetch.Ok)?.summary?.workoutActive == true
         if (calling || training) { later(app, 45); return }
+        if (!asked) when (val t = Pace.claim(app, Pace.Kind.PLAN)) {
+            is Pace.Turn.Later -> { arm(app, System.currentTimeMillis() + t.minutes * 60_000L, PendingIntent.getBroadcast(app, REQ_MOVED,
+                Intent(app, Plan2027Receiver::class.java).putExtra(EXTRA_MOVED, true), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)); return }
+            Pace.Turn.Drop -> return
+            Pace.Turn.Go -> {}
+        } else Pace.posted(app)
         val sunday = today.dayOfWeek.value == 7
-        val text = if (monthly) "Bilan de la semaine et point du mois sur ton objectif." else if (!s.started) "Bilan de la semaine : tes idées à trier."
+        val text = if (monthly) "Bilan de la semaine et point du mois sur votre objectif." else if (!s.started) "Bilan de la semaine : vos idées à trier."
             else (if (sunday) "Bilan de la semaine Mon 2027. " else "") + Plan2027.checkText(s, today) +
                 (if (fresh && s.fit.any { it.date == today.toString() && it.status == "completed" }) " Séance déjà validée dans Fitness." else "")
         MorningBriefing.postVoice(app, CHANNEL, "Mon 2027 (check du jour)", NOTIF, REQ_OPEN, "YANIS — Mon 2027", text,
@@ -74,7 +83,7 @@ class Plan2027Receiver : BroadcastReceiver() {
         val async = goAsync()
         Thread {
             try {
-                if (!later) Plan2027Reminder.schedule(app)
+                if (!later && intent?.getBooleanExtra(Plan2027Reminder.EXTRA_MOVED, false) != true) Plan2027Reminder.schedule(app)
                 Plan2027Reminder.run(app, later)
             } catch (_: Exception) {
             } finally {

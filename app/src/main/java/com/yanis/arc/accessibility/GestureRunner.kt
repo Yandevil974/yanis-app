@@ -13,7 +13,7 @@ object GestureRunner {
                 if (!wait(10_000L) { YanisControlService.foregroundPackage() == s.pkg }) return false to "L'appli du geste « ${g.name} » ne s'est pas affichée."
                 Thread.sleep(1_200)
             }
-            if (s.kind == Gestures.Kind.STOP) return true to "Geste « ${g.name} » : je me suis arrêté avant « ${s.label.ifEmpty { "le dernier bouton" }} ». C'est à toi d'appuyer."
+            if (s.kind == Gestures.Kind.STOP) return true to "Geste « ${g.name} » : je me suis arrêté avant « ${s.label.ifEmpty { "le dernier bouton" }} ». C'est à vous d'appuyer."
             var last = YanisControlService.Companion.Result(false, "")
             var scrolls = 0
             val from = android.os.SystemClock.elapsedRealtime()
@@ -22,7 +22,7 @@ object GestureRunner {
                 if (!last.ok && scrolls < 2 && android.os.SystemClock.elapsedRealtime() - from > 3_000L * (scrolls + 1)) { scrolls++; YanisControlService.nav("scroll_down") }
                 last.ok || last.message.startsWith("STOP")
             }
-            if (last.message.startsWith("STOP")) return true to "Geste « ${g.name} » : je me suis arrêté avant « ${last.message.removePrefix("STOP ")} ». C'est à toi d'appuyer."
+            if (last.message.startsWith("STOP")) return true to "Geste « ${g.name} » : je me suis arrêté avant « ${last.message.removePrefix("STOP ")} ». C'est à vous d'appuyer."
             if (!done) return false to "Geste « ${g.name} » : arrêt à l'étape ${i + 1} sur ${g.steps.size}, je ne retrouve pas « ${s.label.ifEmpty { "le bouton" }} ». L'appli a peut-être changé ; il faudra me le remontrer."
             Thread.sleep(900)
         }

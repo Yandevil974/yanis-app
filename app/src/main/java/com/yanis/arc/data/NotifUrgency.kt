@@ -40,7 +40,7 @@ object NotifUrgency {
         }
         if (urgent.isEmpty()) {
             val top = sorted(list, names).take(2).joinToString(" ; ") { line(it) }
-            return "Rien d'urgent. Tu as ${list.size} notification${if (list.size > 1) "s" else ""}. Les plus récentes : $top."
+            return "Rien d'urgent. Vous avez ${list.size} notification${if (list.size > 1) "s" else ""}. Les plus récentes : $top."
         }
         val shown = urgent.take(maxUrgent).joinToString(" ; ") { line(it) }
         val more = if (urgent.size > maxUrgent) " Et ${urgent.size - maxUrgent} autre${if (urgent.size - maxUrgent > 1) "s" else ""} urgente${if (urgent.size - maxUrgent > 1) "s" else ""}." else ""

@@ -67,8 +67,8 @@ object Relance {
             .sortedBy { it.at }.take(MAX_ITEMS - mine.size - theirs.size)
         if (mine.isEmpty() && theirs.isEmpty() && open.isEmpty()) return null
         val parts = ArrayList<String>()
-        if (mine.isNotEmpty()) parts.add("Tu avais promis : " + mine.joinToString(" ; ") { "à ${clean(it.who, 40)}, « ${clean(it.text, 90)} »" } + ".")
-        if (theirs.isNotEmpty()) parts.add("Tu attends peut-être toujours une suite de : " + theirs.joinToString(", ") { clean(it.who, 40) } + ".")
+        if (mine.isNotEmpty()) parts.add("Vous aviez promis : " + mine.joinToString(" ; ") { "à ${clean(it.who, 40)}, « ${clean(it.text, 90)} »" } + ".")
+        if (theirs.isNotEmpty()) parts.add("Vous attendez peut-être toujours une suite de : " + theirs.joinToString(", ") { clean(it.who, 40) } + ".")
         if (open.isNotEmpty()) parts.add("Peut-être sans réponse : " + open.joinToString(", ") { "${clean(it.who, 40)} sur ${clean(it.app, 30)}" } + ".")
         val asked = (mine + theirs).toSet()
         return Plan(parts.joinToString(" "), st.copy(
@@ -81,8 +81,8 @@ object Relance {
     fun isOn(ctx: Context) = prefs(ctx).getBoolean("on", true)
     fun setOn(ctx: Context, on: Boolean): String {
         prefs(ctx).edit().putBoolean("on", on).apply()
-        return if (on) "D'accord, je te relance à nouveau sur tes promesses et tes messages en attente."
-        else "D'accord, je ne te relance plus. Dis « tu peux me relancer » pour les remettre."
+        return if (on) "D'accord, je vous relance à nouveau sur vos promesses et vos messages en attente."
+        else "D'accord, je ne vous relance plus. Dites « tu peux me relancer » pour les remettre."
     }
 
     /** Passage prévu. Silencieux si coupé, en mode travail ou voiture, en Ne pas déranger, ou s'il n'y a rien à dire. */
@@ -93,6 +93,13 @@ object Relance {
         if (nm.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL) return null
         // Un passage réveillé trop tard par Android (téléphone éteint, économie d'énergie) ne parle pas la nuit.
         if (ZonedDateTime.now().hour !in 8..21) return null
+        // Rien à dire : la place reste libre pour un autre rappel.
+        plan(Ledger.load(app), System.currentTimeMillis(), ZoneId.systemDefault()) ?: return null
+        when (val t = Pace.claim(app, Pace.Kind.RELANCE)) {
+            is Pace.Turn.Later -> { SportReminder.postponeFollowup(app, t.minutes); return null }
+            Pace.Turn.Drop -> return null
+            Pace.Turn.Go -> {}
+        }
         var text: String? = null
         Ledger.update(app) { st ->
             val p = plan(st, System.currentTimeMillis(), ZoneId.systemDefault())

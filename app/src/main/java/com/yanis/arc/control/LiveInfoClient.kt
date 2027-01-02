@@ -62,7 +62,7 @@ object LiveInfoClient {
             future.get(12, TimeUnit.SECONDS)
         } catch (e: Exception) {
             ActionResult.failed(
-                spoken = "Je n'ai pas pu récupérer la météo en direct. Vérifie la connexion Internet.",
+                spoken = "Je n'ai pas pu récupérer la météo en direct. Vérifiez la connexion Internet.",
                 technical = "LiveInfoClient.weather: ${e.javaClass.simpleName}: ${e.message}"
             )
         }
@@ -165,7 +165,7 @@ object LiveInfoClient {
     private fun formatFrenchLocative(city: String): String {
         val trimmed = city.trim()
         return when {
-            trimmed.equals("votre position", ignoreCase = true) -> "À ta position actuelle"
+            trimmed.equals("votre position", ignoreCase = true) -> "À votre position actuelle"
             trimmed.startsWith("Le ", ignoreCase = true) -> "Au ${trimmed.substring(3)}"
             trimmed.startsWith("Les ", ignoreCase = true) -> "Aux ${trimmed.substring(4)}"
             else -> "À $trimmed"
@@ -243,7 +243,7 @@ object LiveInfoClient {
         val q = rawQuery.trim()
         if (q.isEmpty()) {
             return ActionResult.failed(
-                spoken = "Précise ce que tu veux que je cherche en direct.",
+                spoken = "Précisez ce que vous voulez que je cherche en direct.",
                 technical = "liveWebAnswer empty query"
             )
         }
@@ -291,7 +291,7 @@ object LiveInfoClient {
         if (hits.isEmpty() && newsItems.isEmpty() && wikiItems.isEmpty() && pageExcerpts.isEmpty()) {
             return ActionResult.failed(
                 spoken = "Je n'ai pas pu lire de résultats Web en direct pour « $rawQuery ». " +
-                        "Dis « cherche $rawQuery » si tu veux que j'ouvre la page Google à l'écran.",
+                        "Dites « cherche $rawQuery » si vous voulez que j'ouvre la page Google à l'écran.",
                 technical = "live_web_answer: 0 results across DDG/Yahoo/News/Wiki"
             )
         }

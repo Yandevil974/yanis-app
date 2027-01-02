@@ -18,7 +18,7 @@ class SportPlanTest {
 
     @Test fun speaksWithOrWithoutSession() {
         assertEquals("Séance de sport : Salle 18 h, à 18:00.", SportPlan.spoken(SportPlan.Ev("Salle 18 h", 0), "18:00"))
-        assertEquals("Pas de séance de sport dans ton agenda aujourd'hui.", SportPlan.spoken(null, null))
+        assertEquals("Pas de séance de sport dans votre agenda aujourd'hui.", SportPlan.spoken(null, null))
     }
 
     @Test fun arrivalNotificationsAreSpacedByFourHours() {

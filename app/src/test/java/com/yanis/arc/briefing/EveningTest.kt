@@ -42,11 +42,11 @@ class EveningTest {
             .addPromise(Ledger.Promise("Emilie", "je te rappelle demain", 1L, true))
         val t = Evening.build(Evening.Input(monday, summary("2026-12-21", "completed"), listOf("Dentiste à 09:00"), listOf("pharmacie à 10:00"), led, 2400))
         assertTrue(t.contains("Emilie sur WhatsApp"))
-        assertTrue(t.contains("Tu as promis"))
+        assertTrue(t.contains("Vous avez promis"))
         assertTrue(t.contains("Dentiste à 09:00"))
         assertTrue(t.contains("pharmacie à 10:00"))
         assertTrue(t.contains("2400"))
-        assertFalse(t.contains("Ta semaine"))
+        assertFalse(t.contains("Votre semaine"))
     }
 
     @Test fun sundayAddsTheWeekOnlyFromRecordedDays() {
@@ -55,7 +55,7 @@ class EveningTest {
             .snapshot(Ledger.Day("2026-12-24", 1, 0, false))
             .snapshot(Ledger.Day("2026-12-01", 5, 5, true)) // trop ancien
         val t = Evening.build(Evening.Input(sunday, null, emptyList(), emptyList(), led))
-        assertTrue(t.startsWith("Ta semaine. Séances : 1 faite sur 2 prévues."))
+        assertTrue(t.startsWith("Votre semaine. Séances : 1 faite sur 2 prévues."))
         assertTrue(t.contains("cette semaine est partielle"))
         assertNull(Evening.week(Ledger.State(), sunday))
     }

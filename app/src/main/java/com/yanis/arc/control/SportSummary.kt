@@ -125,9 +125,9 @@ data class SportSummary(
 
     /** Phrase d'état pour la voix. [todayKey] au format AAAA-MM-JJ. */
     fun spoken(todayKey: String): String {
-        if (!ready) return "L'appli de sport n'a encore rien partagé avec moi. Ouvre-la une fois pour qu'elle publie ton résumé."
+        if (!ready) return "L'appli de sport n'a encore rien partagé avec moi. Ouvrez-la une fois pour qu'elle publie votre résumé."
         val parts = ArrayList<String>()
-        if (isStale(todayKey)) parts.add("Attention : le résumé de l'appli de sport date du ${dayLabel(date, todayKey)}. Ouvre-la pour l'actualiser.")
+        if (isStale(todayKey)) parts.add("Attention : le résumé de l'appli de sport date du ${dayLabel(date, todayKey)}. Ouvrez-la pour l'actualiser.")
         if (workoutActive) {
             parts.add(
                 if (stopped) "Séance en cours : $workoutName, arrêtée par sécurité."
@@ -194,7 +194,7 @@ data class SportSummary(
         val tomorrow = runCatching { java.time.LocalDate.parse(todayKey).plusDays(1).toString() }.getOrNull()
             ?: return "Je ne peux pas lire la fiche de repas de demain."
         val plan = tomorrow.let { planFor(it) }
-            ?: return "Je n'ai pas la fiche de repas de demain : ouvre l'appli de sport une fois pour qu'elle me la transmette."
+            ?: return "Je n'ai pas la fiche de repas de demain : ouvrez l'appli de sport une fois pour qu'elle me la transmette."
         val body = plan.meals.joinToString(" ") { m ->
             "${m.name}, ${m.kcal} calories" + (if (m.items.isNotEmpty()) " : " + m.items.joinToString(", ") { foodSpoken(it.first, it.second) } else "") + "."
         }
@@ -206,7 +206,7 @@ data class SportSummary(
         val key = runCatching { java.time.LocalDate.parse(todayKey).plusDays(offset.toLong().coerceIn(0, 2)).toString() }.getOrNull()
             ?: return "Je ne peux pas lire la fiche de repas."
         val plan = planFor(key)
-            ?: return "Je n'ai pas la fiche de repas de ce jour : ouvre l'appli de sport une fois pour qu'elle me la transmette."
+            ?: return "Je n'ai pas la fiche de repas de ce jour : ouvrez l'appli de sport une fois pour qu'elle me la transmette."
         val body = plan.meals.joinToString(" ") { m ->
             "${m.name}, ${m.kcal} calories" + (if (m.items.isNotEmpty()) " : " + m.items.joinToString(", ") { foodSpoken(it.first, it.second) } else "") + "."
         }

@@ -313,7 +313,7 @@ class GeminiLiveSession(
                     fail("démarrage trop long", silent = true)
                     onModelRefused?.invoke(model, "il n'a pas démarré en vingt secondes"); return@Runnable
                 }
-                fail("Connexion Gemini trop longue. Vérifie le réseau, le modèle et l'accès à l'API, puis réessaie.")
+                fail("Connexion Gemini trop longue. Vérifiez le réseau, le modèle et l'accès à l'API, puis réessayez.")
             }
         }
         connectionTimeout = timeout

@@ -16,6 +16,9 @@ import org.json.JSONObject
 object ConversationLog {
     data class Turn(val at: Long, val user: String, val reply: String, val gemini: Boolean = true, val place: String = "")
 
+    /** Lieu d'un échange tenu depuis la montre. */
+    const val WATCH = "sa montre"
+
     private const val DAY = 86_400_000L
     private const val KEEP = 60
     private const val HIDDEN = "(contenu reçu ou affiché, non gardé)"
@@ -56,7 +59,7 @@ object ConversationLog {
         val parts = ArrayList<String>()
         if (older.isNotEmpty()) parts.add("Plus ancien : " + older.joinToString(" ; ") { "${whenText(it.at, now, zone)}, il a dit « ${it.user.take(80)} »" } + ".")
         if (recent.isNotEmpty()) parts.add("Derniers échanges, du plus ancien au plus récent : " + recent.joinToString(" ; ") {
-            whenText(it.at, now, zone) + (if (it.place.isNotEmpty()) ", dans ${it.place}" else "") + (if (it.user.isNotEmpty()) ", lui : « ${it.user} »" else "") + (if (it.reply.isNotEmpty()) ", toi : « ${it.reply} »" else "")
+            whenText(it.at, now, zone) + (if (it.place == WATCH) ", depuis sa montre" else if (it.place.isNotEmpty()) ", dans ${it.place}" else "") + (if (it.user.isNotEmpty()) ", lui : « ${it.user} »" else "") + (if (it.reply.isNotEmpty()) ", toi : « ${it.reply} »" else "")
         } + ".")
         return parts.joinToString(" ")
     }
@@ -97,15 +100,15 @@ object ConversationLog {
 
     fun recap(ctx: Context): String = recap(load(ctx), System.currentTimeMillis(), ZoneId.systemDefault())
 
-    /** Pour le moteur de secours, qui garde déjà ses propres échanges : seulement ceux tenus avec Gemini, en court. */
+    /** Pour le moteur de secours, qui garde déjà ses propres échanges : seulement ceux tenus avec Gemini ou depuis la montre, en court. */
     fun recapForBackup(ctx: Context): String =
-        recap(load(ctx).filter { it.gemini }, System.currentTimeMillis(), ZoneId.systemDefault(), 5, 4).take(1_500)
+        recap(load(ctx).filter { it.gemini || it.place == WATCH }, System.currentTimeMillis(), ZoneId.systemDefault(), 5, 4).take(1_500)
 
     @Synchronized fun clear(ctx: Context): String {
         prefs(ctx).edit().remove("turns").remove("seance").putLong("cleared", System.currentTimeMillis()).apply()
         OneYanis.clear(ctx)
         com.yanis.arc.voice.gemini.GeminiLiveSession.forgetTalk()
-        return "C'est oublié : j'ai effacé le fil de nos conversations. Ce que tu m'as demandé de retenir est toujours là."
+        return "C'est oublié : j'ai effacé le fil de nos conversations. Ce que vous m'avez demandé de retenir est toujours là."
     }
     fun clearedAt(ctx: Context): Long = prefs(ctx).getLong("cleared", 0L)
 }

@@ -509,7 +509,7 @@ class YanisAssistant(
             // Plus de bascule silencieuse : dire pourquoi la voix Gemini n'est pas utilisée.
             errorText = if (com.yanis.arc.voice.gemini.GeminiRelayStore.hasStoredKey(activity))
                 "Clé Gemini illisible sur ce téléphone : ressaisis-la dans les réglages. Voix classique utilisée en attendant."
-            else "Aucune clé Gemini enregistrée : ajoute-la dans les réglages. Voix classique utilisée en attendant."
+            else "Aucune clé Gemini enregistrée : ajoutez-la dans les réglages. Voix classique utilisée en attendant."
         }
         if (!controller.hasMicPermission()) {
             needsPermission = "Microphone"
@@ -518,7 +518,7 @@ class YanisAssistant(
         }
         if (!voice.isAvailable()) {
             errorText = "Aucun service de reconnaissance vocale n'est installé sur ce téléphone. " +
-                    "Tu peux écrire ta demande avec le clavier."
+                    "Vous pouvez écrire votre demande avec le clavier."
             setState(AssistantState.ERROR)
             scheduleReset(5000)
             return
@@ -537,8 +537,8 @@ class YanisAssistant(
     /** Appelé si l'utilisateur refuse le micro. */
     fun reportMicDenied() {
         needsPermission = "Microphone"
-        errorText = "Sans microphone je ne peux pas t'entendre. " +
-                "Tu peux m'écrire avec le clavier (⌨), ou autoriser le micro dans les réglages."
+        errorText = "Sans microphone je ne peux pas vous entendre. " +
+                "Vous pouvez m'écrire avec le clavier (⌨), ou autoriser le micro dans les réglages."
         setState(AssistantState.ERROR)
         scheduleReset(5000)
     }

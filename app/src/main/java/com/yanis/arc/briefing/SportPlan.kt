@@ -19,6 +19,6 @@ object SportPlan {
         events.filter { it.startMs >= nowMs && isSport(it.title) }.minByOrNull { it.startMs }
 
     fun spoken(next: Ev?, timeLabel: String?): String =
-        if (next == null) "Pas de séance de sport dans ton agenda aujourd'hui."
+        if (next == null) "Pas de séance de sport dans votre agenda aujourd'hui."
         else "Séance de sport : ${next.title}${if (timeLabel != null) ", à $timeLabel" else ""}."
 }

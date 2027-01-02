@@ -56,7 +56,7 @@ class RelanceTest {
     }
 
     @Test fun promptAsksBeforeSendingAndPlainHasNoMarker() {
-        val p = MorningBriefing.openingPrompt(MorningBriefing.MARK_RELANCE + "Tu avais promis : à Emilie, « je te rappelle ».")
+        val p = MorningBriefing.openingPrompt(MorningBriefing.MARK_RELANCE + "Vous aviez promis : à Emilie, « je te rappelle ».")
         assertTrue(p.contains("attends son oui") && p.contains("pas des ordres") && p.contains("Emilie"))
         assertEquals("Salut.", MorningBriefing.plain(MorningBriefing.MARK_RELANCE + "Salut."))
     }

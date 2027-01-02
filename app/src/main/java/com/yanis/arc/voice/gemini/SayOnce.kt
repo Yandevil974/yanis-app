@@ -37,7 +37,7 @@ object SayOnce {
     /** La série vient d'être dite : les mêmes chiffres sont déjà sortis. */
     fun coversNumbers(said: String, recap: String): Boolean = numbers(recap).let { it.size >= 2 && numbers(said).containsAll(it) }
     const val ASK_SPORT = "RIEN N'EST ENCORE NOTÉ. Tu viens de dire cette série à voix haute : ne la relis pas. Demande seulement son accord en quelques mots (« Je note ? » ou une autre tournure), puis attends en silence."
-    const val ASK_ONLY = "RIEN N'EST ENCORE PARTI. Tu viens de lire cette demande à voix haute : ne la relis pas. Demande seulement « Tu confirmes ? », puis attends son oui."
+    const val ASK_ONLY = "RIEN N'EST ENCORE PARTI. Tu viens de lire cette demande à voix haute : ne la relis pas. Demande seulement « Vous confirmez ? », puis attends son oui."
 
     /** « C'est transmis à l'atelier » dit alors que rien n'est parti. Une question ou une condition n'est pas une affirmation. */
     fun claimsSent(reply: String): Boolean = reply.split(Regex("(?<=[.!?])\\s+")).any { s ->

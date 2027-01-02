@@ -53,7 +53,7 @@ class ArenaAccessibilityService : AccessibilityService() {
             val query = pending ?: return
             if (awaitingVerification && SystemClock.elapsedRealtime() >= verifyUntil) {
                 clearPending()
-                Toast.makeText(this@ArenaAccessibilityService, "YANIS : texte non confirmé après attente. Aucun envoi ; vérifie le champ.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@ArenaAccessibilityService, "YANIS : texte non confirmé après attente. Aucun envoi ; vérifiez le champ.", Toast.LENGTH_LONG).show()
                 return
             }
             if (SystemClock.elapsedRealtime() >= deadline) {
@@ -62,8 +62,8 @@ class ArenaAccessibilityService : AccessibilityService() {
                     1 -> "barre d'adresse inaccessible"
                     2 -> "adresse du navigateur illisible ou en cours de saisie"
                     3 -> "adresse Arena non reconnue"
-                    4 -> "champ Arena non identifié : touche le champ puis réessaie"
-                    else -> "bouton d'envoi non identifié : vérifie et envoie toi-même"
+                    4 -> "champ Arena non identifié : touchez le champ puis réessayez"
+                    else -> "bouton d'envoi non identifié : vérifiez et envoyez vous-même"
                 }
                 val message = when (diagnostic) {
                     4 -> "YANIS champ : ${trace.fieldDetails()} C${if (trace.click) 1 else 0} F${if (trace.focusSupportsText) 1 else 0}. Aucun envoi."
@@ -90,7 +90,7 @@ class ArenaAccessibilityService : AccessibilityService() {
         if (event.packageName?.toString() !in addressIds.keys) return
         if (filledField != null) {
             clearPending()
-            Toast.makeText(this, "YANIS : envoi automatique annulé après ton interaction. Vérifie la page.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "YANIS : envoi automatique annulé après votre interaction. Vérifiez la page.", Toast.LENGTH_LONG).show()
             return
         }
         trace.click = true
@@ -264,7 +264,7 @@ class ArenaAccessibilityService : AccessibilityService() {
         val applied = field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
         if (!applied) {
             clearPending()
-            Toast.makeText(this, "YANIS : saisie non confirmée par le navigateur. Aucun envoi ; vérifie le champ.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "YANIS : saisie non confirmée par le navigateur. Aucun envoi ; vérifiez le champ.", Toast.LENGTH_LONG).show()
             return true
         }
         // Le navigateur peut mettre à jour son arbre après l'action. Ne jamais réécrire
@@ -351,8 +351,8 @@ class ArenaAccessibilityService : AccessibilityService() {
         // Une seule tentative ; ACTION_CLICK accepté ne prouve pas la réception serveur.
         clearPending()
         val accepted = button.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-        Toast.makeText(this, if (accepted) "YANIS : bouton d'envoi activé. Vérifie qu'Arena a reçu la demande."
-            else "YANIS : clic refusé. Vérifie la page avant de réessayer.", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, if (accepted) "YANIS : bouton d'envoi activé. Vérifiez qu'Arena a reçu la demande."
+            else "YANIS : clic refusé. Vérifiez la page avant de réessayer.", Toast.LENGTH_LONG).show()
         return true
     }
 

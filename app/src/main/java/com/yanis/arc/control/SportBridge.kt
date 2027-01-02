@@ -36,7 +36,7 @@ object SportBridge {
 
     /** Lecture limitée dans le temps. Peut renvoyer le dernier résumé du jour si l'appli ne répond pas à temps. */
     fun fetch(ctx: Context): Fetch = fetchWithin(ctx, LIMIT_MS) ?: recent()
-        ?: Fetch.Failed("L'appli de sport ne répond pas. Ouvre-la une fois, puis redemande-moi.", "délai dépassé")
+        ?: Fetch.Failed("L'appli de sport ne répond pas. Ouvrez-la une fois, puis redemandez-moi.", "délai dépassé")
 
     private fun fetchWithin(ctx: Context, ms: Long): Fetch? {
         val job = pool.submit(java.util.concurrent.Callable { fetchNow(ctx.applicationContext).also {
@@ -105,7 +105,7 @@ object SportBridge {
         if (!live) {
             if (!open) return SportCoach.Reply(true, WAITS)
             val launch = ctx.packageManager.getLaunchIntentForPackage(PKG)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (launch == null || runCatching { ctx.startActivity(launch) }.isFailure) return SportCoach.Reply(false, "Je n'ai pas pu ouvrir Fitness. Ouvre-la dans les deux minutes et la commande sera faite.")
+            if (launch == null || runCatching { ctx.startActivity(launch) }.isFailure) return SportCoach.Reply(false, "Je n'ai pas pu ouvrir Fitness. Ouvrez-la dans les deux minutes et la commande sera faite.")
         }
         val until = android.os.SystemClock.elapsedRealtime() + if (live) 5_000L else 16_000L
         while (android.os.SystemClock.elapsedRealtime() < until) {
@@ -113,9 +113,9 @@ object SportBridge {
             val r = json(ctx, "result", 1_000L) ?: continue
             if (r.optString("id") == id) return SportCoach.Reply(r.optBoolean("ok"), r.optString("text"))
         }
-        return SportCoach.Reply(false, "Fitness n'a pas confirmé. Regarde dans l'appli avant de redemander, pour ne pas le faire deux fois.")
+        return SportCoach.Reply(false, "Fitness n'a pas confirmé. Regardez dans l'appli avant de redemander, pour ne pas le faire deux fois.")
     }
-    const val WAITS = "La proposition t'attend dans Fitness."
+    const val WAITS = "La proposition vous attend dans Fitness."
 
     /** Séance reportée à la voix, gardée par YANIS ; null s'il n'y en a pas. */
     private fun moved(ctx: Context): String? = com.yanis.arc.briefing.SportMove.get(ctx)?.let { m ->
@@ -195,9 +195,9 @@ object SportBridge {
         return try {
             ctx.startActivity(intentFor(uri))
             val said = when (action) {
-                "start" -> "Je lance la séance du jour dans l'appli de sport. Elle t'indiquera si quelque chose l'en empêche."
+                "start" -> "Je lance la séance du jour dans l'appli de sport. Elle vous indiquera si quelque chose l'en empêche."
                 "open" -> "J'ouvre l'appli de sport."
-                else -> "Je transmets ta phrase au coach de l'appli de sport."
+                else -> "Je transmets votre phrase au coach de l'appli de sport."
             }
             ActionResult(ok = true, spoken = said, technical = "uri=$uri")
         } catch (e: Exception) {

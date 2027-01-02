@@ -35,7 +35,7 @@ object Evening {
     fun sportLine(sport: SportSummary?, today: LocalDate): String {
         val s = sport
         if (s == null || !s.ready) return "Sport : l'appli de sport ne m'a encore rien transmis."
-        if (s.isStale(today.toString())) return "Sport : je n'ai pas le résumé d'aujourd'hui, ouvre l'appli de sport pour le mettre à jour."
+        if (s.isStale(today.toString())) return "Sport : je n'ai pas le résumé d'aujourd'hui, ouvrez l'appli de sport pour le mettre à jour."
         val done = s.today.filter { it.status == "completed" || it.status == "partial" }
         val missed = s.today.filter { it.status == "missed" }
         val planned = s.plannedToday
@@ -53,12 +53,12 @@ object Evening {
         parts.add(sportLine(i.sport, i.today))
         val led = i.ledger
         if (led.open.isNotEmpty()) {
-            parts.add("Messages qui attendent peut-être ta réponse : " + led.open.takeLast(4).joinToString(", ") { "${it.who} sur ${it.app}" } + ".")
+            parts.add("Messages qui attendent peut-être votre réponse : " + led.open.takeLast(4).joinToString(", ") { "${it.who} sur ${it.app}" } + ".")
         }
         val mine = led.promises.filter { it.mine }
         val theirs = led.promises.filterNot { it.mine }
-        if (mine.isNotEmpty()) parts.add("Tu as promis : " + mine.takeLast(3).joinToString(" ; ") { "à ${it.who}, ${it.text}" } + ".")
-        if (theirs.isNotEmpty()) parts.add("On t'a promis : " + theirs.takeLast(3).joinToString(" ; ") { "${it.who}, ${it.text}" } + ".")
+        if (mine.isNotEmpty()) parts.add("Vous avez promis : " + mine.takeLast(3).joinToString(" ; ") { "à ${it.who}, ${it.text}" } + ".")
+        if (theirs.isNotEmpty()) parts.add("On vous a promis : " + theirs.takeLast(3).joinToString(" ; ") { "${it.who}, ${it.text}" } + ".")
         if (i.tomorrowEvents.isNotEmpty()) parts.add("Demain à l'agenda : " + i.tomorrowEvents.take(4).joinToString(", ") + ".")
         else parts.add("Rien à l'agenda demain.")
         if (i.tomorrowReminders.isNotEmpty()) parts.add("Rappels de demain : " + i.tomorrowReminders.take(4).joinToString(", ") + ".")
@@ -77,7 +77,7 @@ object Evening {
         val done = days.sumOf { it.done }
         val meals = days.count { it.meals }
         val parts = ArrayList<String>()
-        parts.add("Ta semaine. Séances : $done faite${if (done > 1) "s" else ""} sur $planned prévue${if (planned > 1) "s" else ""}.")
+        parts.add("Votre semaine. Séances : $done faite${if (done > 1) "s" else ""} sur $planned prévue${if (planned > 1) "s" else ""}.")
         parts.add("Repas notés dans l'appli de sport : ${n(meals, "jour", "jours")} sur ${days.size}.")
         if (led.promisesMade > 0) parts.add("Promesses : ${led.promisesKept} tenue${if (led.promisesKept > 1) "s" else ""} sur ${led.promisesMade}.")
         if (days.size < 7) parts.add("Je n'ai que ${n(days.size, "jour", "jours")} de suivi, cette semaine est partielle.")

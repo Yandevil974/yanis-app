@@ -53,10 +53,10 @@ class SportCoachTest {
         for (q in listOf("objectif", "mon objectif pour fin juin", "objectif abdos et biceps")) assertTrue(q, ask(q).let { "abdos et biceps en priorité" in it && "27 semaines" in it })
         for (q in listOf("programme", "programme jusqu'à fin juin", "plan", "phases", "planification du travail et échéances")) {
             val t = ask(q)
-            for (w in listOf("construction, du 28 décembre au 21 mars, 12 semaines", "sèche douce, du 26 avril au 20 juin", "Seulement si tu dis oui", "Tes bilans : le 24 janvier", "27 juin")) assertTrue("$q / $w : $t", w in t)
+            for (w in listOf("construction, du 28 décembre au 21 mars, 12 semaines", "sèche douce, du 26 avril au 20 juin", "Seulement si vous dites oui", "Vos bilans : le 24 janvier", "27 juin")) assertTrue("$q / $w : $t", w in t)
             assertFalse(t, "null" in t || ".." in t)
         }
-        assertTrue(ask("échéances").let { "le 21 février" in it && "ton accord avant : bras, épaules, abdos, le 29 mars et sèche douce" in it })
+        assertTrue(ask("échéances").let { "le 21 février" in it && "votre accord avant : bras, épaules, abdos, le 29 mars et sèche douce" in it })
         assertTrue(ask("ajouts").let { "triceps, 13 au lieu de 8" in it && "Exercices ajoutés" in it })
         assertTrue(ask("semaine").let { "déjà légère" in it && "lundi, Jambes" in it })
         // Une ancienne version de Fitness n'envoie pas le programme : on lit l'essentiel, sans rien inventer.

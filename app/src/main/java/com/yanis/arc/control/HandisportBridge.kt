@@ -27,7 +27,7 @@ object HandisportBridge {
     }
 
     private fun notInstalledResult(): ActionResult = ActionResult.failed(
-        spoken = "L'application Yanis Handisport n'est pas encore installée sur ce téléphone. Installe yanis-handisport.apk pour activer le suivi Handisport.",
+        spoken = "L'application Yanis Handisport n'est pas encore installée sur ce téléphone. Installez yanis-handisport.apk pour activer le suivi Handisport.",
         technical = "Paquet absent : $PKG"
     )
 
@@ -67,7 +67,7 @@ object HandisportBridge {
         }
         val res = callProvider(ctx, "record", ex)
             ?: return ActionResult.failed(
-                spoken = "Impossible de communiquer avec Yanis Handisport. Vérifie que yanis-handisport.apk est bien installé.",
+                spoken = "Impossible de communiquer avec Yanis Handisport. Vérifiez que yanis-handisport.apk est bien installé.",
                 technical = "ContentProvider null sur record"
             )
         val ok = res.getBoolean("ok", false)

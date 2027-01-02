@@ -41,7 +41,7 @@ object CarLink {
         val mode = MessageAlert.mode(ctx)
         if (mode == "car" || mode == "quiet") return
         MessageAlert.setMode(ctx, "car", auto = true)
-        note(ctx, "Mode voiture activé", "Je demande avant de lire un message. Dis « mode normal » pour l'arrêter.")
+        note(ctx, "Mode voiture activé", "Je demande avant de lire un message. Dites « mode normal » pour l'arrêter.")
     }
 
     @SuppressLint("MissingPermission")
