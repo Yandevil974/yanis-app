@@ -31,7 +31,9 @@ class AndroidGeminiToolHost(private val context: Context, private val bridge: To
         else -> ""
     }
 
-    override fun spoke(reply: String) { Thread { runCatching { SpeechStyle.spoke(context, reply) } }.start() }
+    /** Ses deux dernières réponses : ce que dit Yanis réagit à l'avant-dernière, déjà entendue. */
+    private var answers = "" to ""
+    override fun spoke(reply: String) { answers = answers.second to reply; Thread { runCatching { SpeechStyle.spoke(context, reply) } }.start() }
     /** Dit par lui, pas encore noté : Gemini a jusqu'à l'échange suivant pour le faire, sinon le téléphone s'en charge. */
     private var toldNow: com.yanis.arc.data.SelfTold.Found? = null
     @Volatile private var noted = false
@@ -39,6 +41,8 @@ class AndroidGeminiToolHost(private val context: Context, private val bridge: To
         toldLast()
         toldNow = if (noted) null else runCatching { com.yanis.arc.data.SelfTold.find(user) }.getOrNull()
         noted = false
+        val before = answers.first
+        Thread { runCatching { com.yanis.arc.data.Manner.heard(context, user, before) } }.start()
     }
     override fun toldLast() {
         val f = toldNow.also { toldNow = null } ?: return
@@ -1494,7 +1498,7 @@ GeminiTools.HANDISPORT_RECORD -> {
         runCatching { com.yanis.arc.data.OneYanis.section(context, startPlace()) }.getOrDefault("")).filter { it.isNotBlank() }.joinToString(" ")
 
     // Le vocabulaire d'abord : il ne doit jamais être coupé quand la mémoire est longue.
-    override fun memoryNotes(): List<String> = runCatching { com.yanis.arc.data.Improve.notes(com.yanis.arc.data.Improve.load(context)) }.getOrDefault(emptyList()) + planNotes() + runCatching { com.yanis.arc.data.Portrait.notes(com.yanis.arc.data.Portrait.load(context)) }.getOrDefault(emptyList()) + runCatching { SpeechStyle.notes(context) }.getOrDefault(emptyList()) + memory.all().entries.sortedByDescending { (k, v) -> "vocabulaire" in (k + v).lowercase() }.map { (k, v) ->
+    override fun memoryNotes(): List<String> = runCatching { com.yanis.arc.data.Improve.notes(com.yanis.arc.data.Improve.load(context)) }.getOrDefault(emptyList()) + planNotes() + runCatching { com.yanis.arc.data.Portrait.notes(com.yanis.arc.data.Portrait.load(context)) }.getOrDefault(emptyList()) + runCatching { SpeechStyle.notes(context) }.getOrDefault(emptyList()) + listOfNotNull(runCatching { com.yanis.arc.data.Manner.note(com.yanis.arc.data.Manner.load(context)) }.getOrNull()) + memory.all().entries.sortedByDescending { (k, v) -> "vocabulaire" in (k + v).lowercase() }.map { (k, v) ->
         if (v.startsWith(k, ignoreCase = true)) v else "$k : $v"
     } + runCatching { com.yanis.arc.control.SportBridge.note(context) }.getOrDefault(emptyList()) + styleNote() + runCatching { com.yanis.arc.data.HabitRoutines.dueNote(context) }.getOrDefault(emptyList())
 
@@ -1518,7 +1522,9 @@ GeminiTools.HANDISPORT_RECORD -> {
     }
 
     private fun forget(topic: String): GeminiToolHost.Outcome {
-        val removed = memory.forget(topic) + runCatching { SpeechStyle.forgetAbout(context, topic) }.getOrDefault(0) +
+        val manner = com.yanis.arc.data.Manner.about(topic)
+        if (manner) com.yanis.arc.data.Manner.clear(context)
+        val removed = (if (manner) 1 else 0) + memory.forget(topic) + runCatching { SpeechStyle.forgetAbout(context, topic) }.getOrDefault(0) +
             runCatching { com.yanis.arc.data.Portrait.update(context) { com.yanis.arc.data.Portrait.forget(it, topic) }.size }.getOrDefault(0)
         return if (removed > 0) GeminiToolHost.Outcome(true, "$removed information(s) oubliée(s) à propos de « $topic ».")
         else GeminiToolHost.Outcome(false, "Je n'ai rien trouvé à propos de « $topic » dans la mémoire.")

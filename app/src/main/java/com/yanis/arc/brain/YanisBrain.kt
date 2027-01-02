@@ -642,6 +642,7 @@ class YanisBrain(
 
     private fun record(user: String, assistant: String) {
         history.add(ChatMsg("user", user))
+        val before = contextTurns.lastOrNull()?.second.orEmpty()
         history.add(ChatMsg("assistant", assistant))
         while (history.size > 24) history.removeAt(0)
 
@@ -649,6 +650,7 @@ class YanisBrain(
         while (contextTurns.size > 12) contextTurns.removeAt(0)
         persist()
         runCatching { com.yanis.arc.data.ConversationLog.record(context, user, assistant, hideReply, gemini = false, place = if (watch) com.yanis.arc.data.ConversationLog.WATCH else "") }
+        if (!hideReply) Thread { runCatching { com.yanis.arc.data.Manner.heard(context, user, before) } }.start()
         // Ce qu'il dit de lui au secours entre aussi dans le portrait.
         if (!hideReply) runCatching { com.yanis.arc.data.SelfTold.find(user) }.getOrNull()?.let { f -> Thread { runCatching {
             com.yanis.arc.data.Portrait.update(context) { com.yanis.arc.data.SelfTold.keep(it, f, java.time.LocalDate.now().toString(), System.currentTimeMillis()) to Unit } } }.start() }

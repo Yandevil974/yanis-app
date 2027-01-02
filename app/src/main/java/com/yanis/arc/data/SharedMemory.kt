@@ -25,7 +25,8 @@ object SharedMemory {
             Part("Conversations récentes, pour te souvenir", read { ConversationLog.recapForBackup(ctx) }, 1_300),
             Part("Ce qui vient d'être fait ou attend encore", read { OneYanis.section(ctx, place) }, 700),
             Part("Séance de sport", read { ConversationLog.session(ctx) }, 400),
-            Part("Ce que tu sais de lui", read { Portrait.brief(Portrait.load(ctx)) }, 1_200),
+            Part("Ce que tu sais de lui", read { Portrait.brief(Portrait.load(ctx)) }, 1_400),
+            Part("Comment lui parler", read { Manner.note(Manner.load(ctx)).orEmpty() }, 500),
             Part("Ce qu'il a demandé de retenir", read { com.yanis.arc.brain.MemoryStore(ctx).all().entries.toList().takeLast(12)
                 .joinToString(" ; ") { (k, v) -> if (v.startsWith(k, ignoreCase = true)) v else "$k : $v" } }, 500),
             Part("Ses méthodes, jamais pour se passer de son accord", read { Improve.notes(Improve.load(ctx)).joinToString(". ") }, 900),
