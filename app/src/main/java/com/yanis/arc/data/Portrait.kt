@@ -12,7 +12,7 @@ import org.json.JSONObject
  * Santé, sommeil, genoux, handisport et secrets n'y entrent jamais. Rangé sur le téléphone. Logique pure testable, sauf la fin.
  */
 object Portrait {
-    enum class Kind(val word: String) { HABIT("Ses habitudes"), TASTE("Ses goûts"), MATTERS("Ce qui compte pour lui"), WAY("Sa façon de faire"), PEOPLE("Ses proches") }
+    enum class Kind(val word: String) { HABIT("Ses habitudes"), TASTE("Ses goûts"), MATTERS("Ce qui compte pour lui"), WAY("Sa façon de faire"), PEOPLE("Ses proches"), CHARACTER("Son caractère") }
     /** [key] : d'où vient une remarque du téléphone, vide si c'est lui qui l'a dit. */
     data class Trait(val kind: Kind, val text: String, val date: String, val key: String = "")
     data class Guess(val key: String, val kind: Kind, val text: String, val proof: String, val asked: Int = 0)
@@ -40,6 +40,7 @@ object Portrait {
         "taste", "gout", "gouts" -> Kind.TASTE
         "people", "proche", "proches" -> Kind.PEOPLE
         "way", "facon" -> Kind.WAY
+        "character", "caractere", "personnalite" -> Kind.CHARACTER
         else -> Kind.MATTERS
     }
 
@@ -192,6 +193,10 @@ object Portrait {
         "moment" to "à quel moment de la journée il préfère qu'on lui propose des choses, et quand il faut le laisser tranquille",
         "important" to "ce qui compte le plus pour lui en ce moment, en dehors du sport",
         "franchise" to "comment il aime qu'on lui dise qu'il se trompe : direct ou en douceur",
+        "motivation" to "ce qui le fait vraiment avancer : un défi, un résultat visible, quelqu'un qui le pousse, ou qu'on le laisse faire",
+        "humour" to "ce qui le fait rire, et s'il aime qu'on le taquine",
+        "soutien" to "ce qui l'aide quand quelque chose ne marche pas : des solutions, de l'écoute ou du calme",
+        "valeurs" to "ce qu'il ne supporte pas chez les autres, et ce qu'il respecte le plus",
         "journee" to "à quoi ressemble pour lui une bonne journée",
         "proches" to "qui sont les personnes à ne jamais faire attendre",
         "corvee" to "ce qu'il a tendance à remettre à plus tard et sur quoi il aimerait être poussé",
@@ -253,8 +258,8 @@ object Portrait {
         val near = relevant(s, words)
         val kinds = when (tool) {
             GeminiTools.MEAL_PLAN -> setOf(Kind.TASTE)
-            GeminiTools.SITUATION, GeminiTools.AGENDA_FREE, GeminiTools.INITIATIVE, GeminiTools.MORNING_BRIEF -> setOf(Kind.HABIT, Kind.WAY, Kind.MATTERS)
-            GeminiTools.THINK_HARD -> setOf(Kind.WAY, Kind.MATTERS, Kind.TASTE)
+            GeminiTools.SITUATION, GeminiTools.AGENDA_FREE, GeminiTools.INITIATIVE, GeminiTools.MORNING_BRIEF -> setOf(Kind.HABIT, Kind.WAY, Kind.MATTERS, Kind.CHARACTER)
+            GeminiTools.THINK_HARD -> setOf(Kind.WAY, Kind.MATTERS, Kind.TASTE, Kind.CHARACTER)
             else -> emptySet()
         }
         return (near + s.traits.filter { it.kind in kinds }.takeLast(6)).distinct().take(6).takeIf { it.isNotEmpty() }?.joinToString(" ; ") { it.text }?.take(700)
