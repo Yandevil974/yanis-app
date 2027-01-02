@@ -208,6 +208,8 @@ class YanisAssistant(
     fun speakGreeting(text: String) {
         // Une réponse attend : elle remplace l'accueil.
         com.yanis.arc.briefing.SpeakNow.next(activity)?.let { speakBriefing(it); return }
+        // Il rallume l'écran pendant la conversation : pas d'accueil par-dessus.
+        if (geminiActive) return
         val ui = activity.getSharedPreferences("yanis_gemini_ui", android.content.Context.MODE_PRIVATE)
         val viaGemini = ui.getBoolean("greet_gemini", true) && !geminiActive && !busy &&
             (state == AssistantState.IDLE || state == AssistantState.ERROR) &&
@@ -430,15 +432,15 @@ class YanisAssistant(
     }
 
     /**
-     * YANIS quitte le premier plan. La conversation continue (autre application ouverte) seulement si
-     * l'écran est allumé et la notification « YANIS écoute » visible ; sinon elle s'arrête.
+     * YANIS quitte le premier plan, ou l'écran s'éteint : la conversation continue, il l'a demandé.
+     * Seule exception : sans le service au premier plan, Android coupe le micro et il parlerait dans le vide.
      */
     fun onHostStopped() {
         if (!geminiActive) return
-        val screenOn = (activity.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager).isInteractive
-        val visibleStop = com.yanis.arc.voice.gemini.GeminiForegroundService.running &&
-            androidx.core.app.NotificationManagerCompat.from(activity).areNotificationsEnabled()
-        if (!screenOn || !visibleStop) gemini?.stop()
+        if (!com.yanis.arc.voice.gemini.GeminiForegroundService.running) {
+            com.yanis.arc.data.VoiceJournal.note(com.yanis.arc.data.VoiceJournal.Kind.ERROR, "Android a refusé le micro en arrière-plan")
+            gemini?.stop()
+        }
     }
     private var busy = false
 

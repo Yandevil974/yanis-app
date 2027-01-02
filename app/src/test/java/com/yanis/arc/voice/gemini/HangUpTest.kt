@@ -20,4 +20,22 @@ class HangUpTest {
         assertFalse(GeminiTools.END_CONVERSATION in GeminiWatchTurn.allowed)
         assertTrue(GeminiTools.instruction(java.time.ZonedDateTime.now()).contains("end_conversation"))
     }
+
+    @Test fun geminiCannotHangUpOnItsOwn() {
+        for (s in listOf("bon, coupe", "merci, à plus tard", "c'est tout pour ce soir, au revoir", "arrête-toi là", "va dormir")) assertTrue(s, HangUp.asksEnd(s))
+        for (s in listOf("", "merci", "ok", "quel temps fait-il demain", "ne raccroche pas", "reste avec moi", "ne coupe pas la conversation")) assertFalse(s, HangUp.asksEnd(s))
+        for (s in listOf("Yanis, va dormir", "endors-toi")) assertTrue(s, HangUp.matches(s))
+    }
+
+    @Test fun stayPhrases() {
+        for (s in listOf("ne raccroche pas", "Yanis, reste avec moi", "reste en ligne", "ne coupe pas la conversation")) { assertTrue(s, HangUp.wantsStay(s)); assertFalse(s, HangUp.matches(s)) }
+        for (s in listOf("raccroche", "reste avec ma sœur", "ne raccroche pas le tableau")) assertFalse(s, HangUp.wantsStay(s))
+    }
+
+    @Test fun anAdviceThatKillsTheLineIsTheLast() {
+        SideNotes.mute = false
+        val n = SideNotes(); assertFalse(n.blame(0L))
+        n.advise("plus court"); n.whisper(true, 1_000L); assertFalse(n.blame(9_000L)); assertTrue(n.blame(2_000L))
+        n.advise("encore"); assertNull(n.whisper(true, 90_000L)); SideNotes.mute = false
+    }
 }

@@ -373,7 +373,7 @@ object GeminiTools {
         "MÉTHODES apprises plus bas : applique-les sans l'annoncer ; il en explique une = improve learn ; « tu t'es trompé, note-le » = improve note. " +
         "INITIATIVES : le téléphone dit quand et quoi ; une à la fois, avec la raison ; refus = n'insiste pas ; « pourquoi tu me dis ça ? » = initiative why, puis la vraie raison, simplement ; « quelque chose à me proposer ? » = initiative list. " +
         "UN SEUL YANIS : partout le même, le fil continue : ni bonjour ni présentation. « Ici », « ça » = current_app puis screen_read. Demande restée sans réponse : pas faite, relance-la et redemande son accord. " +
-        "RACCROCHER : « coupe », « raccroche », « au revoir » = end_conversation, sans parler. « Reste avec moi » : deux mots. " +
+        "RACCROCHER : jamais de toi-même, même après un long silence ; tu restes là, sans relancer. « coupe », « raccroche », « au revoir » = end_conversation, sans parler. « Reste avec moi » : deux mots. " +
         "SITUATION : Fitness, agenda et Mon 2027 sont une seule vie. Avant de parler semaine, objectifs ou proposition : situation_read, et rien d'autre que ce qui y est écrit. Chevauchement : dis-le, propose, n'agis qu'avec son accord. Donnée absente : dis-le, n'invente rien. Jamais de limite inventée : essaie l'outil. " +
         PLAN_RULES +
         "FITNESS (sport_coach) : tu contrôles l'appli, seule voix, rien n'y est verrouillé, même validé. Rien ne s'écrit sans son accord. sport_status pour la journée, sport_do pour ouvrir ou reporter un rappel. Avant d'affirmer : read avec what = ses mots (agenda, en cours, objectif, programme, muscle, 1RM, projection, débriefing, carnet, « séance de mardi », « charges prescrites hier »). " +
@@ -466,22 +466,16 @@ interface GeminiToolHost {
     fun place(): String? = null
     /** La conversation se ferme sans qu'il ait répondu : la demande est gardée comme « pas faite ». */
     fun keepUnanswered() {}
-    /** Abandonne la demande en attente sans la compter comme un refus. */
-    fun dropPending() {}
     /** Permet d'envoyer une image fixe (photo, capture) à la voix. */
     fun attachImageSink(sink: (ByteArray) -> Boolean) {}
     /** La conversation se ferme : la caméra ouverte doit se fermer aussi. */
     fun sessionClosed() {}
     /** Permet de donner à la voix un résultat arrivé plus tard ; faux si la conversation est fermée. */
     fun attachTextSink(sink: (String) -> Boolean) {}
-    /** Une action attend un « oui », ou un travail est en cours : ne pas raccrocher. */
-    fun busy(): Boolean = false
     /** Un récapitulatif attend le « oui » de l'utilisateur. */
     fun waitingForYes(): Boolean = false
     /** Le téléphone vient d'exécuter une action confirmée. */
     fun actedRecently(): Boolean = false
-    /** Silence accepté avant de raccrocher tout seul. */
-    fun idleLimitMs(): Long = IdleHangUp.NORMAL_MS
     /** Mot du coach à dire maintenant pendant une séance, ou null. Bloquant : jamais sur le fil principal. */
     fun sportCue(calm: Boolean = true): String? = null
     /** Annonce de chrono due maintenant, et délai jusqu'à la prochaine. Sans réseau ni disque. */

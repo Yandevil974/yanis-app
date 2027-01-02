@@ -374,7 +374,6 @@ GeminiTools.HANDISPORT_RECORD -> {
     /** Une série de sport n'est pas gardée ici : Fitness sait déjà ce qui est noté. */
     override fun keepUnanswered() { if (!sportAsk) confirmation.summary()?.let { runCatching { com.yanis.arc.data.OneYanis.leave(context, it) } } }
 
-    override fun dropPending() { confirmation.cancel(); dropSportAsk(); onPendingChanged?.invoke(null) }
 
     @Volatile private var toldPlace = "YANIS"
     override fun place(): String? {
@@ -476,7 +475,7 @@ GeminiTools.HANDISPORT_RECORD -> {
     }
 
     override fun modelTurnEnded() {
-        synchronized(saidNow) { saidNow.toString().trim().takeIf { it.isNotEmpty() }?.let { talkTurns++; saidBefore.addLast(it.take(700)); while (saidBefore.size > 3) saidBefore.removeFirst() } }
+        synchronized(saidNow) { saidNow.toString().trim().takeIf { it.isNotEmpty() }?.let { talkTurns++; saidAt = System.currentTimeMillis(); saidBefore.addLast(it.take(700)); while (saidBefore.size > 3) saidBefore.removeFirst() } }
         synchronized(saidNow) { saidNow.setLength(0) }
         confirmation.arm()
     }
@@ -838,14 +837,6 @@ GeminiTools.HANDISPORT_RECORD -> {
     override fun attachTextSink(sink: (String) -> Boolean) {
         // Ne passent ici que des réponses qu'il a demandées : conversation ouverte, elles sont dites, même en mode discret.
         textSink = sink; com.yanis.arc.data.Atelier.liveSink = sink
-    }
-    override fun busy(): Boolean = watch?.running == true || confirmation.summary() != null || YanisControlService.learning() || com.yanis.arc.data.TaskQueue.tasks.value.any {
-        it.state == com.yanis.arc.data.TaskQueue.State.RUNNING && it.title != com.yanis.arc.control.ClaudeTermux.TITLE } // Claude peut prendre dix minutes : la conversation peut se fermer, la réponse viendra en notification
-    override fun idleLimitMs(): Long {
-        // Séance ouverte dans Fitness : on reste jusqu'au bout.
-        if (sportLive) return 2_700_000L
-        val sport = workoutAt != 0L && android.os.SystemClock.elapsedRealtime() - workoutAt < 5_400_000L
-        return if (sport || com.yanis.arc.data.MessageAlert.mode(context) == "car") IdleHangUp.HANDS_BUSY_MS else IdleHangUp.NORMAL_MS
     }
 
     /** « Réfléchis bien » : la voix reste libre, la conclusion est dite dès qu'elle arrive, même si la conversation a été coupée. */
@@ -1338,13 +1329,15 @@ GeminiTools.HANDISPORT_RECORD -> {
     /** Deux questions par jour au plus, dans un moment calme, jamais en séance. */
     @Volatile private var talkAt = 0L
     @Volatile private var talkTurns = 0
+    @Volatile private var saidAt = 0L
     @Volatile private var watchedAt = 0L
     private fun portraitCue(calm: Boolean): String? {
         val now = System.currentTimeMillis()
         if (talkAt == 0L || sportLive || executing.get() > 0) return null
         if (now - watchedAt > 30 * 60_000L) { watchedAt = now; runCatching { com.yanis.arc.data.Portrait.observe(context) } }
         val resting = workoutAt != 0L && android.os.SystemClock.elapsedRealtime() - workoutAt < 30 * 60_000L
-        // Il raccroche après une minute de silence : une initiative vient dès sa première phrase, une question dès la deuxième.
+        // La conversation reste ouverte des heures : parler de soi-même n'a de sens que s'il vient de parler, pas dans une pièce vide.
+        if (now - saidAt > 3 * 60_000L) return null
         if (!calm || resting || talkTurns < 1 || now - talkAt < 15_000L || now - flowAt < 60_000L || flowAsk != null) return null
         if (java.time.LocalTime.now().hour !in 8..21 || com.yanis.arc.data.TaskQueue.tasks.value.any { it.state == com.yanis.arc.data.TaskQueue.State.RUNNING }) return null
         // Il vient d'ouvrir un rappel : d'abord ce rappel, rien d'autre par-dessus.

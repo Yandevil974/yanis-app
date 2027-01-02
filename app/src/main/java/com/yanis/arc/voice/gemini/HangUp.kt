@@ -16,6 +16,7 @@ object HangUp {
         "(mets[- ]toi|remets[- ]toi|passe|repasse|retourne|reviens) en (veille|pause)",
         "(arrete|arrete[- ]toi) d'ecouter|n'ecoute plus|arrete de m'ecouter",
         "(retourne|reviens|retour) a l'ecran (d'accueil |de )?(video|veille|d'accueil)",
+        "va dormir|endors[- ]toi|tu peux (dormir|te reposer|t'endormir)",
         "au revoir|a plus tard|a plus yanis|bonne nuit yanis"
     ).joinToString("|") + ")$tail$")
 
@@ -26,6 +27,11 @@ object HangUp {
 
     /** « Reviens à l'ancien Gemini ». */
     fun wantsOldModel(heard: String): Boolean = old.matches(FrenchNlu.normalize(heard).trim())
+
+    /** Il y a dans sa phrase de quoi arrêter : sans cela, Gemini ne peut pas raccrocher de sa propre initiative. */
+    fun asksEnd(heard: String): Boolean = FrenchNlu.normalize(heard).trim().let { s -> !wantsStay(heard) && END.containsMatchIn(s) && !KEEP.containsMatchIn(s) }
+    private val END = Regex("\\b(coup\\w*|raccroch\\w*|arret\\w*|stop\\w*|termin\\w*|ferme\\w*|quitt\\w*|veille|pause|dors|dormir|endors|repos\\w*|au revoir|bonne nuit|bonne journee|bonne soiree|a plus|a demain|a bientot|a tout a l'heure|ciao|tais|c'est tout|fini|ecoute plus)\\b")
+    private val KEEP = Regex("\\b(raccroche|coupe|arrete|quitte|ferme|termine) pas\\b|\\bpas (raccrocher|couper|arreter|quitter|fermer|dormir)\\b")
 
     fun matches(heard: String): Boolean = order.matches(FrenchNlu.normalize(heard).trim())
 }
