@@ -4,7 +4,7 @@ import com.yanis.arc.data.Portrait.Kind
 
 /**
  * Ce qu'il dit de durable sur lui, repéré par le téléphone : filet quand Gemini oublie de le noter dans le portrait.
- * Prudent : une question, un ordre, un message dicté, une envie du moment ou la santé ne comptent jamais. Pur : testable.
+ * Prudent : une question, un ordre, un message dicté, une envie du moment, un deuil, la banque ou un code ne comptent jamais. Pur : testable.
  */
 object SelfTold {
     /** [sure] : dit clairement. Sinon, simple supposition que le téléphone lui fera confirmer. */
@@ -12,7 +12,7 @@ object SelfTold {
 
     private val OTHER = Regex("\\b(tu|toi|te|t|yanis|dis|dites|ecris|envoie|reponds|message|sms|mail|traduis\\w*|mets|joue|cherche|oubli\\w*|faux|si|imagine|blague|exemple)\\b")
     private val NOW = Regex("\\b(aujourd hui|ce soir|ce matin|cet apres midi|cette fois|cette (semaine|seance|serie)|demain|hier|maintenant|en ce moment|tout a l heure|tout de suite|la prochaine|celui|celle|plutot)\\b")
-    private val PRIVATE = Regex("\\b(diabet\\w*|enceinte|asthm\\w*|cancer|oper\\w*|psy\\w*|therapie|alcool\\w*|drogue\\w*|poids|kilos?|regime|police|prison|tribunal|argent|gagne|credit|euros?|papiers|sexe\\w*|suicid\\w*|mourir|mort|morte|decede\\w*)\\b")
+    private val PRIVATE = Regex("\\b(suicid\\w*|mourir|mort|morte|decede\\w*)\\b")
     private val END = Regex(",? \\b(mets|ouvre|lance|joue|donc|alors|du coup|est ce que|peux tu)\\b")
 
     private val SURE = listOf(

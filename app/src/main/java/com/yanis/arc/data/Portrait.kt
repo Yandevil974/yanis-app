@@ -9,7 +9,7 @@ import org.json.JSONObject
 /**
  * Le portrait : ce qu'il a DIT de lui, ce que YANIS a REMARQUÉ et qu'il a confirmé, et ce qui n'est encore que SUPPOSÉ.
  * Une supposition ne devient jamais un fait sans son oui ; refusée, elle ne revient pas.
- * Santé, sommeil, genoux, handisport et secrets n'y entrent jamais. Rangé sur le téléphone. Logique pure testable, sauf la fin.
+ * Tout peut y entrer, sauf banque et codes ; l'intime (santé, argent, religion, politique) seulement s'il le dit lui-même, jamais deviné. Rangé sur le téléphone. Logique pure testable, sauf la fin.
  */
 object Portrait {
     enum class Kind(val word: String) { HABIT("Ses habitudes"), TASTE("Ses goûts"), MATTERS("Ce qui compte pour lui"), WAY("Sa façon de faire"), PEOPLE("Ses proches"), CHARACTER("Son caractère") }
@@ -44,9 +44,12 @@ object Portrait {
         else -> Kind.MATTERS
     }
 
-    private val OFF = Regex("\\b(sante|malad\\w*|medic\\w*|medec\\w*|traitement|douleurs?|mal (au|aux|a la)|bless\\w*|genoux?|sommeil|dorm\\w*|dors|dort|insomni\\w*|fatigu\\w*|deprim\\w*|depress\\w*|allergi\\w*|handisport|handicap\\w*|religi\\w*|politiq\\w*|salaire|dettes?)\\b")
-    /** Sujet qui n'entre jamais dans le portrait. */
-    fun offLimits(text: String): Boolean = OFF.containsMatchIn(Plan2027.plain(text)) || GeminiTools.looksSecret(text)
+    private val INTIMATE = Regex("\\b(sante|malad\\w*|medic\\w*|medec\\w*|traitement|douleurs?|mal (au|aux|a la)|bless\\w*|genoux?|sommeil|dorm\\w*|dors|dort|insomni\\w*|fatigu\\w*|deprim\\w*|depress\\w*|allergi\\w*|handicap\\w*|handisport|religi\\w*|politiq\\w*|salaires?|dettes?)\\b")
+    private val OFF = Regex("\\b((compte|carte|code|identifiants?|coordonnees) bancaires?|carte bleue|codes? (d acces|de (la |ma )?(carte|porte|alarme|telephone)))\\b")
+    /** Intime, ou remis à plus tard (Handisport, appli à part) : retenu s'il le dit, mais jamais deviné par le téléphone, ni point de départ d'une proposition. */
+    fun intimate(text: String): Boolean = INTIMATE.containsMatchIn(Plan2027.plain(text))
+    /** Banque et codes n'entrent jamais dans le portrait. */
+    fun offLimits(text: String): Boolean = OFF.containsMatchIn(Plan2027.plain(text).replace(Regex("[^a-z0-9]+"), " ")) || GeminiTools.looksSecret(text)
 
     private fun clean(s: String, max: Int = 160) = s.replace(Regex("[\\[\\]«»\\s]+"), " ").trim().take(max)
     private val EMPTY = setOf("avec", "dans", "pour", "plus", "tres", "tout", "toute", "tous", "mais", "elle", "elles", "leur", "sont", "etre", "avoir", "fait", "faire", "aussi", "bien", "comme", "quand",
@@ -110,7 +113,7 @@ object Portrait {
 
     fun suppose(s: State, g: Guess): State {
         val text = clean(g.text)
-        if (text.isEmpty() || offLimits(g.text) || offLimits(g.proof) || g.key in s.refused || s.traits.any { it.key == g.key && g.key.isNotEmpty() || same(it.text, text) }) return s
+        if (text.isEmpty() || offLimits(g.text) || offLimits(g.proof) || intimate(g.text) || intimate(g.proof) || g.key in s.refused || s.traits.any { it.key == g.key && g.key.isNotEmpty() || same(it.text, text) }) return s
         if (s.guesses.any { it.key == g.key || same(it.text, text) } || s.guesses.size >= MAX_GUESSES) return s
         return s.copy(guesses = s.guesses + g.copy(text = text, proof = clean(g.proof)))
     }
@@ -143,7 +146,7 @@ object Portrait {
 
     /** Compare les séances de Fitness à celles déjà vues : états, et une séance passée d'un jour à l'autre. */
     fun watch(s: State, fit: List<Plan2027.Fit>, today: LocalDate): State {
-        val real = fit.filter { !offLimits(it.name) }
+        val real = fit.filter { !offLimits(it.name) && !intimate(it.name) }
         val now = real.associate { it.date to "${it.status}|${it.name}" }
         // Une seule séance qui change de jour : c'est un déplacement. Plusieurs à la fois : c'est un nouveau programme.
         // Au-delà de la dernière date déjà connue, une séance est seulement nouvelle.
@@ -173,7 +176,7 @@ object Portrait {
             if (moves >= 3) out += Guess("move-$d", Kind.HABIT, "La séance du $day est souvent à déplacer", "déplacée $moves fois")
         }
         for ((label, hits) in asks) {
-            if (label.isBlank() || offLimits(label)) continue
+            if (label.isBlank() || offLimits(label) || intimate(label)) continue
             // Le créneau de deux heures où il le demande le plus, sur des jours différents.
             val best = hits.map { it.second }.distinct().map { m -> hits.filter { it.second in m..m + 120 } }.maxByOrNull { w -> w.map { it.first }.distinct().size } ?: continue
             val days = best.map { it.first }.distinct().size
@@ -182,7 +185,7 @@ object Portrait {
                 out += Guess("hour-$label", Kind.HABIT, "D'habitude, entre $from h et $to h : $label", "demandé $days jours différents à ces heures")
             }
         }
-        for ((text, n) in repeated) if (n >= 4 && !offLimits(text)) out += Guess("again-$text", Kind.WAY, "Repousse souvent ceci : $text", "rappel posé $n fois en deux semaines")
+        for ((text, n) in repeated) if (n >= 4 && !offLimits(text) && !intimate(text)) out += Guess("again-$text", Kind.WAY, "Repousse souvent ceci : $text", "rappel posé $n fois en deux semaines")
         return out
     }
 

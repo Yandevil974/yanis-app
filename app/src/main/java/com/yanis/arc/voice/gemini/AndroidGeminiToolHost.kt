@@ -41,15 +41,30 @@ class AndroidGeminiToolHost(private val context: Context, private val bridge: To
         toldLast()
         toldNow = if (noted) null else runCatching { com.yanis.arc.data.SelfTold.find(user) }.getOrNull()
         noted = false
+        fixNow = if (fixed) null else runCatching { com.yanis.arc.data.Correction.spot(user) }.getOrNull()?.let { it to (answers.first to improveDesk.trace()) }
+        fixed = false
         val before = answers.first
         Thread { runCatching { com.yanis.arc.data.Manner.heard(context, user, before) } }.start()
     }
+    /** Une correction entendue, pas encore retenue : même délai. Puis rappelée une fois avec le prochain résultat d'outil. */
+    private var fixNow: Pair<com.yanis.arc.data.Correction.Found, Pair<String, String>>? = null
+    @Volatile private var fixed = false
+    @Volatile private var fixHint: String? = null
+    private fun keepFix() {
+        val (f, about) = fixNow.also { fixNow = null } ?: return
+        if (fixed) return
+        fixHint = "il t'a corrigé, le téléphone l'a gardé : « ${f.words.take(200)} » ; tiens-en compte dès maintenant, sans en reparler"
+        val reply = about.first.takeUnless { GeminiTools.looksSecret(it) }.orEmpty()
+        Thread { runCatching { com.yanis.arc.data.Improve.update(context) { com.yanis.arc.data.Improve.keep(it, f, com.yanis.arc.data.Improve.Remark(0, System.currentTimeMillis(), f.words, "", reply, about.second)) } } }.start()
+    }
     override fun toldLast() {
+        keepFix()
         val f = toldNow.also { toldNow = null } ?: return
         if (noted) return
         Thread { runCatching { com.yanis.arc.data.Portrait.update(context) { com.yanis.arc.data.SelfTold.keep(it, f, java.time.LocalDate.now().toString(), System.currentTimeMillis()) to Unit } } }.start()
     }
-    override fun hint(tool: String): String? = runCatching { com.yanis.arc.data.Portrait.hint(com.yanis.arc.data.Portrait.load(context), tool, synchronized(saidNow) { saidNow.toString() }) }.getOrNull()
+    override fun hint(tool: String): String? = listOfNotNull(fixHint.also { fixHint = null }, portraitHint(tool)).takeIf { it.isNotEmpty() }?.joinToString(" ; ")
+    private fun portraitHint(tool: String): String? = runCatching { com.yanis.arc.data.Portrait.hint(com.yanis.arc.data.Portrait.load(context), tool, synchronized(saidNow) { saidNow.toString() }) }.getOrNull()
     /** Traits déjà soufflés dans cette conversation : les redonner les ferait réciter. */
     private val whispered = java.util.Collections.synchronizedSet(HashSet<String>())
     override fun about(user: String): String? = com.yanis.arc.data.Portrait.relevant(com.yanis.arc.data.Portrait.load(context), user, 3)
@@ -63,6 +78,7 @@ class AndroidGeminiToolHost(private val context: Context, private val bridge: To
         else if (name != GeminiTools.CONFIRM_PENDING) learning = null
         val outcome = dispatch(name, args)
         if (outcome.ok && (name == GeminiTools.REMEMBER || name == GeminiTools.FORGET || name == GeminiTools.PORTRAIT && args.optString("action").trim().lowercase() !in setOf("", "read", "quiet", "curious"))) noted = true
+        if (outcome.ok && (name == GeminiTools.REMEMBER || name == GeminiTools.IMPROVE && args.optString("action").trim().lowercase() in setOf("note", "learn", "apply"))) fixed = true
         if (name == GeminiTools.SPORT_COACH) { if (outcome.silent) learning = before else if (!outcome.ok) learning = null else if (confirmation.summary() == null) learnNow() }
         if (outcome.ok) actLabel(name, args)?.let { runCatching { com.yanis.arc.data.OneYanis.act(context, it, false) } }
         if (outcome.ok) habitLabel(name, args)?.let { runCatching { com.yanis.arc.data.HabitRoutines.record(context, it) } }
@@ -1440,7 +1456,8 @@ GeminiTools.HANDISPORT_RECORD -> {
     }
     override fun sportCue(calm: Boolean): String? = cueSport(calm) ?: portraitCue(calm)
 
-    private val improve by lazy { ImproveVoice(object : ImproveVoice.Desk {
+    private val improve by lazy { ImproveVoice(improveDesk) }
+    private val improveDesk: ImproveVoice.Desk by lazy { object : ImproveVoice.Desk {
         override val now get() = System.currentTimeMillis()
         override val version get() = com.yanis.arc.BuildConfig.VERSION_NAME
         override fun load() = com.yanis.arc.data.Improve.load(context)
@@ -1454,7 +1471,7 @@ GeminiTools.HANDISPORT_RECORD -> {
         }
         override fun copy(text: String) { (context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Remarques YANIS", text)) }
         override fun ask(summary: String, run: () -> String) = pendPlan(summary, false, run)
-    }) }
+    } }
 
     private val plan2027 by lazy { Plan2027Voice(PhoneDesk(context), { synchronized(saidNow) { (saidBefore + saidNow.toString()).joinToString(" ") } }, { confirmation.summary() }) { summary, replace, run -> pendPlan(summary, replace, run) } }
 

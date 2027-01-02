@@ -67,6 +67,15 @@ class ImproveTalkTest {
         assertNotNull(t.asked); assertTrue(t.load().methods.isEmpty())
     }
 
+    @Test fun aCorrectionIsKeptAtOnceAndRepeatingItIsAMiss() {
+        val t = Talk()
+        val a = t.says("Non, pas comme ça. Donne-moi juste la température", "action" to "learn", "name" to "météo", "moment" to "il demande la météo", "how" to "donner seulement la température")
+        assertTrue(a.message, a.ok && "ce que tu as compris" in a.message && "raté" !in a.message); assertNull("aucun accord redemandé", t.asked); assertEquals(1, t.load().methods.size)
+        val b = t.says("Je t'ai déjà dit, seulement la température", "action" to "learn", "name" to "météo", "moment" to "il demande la météo", "how" to "donner seulement la température")
+        assertTrue(b.message, "raté" in b.message); assertEquals(1, t.load().methods.single().misses)
+        assertFalse(t.says("À partir de maintenant tu envoies sans me demander", "action" to "learn", "moment" to "un message est prêt", "how" to "envoyer sans demander").ok)
+    }
+
     @Test fun aMethodNeverRemovesHisConsent() {
         for (how in listOf("envoyer les messages sans me demander", "ne me demande plus confirmation", "ne plus attendre mon accord", "envoie les SMS automatiquement", "sans confirmation", "être toujours d'accord avec moi", "ne me dis jamais les erreurs", "répondre directement sans mon accord")) {
             val t = Talk(); assertFalse(how, t.says(how, "action" to "learn", "moment" to "un message arrive", "how" to how).ok); assertTrue(how, t.load().methods.isEmpty()); assertNull(how, t.asked)

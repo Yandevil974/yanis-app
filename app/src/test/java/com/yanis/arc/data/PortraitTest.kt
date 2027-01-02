@@ -18,11 +18,17 @@ class PortraitTest {
         assertFalse(Portrait.grounded("Déteste les réunions", ""))
     }
 
-    @Test fun healthSleepHandisportAndSecretsNeverEnter() {
-        for (t in listOf("A mal aux genoux", "Son sommeil est court", "Dort tard", "Coach handisport", "Est souvent fatigué", "Son mot de passe est abc")) {
+    /** Son choix du 2 janvier 2027 : « tout, sauf banque et codes ». L'intime est retenu s'il le dit, jamais deviné. */
+    @Test fun everythingHeSaysMayEnterExceptBankAndCodes() {
+        for (t in listOf("Son mot de passe est abc", "Son compte bancaire est à la poste", "Le code de la porte est 1234", "Sa carte bleue finit par 12", "Son numéro de compte est 123")) {
             assertTrue(t, Portrait.offLimits(t)); assertTrue(Portrait.add(State(), said(t)).traits.isEmpty())
             assertTrue(Portrait.suppose(State(), Guess("k", Kind.HABIT, t, "")).guesses.isEmpty())
         }
+        for (t in listOf("A mal aux genoux", "Son sommeil est court", "Est allergique aux noix", "Trouve son salaire trop bas")) {
+            assertEquals(t, 1, Portrait.add(State(), said(t)).traits.size)
+            assertTrue(t, Portrait.suppose(State(), Guess("k", Kind.HABIT, t, "")).guesses.isEmpty())
+        }
+        assertEquals(1, Portrait.add(State(), said("Entraîne des jeunes en handisport")).traits.size)
         assertFalse(Portrait.offLimits("Séance dorsaux le lundi"))
     }
 

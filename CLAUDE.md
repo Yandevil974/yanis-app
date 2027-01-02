@@ -10,6 +10,7 @@ Ce dépôt est public : aucune clé, aucun secret, aucune donnée personnelle da
 - `control/` : actions du téléphone, sport, Claude dans Termux. `data/` : état, notifications, atelier, tâches. `briefing/` : annonces.
 - `voice/gemini/Presence.kt` : naturel en direct (redites, état du moment, coupures) et résultats rendus en notes. Un résultat d'outil est un fait bref, jamais une réplique.
 - `data/Portrait.kt` : qui il est. `data/Manner.kt` : sa façon de parler, en compteurs seulement, jamais ses phrases.
+- `data/Improve.kt` : ses méthodes et remarques. `data/Correction.kt` : une correction dite en passant, gardée sans qu'il le demande, comptée comme un raté s'il doit la redire.
 - `data/SharedMemory.kt` : mémoire commune donnée au secours. `briefing/Pace.kt` : rythme commun des rappels, à consulter pour tout nouveau rappel.
 - `watch/` : montre Gear. `accessibility/` : pilotage des autres applis.
 - `data/Gestures.kt` et `accessibility/` : gestes appris (jamais d'appui sur payer, envoyer, supprimer). `data/Life.kt` : souvenirs datés. `control/CarLink.kt` : voiture. `control/WeeklyReview.kt` : bilan de la semaine.

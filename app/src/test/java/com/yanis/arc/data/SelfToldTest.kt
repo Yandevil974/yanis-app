@@ -20,9 +20,11 @@ class SelfToldTest {
 
     @Test fun leResteNEntreJamais() {
         for (s in listOf("J'aime bien quand tu réponds vite", "Dis à Paul que j'adore son idée", "Est-ce que j'aime le jazz manouche ?", "Oublie que j'aime le jazz manouche",
-            "Je préfère demain à dix heures", "J'adore cette chanson ce soir", "Je suis souvent fatigué", "Je déteste mes genoux douloureux", "J'ai l'habitude de prendre un traitement",
-            "Mets la chanson j'aime les filles", "Je rêve de perdre dix kilos", "Ouvre Spotify", "j'aime ça", "J'aimerais partir au Japon")) assertNull(s, SelfTold.find(s))
+            "Je préfère demain à dix heures", "J'adore cette chanson ce soir", "Je suis souvent fatigué", "J'adore ma carte bancaire dorée",
+            "Mets la chanson j'aime les filles", "Ouvre Spotify", "j'aime ça", "J'aimerais partir au Japon")) assertNull(s, SelfTold.find(s))
     }
+
+    @Test fun saSanteEntreQuandIlLaDit() { assertEquals(Kind.HABIT, SelfTold.find("J'ai l'habitude de prendre un traitement")?.kind) }
 
     @Test fun clairEstRetenu_incertainEstDemande() {
         val sure = SelfTold.keep(Portrait.State(open = "musique", askedAt = 1_000L), SelfTold.find("J'adore le jazz manouche")!!, "2027-01-02", 2_000L)

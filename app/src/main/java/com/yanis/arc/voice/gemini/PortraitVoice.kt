@@ -16,7 +16,7 @@ class PortraitVoice(private val context: Context, private val heard: () -> Strin
             "read", "" -> ok(Portrait.read(Portrait.load(context), remembered()) + com.yanis.arc.data.Manner.advice(com.yanis.arc.data.Manner.load(context)).takeIf { it.isNotEmpty() }?.joinToString(" ; ", " Ce que ses échanges montrent de sa façon de parler : ", ".").orEmpty())
             "add" -> when {
                 text.isEmpty() -> no("Rien à noter.")
-                Portrait.offLimits(text) -> no("Ce sujet n'entre pas dans le portrait. N'en parle pas ; s'il a demandé exprès de le retenir, utilise remember.")
+                Portrait.offLimits(text) -> no("Banque et codes ne sont jamais retenus. Dis-le simplement.")
                 Portrait.grounded(text, heard()) -> Portrait.update(context) { Portrait.answered(Portrait.add(it, Portrait.Trait(kind, text, today)), System.currentTimeMillis()) to ok("Noté dans le portrait. N'en dis rien, réponds simplement à sa phrase.") }
                 else -> guess(kind, text)
             }
@@ -37,6 +37,7 @@ class PortraitVoice(private val context: Context, private val heard: () -> Strin
     }
 
     private fun guess(kind: Portrait.Kind, text: String): GeminiToolHost.Outcome {
+        if (Portrait.intimate(text)) return GeminiToolHost.Outcome(false, "Un sujet intime ne se devine pas : rien n'est gardé. N'en parle pas.")
         if (Portrait.offLimits(text)) return GeminiToolHost.Outcome(false, "Ce sujet n'entre pas dans le portrait. N'en parle pas.")
         Portrait.update(context) { Portrait.suppose(it, Portrait.Guess("idee-" + text.lowercase().hashCode().toString(36), kind, text, "impression au fil des conversations")) to Unit }
         return GeminiToolHost.Outcome(true, "Gardé comme simple supposition, pas comme un fait : le téléphone te dira quand la lui poser. N'en dis rien, réponds à sa phrase.")

@@ -47,9 +47,14 @@ class ImproveVoice(private val desk: Desk) {
                 val old = Improve.method(s, name)
                 if (old == null && s.methods.size >= Improve.MAX_METHODS) return no("Il y a déjà ${Improve.MAX_METHODS} méthodes : demande laquelle oublier. ${Improve.methodsText(s)}")
                 val m = Improve.Method(name, moment, how, desk.now, r?.id ?: 0)
-                val save = { desk.update { Improve.learn(it, m) }; if (desk.load().methods.any { it.at == m.at }) "C'est retenu : dès maintenant, quand $moment, $how" else "ÉCHEC : la méthode n'a pas été gardée." }
+                // Il corrige : gardé tout de suite, sans redemander, et redit en une phrase pour qu'il puisse rectifier.
+                val fix = if (apply) null else com.yanis.arc.data.Correction.spot(desk.heard())
+                val save = { desk.update { if (fix != null) Improve.corrected(it, m, fix) else Improve.learn(it, m) }; if (desk.load().methods.any { it.at == m.at }) "C'est retenu : dès maintenant, quand $moment, $how" else "ÉCHEC : la méthode n'a pas été gardée." }
                 // Il vient de l'expliquer avec ses mots : inutile de redemander. Une idée de la voix attend son oui.
-                if (!apply && Portrait.grounded(how, desk.heard())) save().let { if (it.startsWith("ÉCHEC")) no(it) else yes("$it. Redis-la en une phrase pour qu'il puisse corriger.") }
+                if (fix != null || !apply && Portrait.grounded(how, desk.heard())) save().let { r0 -> if (r0.startsWith("ÉCHEC")) no(r0) else {
+                    val times = desk.load().methods.firstOrNull { it.at == m.at }?.misses ?: 0
+                    yes("$r0. Dis en une phrase courte ce que tu as compris, pour qu'il puisse rectifier, et applique-le dès cette réponse." +
+                        if (times == 0) "" else " Il te l'avait déjà dit : c'est un raté de ta part ($times). Reconnais-le en quelques mots, sans t'étendre.") } }
                 else desk.ask("retenir cette façon de faire : quand $moment, $how", save)
             }
             "workshop" -> {

@@ -279,7 +279,7 @@ object Initiatives {
         val today = LocalDate.now(); val now = java.time.LocalTime.now()
         val traits = Portrait.load(ctx).traits
         val bad = traits.mapNotNull { Regex("(miss|move)-(\\d)").matchEntire(it.key)?.groupValues?.get(2)?.toInt() }.toSet()
-        return find(Situation.facts(ctx, today, 9, sync), today, now.hour * 60 + now.minute, bad, traits)
+        return find(Situation.facts(ctx, today, 9, sync), today, now.hour * 60 + now.minute, bad, traits.filterNot { Portrait.intimate(it.text) })
     }
 
     fun next(ctx: Context): Idea? {
