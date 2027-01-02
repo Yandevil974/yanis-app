@@ -61,13 +61,46 @@ object Portrait {
     fun grounded(text: String, heard: String): Boolean {
         val r = roots(text); if (r.isEmpty()) return false
         val n = (r intersect roots(heard)).size
-        return n >= 1 && n * 4 >= r.size
+        // Un seul mot en commun ne prouve rien sur une phrase longue : « le matin » ne dit pas ce qu'il fait le matin.
+        return n * 3 >= r.size
+    }
+
+    /** Il dit maintenant l'inverse : « n'aime plus le café » remplace « aime le café », au lieu de vivre à côté. */
+    private val NOT = Regex("\\b(n|ne|pas|plus|jamais|deteste\\w*|horreur|supporte pas|evite\\w*)\\b")
+    private fun opposite(a: String, b: String): Boolean {
+        fun core(t: String) = roots(Plan2027.plain(t).replace(Regex("\\b(deteste\\w*|adore\\w*|aime\\w*|horreur|supporte\\w*|evite\\w*|il a dit)\\b"), " "))
+        val x = core(a); val y = core(b)
+        return x.isNotEmpty() && x == y && NOT.containsMatchIn(Plan2027.plain(a)) != NOT.containsMatchIn(Plan2027.plain(b))
+    }
+
+    /** Les sujets de sa vie, pour rapprocher ce qu'il dit de ce qu'on sait, même sans mot commun. */
+    private val TOPICS = listOf(
+        "mang\\w*|repas|diner\\w*|dejeun\\w*|restau\\w*|resto|cuisin\\w*|recette\\w*|plat\\w*|cafe|the|dessert\\w*|viande|poisson|legume\\w*|faim",
+        "musique\\w*|chanson\\w*|ecout\\w*|playlist\\w*|concert\\w*|album\\w*|rap|rock|jazz|spotify",
+        "film\\w*|serie tele|series|cinema|netflix|jeux?|console|regarder",
+        "voyag\\w*|vacances|partir|avion|hotel|plage|destination\\w*|sejour\\w*",
+        "travail\\w*|boulot|collegue\\w*|reunion\\w*|metier|client\\w*|patron",
+        "projets?|appli|application\\w*|creer|coder|developp\\w*|idee\\w*|lancer",
+        "famille|femme|mari|mere|pere|parents|soeur|frere|fils|fille|enfants?|cousin\\w*|compagne|compagnon",
+        "amis?|amies?|copains?|potes?|soiree\\w*|inviter",
+        "entrain\\w*|sport\\w*|muscu\\w*|seance\\w*|courir|course|velo|piscine|nager",
+        "week ?end\\w*|samedi|dimanche|temps libre|loisir\\w*|sortie\\w*|sortir",
+        "achet\\w*|achat\\w*|cadeau\\w*|prix|comparer|choisir|decid\\w*|hesit\\w*",
+        "organis\\w*|planning|agenda|semaine|rappel\\w*|rendez ?vous").map { Regex("\\b($it)\\b") }
+    private fun topics(t: String): Set<Int> = Plan2027.plain(t).replace(Regex("[^a-z0-9]+"), " ").let { p -> TOPICS.indices.filter { TOPICS[it].containsMatchIn(p) }.toSet() }
+
+    /** Ses traits qui touchent à ce dont il parle, les plus proches d'abord, puis les plus récents. */
+    fun relevant(s: State, words: String, max: Int = 4): List<Trait> {
+        val r = roots(words); val t = topics(words)
+        if (r.isEmpty() && t.isEmpty()) return emptyList()
+        return s.traits.withIndex().map { (i, x) -> Triple(x, (roots(x.text) intersect r).size * 2 + (topics(x.text) intersect t).size, i) }
+            .filter { it.second > 0 }.sortedWith(compareBy({ -it.second }, { -it.third })).take(max).map { it.first }
     }
 
     fun add(s: State, t: Trait): State {
         val text = clean(t.text)
         if (text.isEmpty() || offLimits(t.text)) return s
-        return s.copy(traits = (s.traits.filterNot { same(it.text, text) } + t.copy(text = text)).takeLast(MAX_TRAITS),
+        return s.copy(traits = (s.traits.filterNot { same(it.text, text) || opposite(it.text, text) } + t.copy(text = text)).takeLast(MAX_TRAITS),
             guesses = s.guesses.filterNot { same(it.text, text) })
     }
 
@@ -202,27 +235,29 @@ object Portrait {
     /** Pour la consigne : par morceaux courts, les suppositions à part. */
     fun notes(s: State): List<String> {
         val out = ArrayList<String>()
-        Kind.values().forEach { k -> s.traits.filter { it.kind == k }.takeLast(24).takeIf { it.isNotEmpty() }?.let { l -> out += "Portrait, ${k.word.lowercase()} : " + l.joinToString(" ; ") { it.text }.take(1_800) } }
+        Kind.values().forEach { k -> recent(s, k, 1_700).takeIf { it.isNotEmpty() }?.let { l -> out += "Portrait, ${k.word.lowercase()}, le plus récent d'abord : " + l.joinToString(" ; ") } }
         s.guesses.takeLast(5).takeIf { it.isNotEmpty() }?.let { g -> out += "Portrait, seulement SUPPOSÉ, à ne jamais affirmer : " + g.joinToString(" ; ") { "${it.text} (which = ${it.key})" } }
         return out
     }
 
+    /** Les derniers traits d'un genre qui tiennent dans [max] lettres : ce qu'il vient d'apprendre ne tombe jamais. */
+    private fun recent(s: State, k: Kind, max: Int): List<String> { var left = max; return s.traits.filter { it.kind == k }.asReversed().takeWhile { left -= it.text.length + 3; left >= 0 }.map { it.text } }
+
     /** En court, pour le secours : les derniers traits de chaque genre, sans que l'un prenne la place des autres. */
     fun brief(s: State, perKind: Int = 220): String = Kind.values().mapNotNull { k ->
-        var left = perKind
-        s.traits.filter { it.kind == k }.asReversed().takeWhile { left -= it.text.length + 3; left >= 0 }.takeIf { it.isNotEmpty() }
-            ?.let { l -> "${k.word} : " + l.joinToString(" ; ") { it.text } }
+        recent(s, k, perKind).takeIf { it.isNotEmpty() }?.let { l -> "${k.word} : " + l.joinToString(" ; ") }
     }.joinToString(". ")
 
     /** Ses traits utiles au moment de répondre, selon l'outil qui vient d'être lu : s'adapter ne dépend plus de la seule mémoire du modèle. */
-    fun hint(s: State, tool: String): String? {
+    fun hint(s: State, tool: String, words: String = ""): String? {
+        val near = relevant(s, words)
         val kinds = when (tool) {
             GeminiTools.MEAL_PLAN -> setOf(Kind.TASTE)
             GeminiTools.SITUATION, GeminiTools.AGENDA_FREE, GeminiTools.INITIATIVE, GeminiTools.MORNING_BRIEF -> setOf(Kind.HABIT, Kind.WAY, Kind.MATTERS)
             GeminiTools.THINK_HARD -> setOf(Kind.WAY, Kind.MATTERS, Kind.TASTE)
-            else -> return null
+            else -> emptySet()
         }
-        return s.traits.filter { it.kind in kinds }.takeLast(6).takeIf { it.isNotEmpty() }?.joinToString(" ; ") { it.text }?.take(700)
+        return (near + s.traits.filter { it.kind in kinds }.takeLast(6)).distinct().take(6).takeIf { it.isNotEmpty() }?.joinToString(" ; ") { it.text }?.take(700)
     }
 
     fun read(s: State, remembered: List<String>): String {
