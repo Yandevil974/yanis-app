@@ -40,6 +40,8 @@ class GeminiForegroundService : Service() {
         }
     }
 
+    private var awake: android.os.PowerManager.WakeLock? = null
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             onStopRequested?.invoke()
@@ -56,6 +58,9 @@ class GeminiForegroundService : Service() {
                 if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
             )
             running = true
+            // Écran éteint, Android endort le processeur : la conversation s'arrêterait au milieu d'un mot.
+            if (awake == null) awake = runCatching { (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager)
+                .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "yanis:conversation").apply { setReferenceCounted(false); acquire() } }.getOrNull()
         } catch (_: Exception) {
             // Android peut refuser hors écran visible : la conversation continue sans le service.
             stopSelf()
@@ -84,6 +89,7 @@ class GeminiForegroundService : Service() {
 
     override fun onDestroy() {
         running = false
+        runCatching { awake?.release() }; awake = null
         super.onDestroy()
     }
 

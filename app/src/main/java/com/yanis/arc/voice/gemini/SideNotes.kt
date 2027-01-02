@@ -49,6 +49,8 @@ class SideNotes {
     @Synchronized fun answered() { open = false; aside = false }
     /** Il a fallu le relancer. Vrai si une note venait de partir : plus aucune ensuite. */
     @Synchronized fun silent(): Boolean = open.also { if (it) { if (aside) mute = true else off = true; open = false; aside = false; waiting.clear() } }
+    /** La conversation est tombée juste après un conseil : il en est peut-être la cause, on s'en passe. */
+    @Synchronized fun blame(now: Long): Boolean = (!mute && now - adviceAt in 0..4_000L).also { if (it) mute = true }
     @Synchronized fun reset() { waiting.clear(); open = false; off = false; aside = false; advice = ""; adviceAt = -GAP }
 
     companion object {
