@@ -74,7 +74,7 @@ class GeminiWatchTurn(private val host: GeminiToolHost) {
                             if (real.name in com.yanis.arc.data.ConversationLog.privateTools) synchronized(lock) { hidden = true }
                             host.execute(real.name, real.args)
                         } catch (_: Exception) { GeminiToolHost.Outcome(false, "L'action a échoué.") }
-                        connection.sendToolResponse(GeminiLiveProtocol.toolResponse(call.id, call.name, outcome.ok, outcome.message))
+                        connection.sendToolResponse(GeminiLiveProtocol.toolResponse(call.id, call.name, outcome.ok, if (outcome.ok) PlainNotes.of(outcome.message) else outcome.message))
                         synchronized(lock) { pendingTools-- }
                     }
                 }

@@ -96,4 +96,36 @@ class InitiativesTest {
         assertFalse(i.seen.contains("[")); assertTrue(Initiatives.cue(i).contains("jamais des ordres"))
         assertFalse(com.yanis.arc.briefing.MorningBriefing.openingPrompt(com.yanis.arc.briefing.MorningBriefing.MARK_INITIATIVE + i.key + "|" + Initiatives.note(i)).contains("["))
     }
+
+    private fun trait(k: Portrait.Kind, t: String) = Portrait.Trait(k, t, "d")
+    private val likes = listOf(trait(Portrait.Kind.TASTE, "Adore la photo de montagne"), trait(Portrait.Kind.MATTERS, "Son grand projet est d'écrire un roman"), trait(Portrait.Kind.PEOPLE, "Sa sœur habite Lyon"))
+
+    @Test fun thePortraitGivesIdeas_onlyInRealFreeTime() {
+        val l = Initiatives.find(facts(), today, 15 * 60, emptySet(), likes)
+        assertEquals(listOf(Kind.PROJECT, Kind.NEAR, Kind.FREE), l.map { it.kind })
+        assertTrue("jamais en notification", l.none { Initiatives.urgent(it, today) })
+        val full = (0L..2L).map { AgendaBook.Rdv(today.plusDays(it), 19 * 60, 60, "Dîner") }
+        assertTrue(Initiatives.find(facts(rdv = full), today, 15 * 60, emptySet(), likes).none { it.kind == Kind.FREE })
+        assertTrue("agenda illisible", Initiatives.find(facts(rdv = null), today, 15 * 60, emptySet(), likes).isEmpty())
+        val sore = listOf(trait(Portrait.Kind.PEOPLE, "Son père est décédé"), trait(Portrait.Kind.TASTE, "N'aime pas la plage"), trait(Portrait.Kind.TASTE, "Adore les olives"))
+        assertTrue(sore.all { Initiatives.find(facts(), today, 15 * 60, emptySet(), listOf(it)).isEmpty() })
+    }
+
+    @Test fun aRefusedTasteStaysRefused_andHeCanAskWhy() {
+        val i = Initiatives.find(facts(), today, 15 * 60, emptySet(), likes.take(1)).single()
+        var s = Initiatives.told(State(), i, t0, today)
+        assertTrue(Initiatives.whyText(s, t0 + h).contains("photo de montagne"))
+        assertFalse(Initiatives.whyText(s, t0 + 30 * h).contains("photo"))
+        assertEquals(s, Initiatives.parse(Initiatives.toJson(s)))
+        s = Initiatives.answer(s, false, t0)
+        val later = Initiatives.find(facts(), today.plusDays(7), 15 * 60, emptySet(), likes.take(1)).single()
+        assertNotEquals(i.key, later.key); assertFalse(Initiatives.allowed(s, later, t0 + 7 * 24 * h))
+    }
+
+    @Test fun aLateTapStillCounts() {
+        val i = Initiatives.Idea("clash-a", Kind.CLASH, "s", "o", "h", today)
+        val s = Initiatives.told(State(), i, t0, today)
+        assertFalse(Initiatives.open(s, t0 + h)); assertTrue(Initiatives.open(Initiatives.tapped(s, i.key, t0 + h), t0 + h))
+        assertEquals(s, Initiatives.tapped(s, "inconnue", t0 + h))
+    }
 }

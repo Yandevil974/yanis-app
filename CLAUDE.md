@@ -8,6 +8,7 @@ Ce dépôt est public : aucune clé, aucun secret, aucune donnée personnelle da
 - `voice/gemini/` : conversation Gemini Live. `GeminiTools.kt` : outils et consignes ; `AndroidGeminiToolHost.kt` : ce que fait chaque outil ; `GeminiConfirmation.kt` : le « oui » entendu par le téléphone.
 - `assistant/`, `brain/`, `ai/` : moteur de secours et compréhension du français.
 - `control/` : actions du téléphone, sport, Claude dans Termux. `data/` : état, notifications, atelier, tâches. `briefing/` : annonces.
+- `voice/gemini/Presence.kt` : naturel en direct (redites, état du moment, coupures) et résultats rendus en notes. Un résultat d'outil est un fait bref, jamais une réplique.
 - `data/SharedMemory.kt` : mémoire commune donnée au secours. `briefing/Pace.kt` : rythme commun des rappels, à consulter pour tout nouveau rappel.
 - `watch/` : montre Gear. `accessibility/` : pilotage des autres applis.
 - `data/Gestures.kt` et `accessibility/` : gestes appris (jamais d'appui sur payer, envoyer, supprimer). `data/Life.kt` : souvenirs datés. `control/CarLink.kt` : voiture. `control/WeeklyReview.kt` : bilan de la semaine.

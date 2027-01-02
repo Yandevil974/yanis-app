@@ -87,6 +87,25 @@ class PortraitTest {
         assertTrue(Portrait.watch(s, fit("2027-01-29", "2027-02-02", "2027-02-10"), today).moved.isEmpty())
     }
 
+    @Test fun theNewestTraitsAreNeverCutOff() {
+        val s = State((1..60).map { Trait(Kind.TASTE, "Trait numéro $it avec une longue explication sur ses goûts personnels", "d") })
+        val n = Portrait.notes(s).single()
+        assertTrue("numéro 60" in n); assertTrue(n.length < 1_900)
+    }
+
+    @Test fun onlyWhatFitsTheSubjectComesBack() {
+        val s = State(listOf(Trait(Kind.TASTE, "Déteste les olives", "d"), Trait(Kind.TASTE, "Adore le jazz", "d"), Trait(Kind.TASTE, "Aime le poisson grillé", "d")))
+        assertEquals(listOf("Adore le jazz"), Portrait.relevant(s, "mets-moi un peu de musique").map { it.text })
+        assertEquals(listOf("Aime le poisson grillé"), Portrait.relevant(s, "je cherche un restaurant").map { it.text })
+        assertTrue(Portrait.relevant(s, "quelle heure est-il").isEmpty())
+    }
+
+    @Test fun aChangeOfMindReplacesTheOldTaste() {
+        val s = Portrait.add(Portrait.add(State(), said("Aime le café")), said("Déteste le café"))
+        assertEquals(listOf("Déteste le café"), s.traits.map { it.text })
+        assertFalse("un mot sur quatre ne suffit pas", Portrait.grounded("Préfère travailler seul le matin sans musique", "ce matin il pleut"))
+    }
+
     @Test fun survivesSaving() {
         val s = State(listOf(said("Aime courir")), listOf(Guess("k", Kind.WAY, "t", "p", 1)), setOf("z"), mapOf("moment" to 1), 5L, true, mapOf("2027-01-01" to "missed|Dos"), listOf("2027-01-02"))
         assertEquals(s, Portrait.parse(Portrait.toJson(s)))

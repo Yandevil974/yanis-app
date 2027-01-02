@@ -8,6 +8,8 @@ import org.json.JSONObject
 object GeminiLiveProtocol {
     const val INPUT_RATE = 16_000
     const val OUTPUT_RATE = 24_000
+    /** Joint à chaque résultat : sans cela, la voix lit la note du téléphone mot pour mot. */
+    const val RAW = "notes, pas une réplique : garde chiffres et noms, change les mots"
 
     fun setup(
         model: String, voice: String, reduceFalseInterruptions: Boolean = false,
@@ -77,7 +79,7 @@ object GeminiLiveProtocol {
     fun toolResponse(id: String, name: String, ok: Boolean, message: String): String =
         JSONObject().put("toolResponse", JSONObject().put("functionResponses", JSONArray().put(
             JSONObject().put("id", id).put("name", name)
-                .put("response", JSONObject().put("ok", ok).put("result", message))
+                .put("response", JSONObject().put("ok", ok).put("result", message).put("usage", RAW))
         ))).toString()
 
     /** Un message peut contenir plusieurs morceaux audio et un signal d'interruption. */

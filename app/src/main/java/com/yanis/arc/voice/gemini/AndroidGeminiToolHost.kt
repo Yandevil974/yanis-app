@@ -45,7 +45,11 @@ class AndroidGeminiToolHost(private val context: Context, private val bridge: To
         if (noted) return
         Thread { runCatching { com.yanis.arc.data.Portrait.update(context) { com.yanis.arc.data.SelfTold.keep(it, f, java.time.LocalDate.now().toString(), System.currentTimeMillis()) to Unit } } }.start()
     }
-    override fun hint(tool: String): String? = runCatching { com.yanis.arc.data.Portrait.hint(com.yanis.arc.data.Portrait.load(context), tool) }.getOrNull()
+    override fun hint(tool: String): String? = runCatching { com.yanis.arc.data.Portrait.hint(com.yanis.arc.data.Portrait.load(context), tool, synchronized(saidNow) { saidNow.toString() }) }.getOrNull()
+    /** Traits déjà soufflés dans cette conversation : les redonner les ferait réciter. */
+    private val whispered = java.util.Collections.synchronizedSet(HashSet<String>())
+    override fun about(user: String): String? = com.yanis.arc.data.Portrait.relevant(com.yanis.arc.data.Portrait.load(context), user, 3)
+        .filter { whispered.add(it.text) }.takeIf { it.isNotEmpty() }?.joinToString(" ; ") { it.text }
     private var wake: () -> Unit = {}
     override fun attachWake(wake: () -> Unit) { this.wake = wake }
 
@@ -191,7 +195,7 @@ GeminiTools.HANDISPORT_RECORD -> {
         GeminiTools.HANDISPORT_OPEN -> launching("handisport_open", JSONObject()
             .put("athlete", args.optString("athlete").take(120)).put("view", args.optString("view").take(60)), "Yanis Handisport")
         GeminiTools.MODE_DO -> when (val a = args.optString("action")) {
-            "here" -> GeminiToolHost.Outcome(true, "Bienvenue. " + com.yanis.arc.data.MessageAlert.arrivalText(context))
+            "here" -> GeminiToolHost.Outcome(true, "il vient de rentrer. " + com.yanis.arc.data.MessageAlert.arrivalText(context))
             "hologram" -> {
                 val h = com.yanis.arc.ui.hud.HoloLook
                 val look = when (args.optString("look")) { "gardien" -> com.yanis.arc.ui.hud.HoloLook.Look.GUARDIAN; "noyau" -> com.yanis.arc.ui.hud.HoloLook.Look.CORE; "actuel" -> com.yanis.arc.ui.hud.HoloLook.Look.CURRENT; else -> null }
@@ -381,7 +385,7 @@ GeminiTools.HANDISPORT_RECORD -> {
     }
 
     private fun startPlace(): String {
-        talkAt = System.currentTimeMillis(); talkTurns = 0
+        talkAt = System.currentTimeMillis(); talkTurns = 0; whispered.clear()
         val from = runCatching { com.yanis.arc.data.OneYanis.from(context) }.getOrNull()
         val shown = com.yanis.arc.voice.WakeWordService.activityVisible
         toldPlace = if (shown || from == null) "YANIS" else from
@@ -1032,7 +1036,7 @@ GeminiTools.HANDISPORT_RECORD -> {
                 val day = l.day(args.optString("date"), args.optInt("days_ago", 0).coerceIn(0, 36_500), today) ?: return GeminiToolHost.Outcome(false, "La date n'est pas claire : redemande-la.")
                 val item = com.yanis.arc.data.Life.Item(day, text)
                 l.add(context, item)
-                GeminiToolHost.Outcome(true, "C'est noté : ${l.spoken(item, today)}.")
+                GeminiToolHost.Outcome(true, "souvenir rangé : ${l.spoken(item, today)}.")
             }
             "find" -> {
                 val zone = java.time.ZoneId.systemDefault()
@@ -1087,7 +1091,7 @@ GeminiTools.HANDISPORT_RECORD -> {
                     ?: return GeminiToolHost.Outcome(false, "Je n'ai pas réussi à avoir votre position. Réessayez près d'une fenêtre ou dehors.")
                 com.yanis.arc.data.ProactivePrefs.setGym(context, here.latitude, here.longitude)
                 com.yanis.arc.briefing.ProactiveHome.register(context)
-                GeminiToolHost.Outcome(true, "La salle est retenue ici. En arrivant, je proposerai la séance prévue." + if (com.yanis.arc.briefing.ProactiveHome.hasBackgroundLocation(context)) "" else " $always")
+                GeminiToolHost.Outcome(true, "salle de sport = ce lieu ; à l'arrivée, la séance prévue lui sera proposée." + if (com.yanis.arc.briefing.ProactiveHome.hasBackgroundLocation(context)) "" else " $always")
             }
             "forget_gym" -> { com.yanis.arc.data.ProactivePrefs.clearGym(context)
                 runCatching { com.google.android.gms.location.LocationServices.getGeofencingClient(context).removeGeofences(listOf(com.yanis.arc.briefing.ProactiveHome.GYM)) }
@@ -1163,7 +1167,7 @@ GeminiTools.HANDISPORT_RECORD -> {
         return when {
             action == "which" -> GeminiToolHost.Outcome(true, if (four) "J'utilise le nouveau Gemini, version 4." else "J'utilise l'ancien Gemini, version 2.5.")
             action != "new" && action != "old" -> GeminiToolHost.Outcome(false, "Action inconnue.")
-            (action == "new") == four -> GeminiToolHost.Outcome(true, "C'est déjà celui que j'utilise.")
+            (action == "new") == four -> GeminiToolHost.Outcome(true, "déjà utilisé, rien à changer.")
             change == null -> GeminiToolHost.Outcome(false, "Ce changement se fait seulement sur le téléphone.")
             else -> GeminiToolHost.Outcome(true, "Dis en une phrase que tu changes de cerveau vocal et que tu reviens dans quelques secondes.") { change(action == "new"); null }
         }
@@ -1345,6 +1349,8 @@ GeminiTools.HANDISPORT_RECORD -> {
         if (java.time.LocalTime.now().hour !in 8..21 || com.yanis.arc.data.TaskQueue.tasks.value.any { it.state == com.yanis.arc.data.TaskQueue.State.RUNNING }) return null
         // Il vient d'ouvrir un rappel : d'abord ce rappel, rien d'autre par-dessus.
         if (now - com.yanis.arc.briefing.Pace.lastAt(context) < 5 * 60_000L) return null
+        // Pressé, à plat ou agacé : ni proposition ni question, même s'il y a un silence.
+        if (synchronized(saidNow) { saidBefore.toList() }.any { Presence.read(it).let { m -> m != null && m != Presence.Mood.GLAD } }) return null
         // Une initiative utile passe avant une question ; jamais les deux à la suite.
         if (now - ideaAt < 10 * 60_000L) return null
         if (now - lookedAt > 5 * 60_000L) {
@@ -1362,12 +1368,12 @@ GeminiTools.HANDISPORT_RECORD -> {
         fun ok(m: String) = GeminiToolHost.Outcome(true, m)
         return when (action) {
             "list", "" -> { ideaAt = now; val l = ideas.look(context, true)
-                // La première est celle qu'il entend : sa réponse porte sur elle.
-                l.firstOrNull { it.key !in ideas.load(context).closed }?.let { i -> ideas.update(context) { it.copy(openKey = i.key, openAt = now) } }
+                ideas.update(context) { ideas.listed(it, l, now) }
                 ok(ideas.listText(ideas.load(context), l, now)) }
+            "why" -> ok(ideas.whyText(ideas.load(context), now))
             "yes" -> { ideas.update(context) { ideas.answer(it, true, now) }; ok("Son accord est noté. Rien n'est encore fait : prépare maintenant l'action avec l'outil indiqué.") }
-            "no" -> { ideas.update(context) { ideas.answer(it, false, now) }; ok("C'est noté, ce ne sera plus proposé. Un mot suffit, n'insiste pas.") }
-            "later" -> { ideas.update(context) { ideas.later(it, now) }; ok("Noté, le téléphone en reparlera demain au plus tôt. Un mot suffit.") }
+            "no" -> { ideas.update(context) { ideas.answer(it, false, now) }; ok("Refus retenu, jamais reproposé. Passe à autre chose, un mot au plus.") }
+            "later" -> { ideas.update(context) { ideas.later(it, now) }; ok("Reporté à demain au plus tôt. Un mot au plus.") }
             "quiet" -> { ideas.update(context) { it.copy(quiet = true) }; ok("Plus aucune proposition. Il peut dire « reprends tes propositions ».") }
             "resume" -> { ideas.update(context) { it.copy(quiet = false, paused = emptyMap(), noes = emptyMap()) }; ok("Les propositions reprennent, deux par jour au plus.") }
             else -> GeminiToolHost.Outcome(false, "Action inconnue.")
@@ -1453,7 +1459,7 @@ GeminiTools.HANDISPORT_RECORD -> {
         }
         if (memory.all().size >= 100) return GeminiToolHost.Outcome(false, "La mémoire est pleine : demande-moi d'oublier quelque chose d'abord.")
         memory.remember(GeminiTools.memoryKey(args.optString("label"), fact), fact)
-        return GeminiToolHost.Outcome(true, "Enregistré sur le téléphone : $fact")
+        return GeminiToolHost.Outcome(true, "retenu : $fact")
     }
 
     private fun forget(topic: String): GeminiToolHost.Outcome {
